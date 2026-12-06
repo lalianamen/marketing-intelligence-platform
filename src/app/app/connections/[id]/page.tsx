@@ -21,6 +21,10 @@ import { columnCatalog } from "@/lib/columnCatalog";
 import { Ga4GroupPicker } from "@/components/Ga4GroupPicker";
 import { deleteConnectionAction, disconnectConnectionAction, requestHistoryAction, startLoadingAction, syncNowAction, saveGa4GroupsAction, turnOffGa4ExportAction, updateScheduleAction } from "../../actions";
 import { addDays, localDate } from "@/lib/dates";
+import { loadChecks } from "@/server/checks/view";
+import { DataCheck } from "@/components/DataCheck";
+import { reconnectHref } from "@/lib/reconnect";
+import { bingOAuthConfigured } from "@/server/config";
 
 const RUN_TONE: Record<string, "green" | "blue" | "red" | "gray"> = { succeeded: "green", running: "blue", queued: "blue", failed: "red", dead: "red", cancelled: "gray" };
 const PAGE_SIZE = 100;
@@ -73,6 +77,8 @@ export default async function ConnectionPage({ params, searchParams }: { params:
   const current = runs.find((r) => r.status !== "cancelled");
   const position = current?.status === "queued" ? (await queuePositions(db, [current.id])).get(current.id) : undefined;
   const yesterday = addDays(localDate(new Date(), tz), -1);
+  const check = (await loadChecks(db, ctx.company.id)).get(c.id);
+  const bingOAuth = bingOAuthConfigured(cfg);
   const historyRunning = runs.some((r) => r.trigger === "backfill" && (r.status === "queued" || r.status === "running"));
 
   return (
@@ -125,6 +131,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
       </div>
       {sp.error && <Notice tone="red">{sp.error}</Notice>}
       {sp.queued && <Notice tone="green">Update requested.</Notice>}
+      {sp.reload && <Notice tone="green">Reloading these days. The check runs again when the load finishes.</Notice>}
       {sp.restarted && <Notice tone="green">All data of this connector was deleted and loading started again with the new columns for the last 30 days ({sp.rfrom} → {sp.rto}).</Notice>}
       {sp.started && <Notice tone="green">Loading started in {sp.started} part{sp.started === "1" ? "" : "s"} of up to one month. Automatic updates are on as chosen.</Notice>}
 
@@ -289,7 +296,17 @@ export default async function ConnectionPage({ params, searchParams }: { params:
             <div className="flex justify-between gap-2"><dt className="text-gray-500">Connected</dt><dd>{fmtDateTime(c.created_at, tz)}</dd></div>
           </dl>
           {c.last_error && <p className="mt-2 text-xs text-red-700">{c.last_error}</p>}
-          {c.status === "expired" && canManage && <div className="mt-3"><LinkButton href="/app/connections/new">Reconnect</LinkButton></div>}
+          {c.status === "expired" && canManage && check?.problem_code !== "auth_expired" && <div className="mt-3"><LinkButton href={reconnectHref(c.provider_id, ctx.company.id, { bingOAuth })}>Reconnect</LinkButton></div>}
+          {c.mode === "live" && (
+            <div className="mt-3 border-t border-gray-100 pt-3">
+              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-gray-500">Data check</p>
+              {check ? (
+                <DataCheck check={check} canManage={canManage} connectionId={c.id} providerId={c.provider_id} companyId={ctx.company.id} tz={tz} back={`/app/connections/${c.id}`} bingOAuth={bingOAuth} />
+              ) : (
+                <p className="text-sm text-gray-500">Checked automatically after the next load.</p>
+              )}
+            </div>
+          )}
         </Card>
 
         <div id="schedule" className="lg:col-span-2">

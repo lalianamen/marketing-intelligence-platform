@@ -9,6 +9,7 @@ import {
   type DatasetLabels,
   type DatasetRef,
   type DateRange,
+  type DailyTotals,
   type QueryStats,
   type Warehouse,
   WarehouseError,
@@ -438,6 +439,44 @@ export class LocalWarehouse implements Warehouse {
         [origin, range.from, range.to],
       );
       return r.rows.map((x) => x.d);
+    } catch (err) {
+      mapPgError(err);
+    }
+  }
+
+  async connectionDailyTotals(ref: DatasetRef, q: { origin: string; accountId: string; range: DateRange }): Promise<DailyTotals[]> {
+    const s = schema(ref);
+    try {
+      const r = await this.pool.query(
+        `select to_char(metric_date, 'YYYY-MM-DD') as date, count(*)::int as rows,
+           coalesce(sum(sessions), 0)::float8 as sessions, coalesce(sum(conversions), 0)::float8 as conversions,
+           coalesce(sum(attributed_revenue), 0)::float8 as attributed_revenue, coalesce(sum(billed_revenue), 0)::float8 as billed_revenue,
+           coalesce(sum(clicks), 0)::float8 as clicks, coalesce(sum(impressions), 0)::float8 as impressions
+         from ${s}.norm_campaign_daily
+         where origin = $1 and account_id = $2 and not is_simulated and metric_date between $3 and $4
+         group by metric_date order by metric_date`,
+        [q.origin, q.accountId, q.range.from, q.range.to],
+      );
+      return r.rows as DailyTotals[];
+    } catch (err) {
+      mapPgError(err);
+    }
+  }
+
+  async rawDailySum(ref: DatasetRef, q: { syncRunIds: string[]; source: string; field: string; range: DateRange }): Promise<{ date: string; value: number }[]> {
+    const s = schema(ref);
+    if (q.syncRunIds.length === 0) return [];
+    const field = assertRawPath([q.field])[0]!;
+    try {
+      const r = await this.pool.query<{ date: string; value: number }>(
+        `select to_char(record_date, 'YYYY-MM-DD') as date, coalesce(sum((payload_json ->> '${field}')::float8), 0)::float8 as value
+         from ${s}.raw_records
+         where sync_run_id = any($1::text[]) and source = $2 and record_date between $3 and $4
+           and (payload_json ->> '${field}') ~ '^-?[0-9.eE+-]+$'
+         group by record_date order by record_date`,
+        [q.syncRunIds, q.source, q.range.from, q.range.to],
+      );
+      return r.rows;
     } catch (err) {
       mapPgError(err);
     }

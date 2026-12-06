@@ -205,7 +205,9 @@ try {
     await page.reload();
     return (await page.locator('[data-testid="sync-run"]:has-text("Google Ads"):has-text("succeeded")').count()) > 0;
   }, "sample google ads sync");
-  await page.goto(`${BASE}/app/analytics?days=28`);
+  // The real CSV data is from October 2026 and the sample data ends yesterday: a period covering both.
+  const yesterdayIso = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  await page.goto(`${BASE}/app/analytics?from=2026-10-01&to=${yesterdayIso}`);
   await page.getByText("SIMULATED — sample data.").first().waitFor();
   assert.match(await page.getByTestId("blend-note").innerText(), /only your real data/);
   await page.goto(`${BASE}/app/analytics?from=2026-10-01&to=2026-10-31`);

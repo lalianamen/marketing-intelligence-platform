@@ -82,6 +82,17 @@ export interface Connector {
   /** The source has no dates (only "the last 24 hours"): every load is exactly yesterday. */
   readonly singleDay?: boolean;
   fetchDaily(ctx: FetchContext): Promise<FetchResult>;
+  /**
+   * Data check: the source's own totals for the window, asked separately and without breakdowns.
+   * `perDay`: one row per day; otherwise one row for the whole window (date null).
+   */
+  fetchSourceTotals?(ctx: FetchContext): Promise<SourceTotals>;
+}
+
+export interface SourceTotals {
+  perDay: boolean;
+  rows: { date: string | null; sessions?: number; conversions?: number; attributed_revenue?: number; clicks?: number; impressions?: number }[];
+  apiCalls: number;
 }
 
 export type ConnectorErrorCode =

@@ -46,6 +46,11 @@ export interface ServerConfig {
     configId: string | undefined;
   };
   initialBackfillDays: number;
+  /** Problem e-mails to company owners (Resend). Without both values no e-mail is sent; the card still shows the problem. */
+  email: {
+    resendApiKey: string | undefined;
+    from: string | undefined;
+  };
 }
 
 function int(name: string, fallback: number): number {
@@ -106,6 +111,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       configId: env.META_LOGIN_CONFIG_ID || undefined,
     },
     initialBackfillDays: int("INITIAL_BACKFILL_DAYS", 30),
+    email: {
+      resendApiKey: env.RESEND_API_KEY || undefined,
+      from: env.EMAIL_FROM || undefined,
+    },
   };
 }
 

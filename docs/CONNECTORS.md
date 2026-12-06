@@ -283,6 +283,28 @@ Google user can read and connects it:
 - Daily sync (after setup): per day and event counts in the connector table; dashboard gets sign-ups as leads and
   purchases as conversions (money stays with Stripe so it is never counted twice).
 
+## Automatic data checks (every live connector)
+
+The user never has to compare numbers by hand. Code: `src/server/checks/checks.ts` (flows),
+`src/lib/dataChecks.ts` (rules), table `public.connection_checks` (one row per connector, server only).
+
+| When | What |
+|---|---|
+| After every load | **Written = fetched**: per-day totals of the stored dashboard rows equal what the source sent (Stripe also the number of transactions). **Separate totals request**: GA4 `runReport` with only `date` (sessions, keyEvents, totalRevenue), Search Console one total for the window without dimensions; compared with the stored sum. **Completeness**: every day from the first load to "yesterday minus the normal delay" was covered by a successful load. **Freshness**: the last day with data is not older than that (Stripe: last loaded day, since days without payments are normal). **Duplicates**: removed and reported by the load (`removeDuplicates`). |
+| Weekly (pg_cron router → maintenance) | One random **final** day (past the delay and the finalization window, last 60 days) is fetched again and compared with what is stored: GA4 / Search Console through the totals request, Stripe (revenue + transactions) and Bing (clicks, impressions) through a normal fetch. Clarity: completeness and freshness only (it keeps no history). |
+| Hourly (maintenance) | Sign-in expired, loads failing after their retries, data that stopped arriving. |
+
+Normal delay (never an alarm): Bing 2 days, Search Console 3, GA4 2, Stripe 1, Clarity 1 (it only ever gives yesterday).
+Tolerances: GA4 sessions 2% (Google estimates sessions with HyperLogLog++), key events / revenue / clicks /
+impressions 1%, Stripe revenue to the cent and transactions exactly; written vs fetched must be equal.
+GA4 days that come from the BigQuery export are not compared with the Data API (different source).
+
+A mismatch or missing days → **one automatic reload** of those days (`recheck:` backfill runs). Still wrong after
+it (or after 2 days of waiting), sign-in expired, failing loads, or data stale for over a day → the problem is
+**escalated**: the workspace owner gets an e-mail through Resend (`RESEND_API_KEY`, `EMAIL_FROM`; without them
+nothing is sent), at most one per connector per 24 hours. The card shows ✅ "Data verified" with the date, or a
+yellow label with the reason and "Reload these days" (owner / admin / editor; viewers see no button).
+
 ## Future connectors: design notes, no access promised
 
 | Provider | Notes |

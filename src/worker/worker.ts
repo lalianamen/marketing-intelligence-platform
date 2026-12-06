@@ -1,4 +1,5 @@
 import type pg from "pg";
+import type { FetchLike } from "../server/connectors/google";
 import type { ServerConfig } from "../server/config";
 import { redact } from "../server/crypto";
 import { withTransaction } from "../server/db";
@@ -7,6 +8,7 @@ import { ProvisioningError, provisionCompanyDataset, reconcileProvisioning } fro
 import { clearCompanyData, deleteCompanyDataset, reconcileDeletions } from "../server/provisioning/deprovision";
 import { ensureConfiguredProject } from "../server/registry/registry";
 import { enqueueDueSyncs } from "../server/scheduling/schedule";
+import { refreshConnectionStates, runWeeklyChecks, sendProblemEmails } from "../server/checks/checks";
 import { markConnectionFailure, processSyncRun, SyncError, type SyncDeps } from "../server/sync/runSync";
 import type { Warehouse, WarehouseProvider } from "../server/warehouse/types";
 
@@ -22,6 +24,8 @@ export interface WorkerDeps {
   leaseSeconds?: number;
   log?: (entry: Record<string, unknown>) => void;
   syncOverrides?: Pick<SyncDeps, "connectorOverride" | "fetchImpl">;
+  /** Test hook: HTTP for outgoing e-mail. */
+  emailFetch?: FetchLike;
 }
 
 export function jsonLog(entry: Record<string, unknown>): void {
@@ -123,7 +127,30 @@ export async function runMaintenanceOnce(deps: WorkerDeps): Promise<{ recovered:
   if (recovered || reconciled || enqueued) {
     (deps.log ?? jsonLog)({ level: "info", msg: "maintenance", recovered, reconciled, enqueued });
   }
+  await runDataChecks(deps);
   return { recovered, reconciled, enqueued };
+}
+
+/**
+ * Automatic data checks that do not follow a load: sign-in expired / failed loads / data that
+ * stopped arriving (hourly), the weekly recheck of a random final day, and e-mails about problems
+ * that did not go away by themselves. Never fails maintenance.
+ */
+export async function runDataChecks(deps: WorkerDeps): Promise<void> {
+  const log = deps.log ?? jsonLog;
+  try {
+    await refreshConnectionStates(deps.pool, { now: deps.now });
+    await runWeeklyChecks(deps.pool, {
+      cfg: deps.cfg,
+      getWarehouse: deps.getWarehouse,
+      now: deps.now,
+      connectorOverride: deps.syncOverrides?.connectorOverride,
+      fetchImpl: deps.syncOverrides?.fetchImpl,
+    });
+    await sendProblemEmails(deps.pool, deps.cfg, deps.emailFetch);
+  } catch (err) {
+    log({ level: "warn", msg: "checks.failed", error: redact((err as Error).message) });
+  }
 }
 
 /** Drain all currently runnable work (used by tests and `npm run worker -- --once`). */

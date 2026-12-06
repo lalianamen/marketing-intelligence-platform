@@ -10,6 +10,7 @@ import {
   type DatasetLabels,
   type DatasetRef,
   type DateRange,
+  type DailyTotals,
   type QueryStats,
   type Warehouse,
   WarehouseError,
@@ -557,6 +558,49 @@ export class BigQueryWarehouse implements Warehouse {
       { origin: "STRING", from: "DATE", to: "DATE" },
     );
     return res.rows.map((r) => String(r.d));
+  }
+
+  async connectionDailyTotals(ref: DatasetRef, q: { origin: string; accountId: string; range: DateRange }): Promise<DailyTotals[]> {
+    const res = await this.run(
+      ref,
+      `SELECT FORMAT_DATE('%F', metric_date) AS date, COUNT(*) AS \`rows\`,
+         IFNULL(SUM(sessions), 0) AS sessions, IFNULL(SUM(conversions), 0) AS conversions,
+         IFNULL(SUM(attributed_revenue), 0) AS attributed_revenue, IFNULL(SUM(billed_revenue), 0) AS billed_revenue,
+         IFNULL(SUM(clicks), 0) AS clicks, IFNULL(SUM(impressions), 0) AS impressions
+       FROM ${this.fq(ref, "norm_campaign_daily")}
+       WHERE origin = @origin AND account_id = @account AND NOT is_simulated AND metric_date BETWEEN @from AND @to
+       GROUP BY metric_date ORDER BY metric_date`,
+      { origin: q.origin, account: q.accountId, from: q.range.from, to: q.range.to },
+      { origin: "STRING", account: "STRING", from: "DATE", to: "DATE" },
+    );
+    return res.rows.map((r) => {
+      const n = numberize(r as Record<string, unknown>);
+      return {
+        date: String(n.date),
+        rows: Number(n.rows ?? 0),
+        sessions: Number(n.sessions ?? 0),
+        conversions: Number(n.conversions ?? 0),
+        attributed_revenue: Number(n.attributed_revenue ?? 0),
+        billed_revenue: Number(n.billed_revenue ?? 0),
+        clicks: Number(n.clicks ?? 0),
+        impressions: Number(n.impressions ?? 0),
+      };
+    });
+  }
+
+  async rawDailySum(ref: DatasetRef, q: { syncRunIds: string[]; source: string; field: string; range: DateRange }): Promise<{ date: string; value: number }[]> {
+    if (q.syncRunIds.length === 0) return [];
+    const field = assertRawPath([q.field])[0]!;
+    const res = await this.run(
+      ref,
+      `SELECT FORMAT_DATE('%F', record_date) AS date, IFNULL(SUM(SAFE_CAST(JSON_VALUE(payload_json, '$.${field}') AS FLOAT64)), 0) AS value
+       FROM ${this.fq(ref, "raw_records")}
+       WHERE sync_run_id IN UNNEST(@ids) AND source = @src AND record_date BETWEEN @from AND @to
+       GROUP BY record_date ORDER BY record_date`,
+      { ids: q.syncRunIds, src: q.source, from: q.range.from, to: q.range.to },
+      { ids: ["STRING"], src: "STRING", from: "DATE", to: "DATE" },
+    );
+    return res.rows.map((r) => ({ date: String(r.date), value: Number(numberize(r as Record<string, unknown>).value ?? 0) }));
   }
 }
 

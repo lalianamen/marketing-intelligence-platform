@@ -23,6 +23,14 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
     p === "ga4" ? true : p === "google_search_console" ? oauthReady : cfg.google.adsEnabled || !oauthReady,
   );
   const live = (p: string) => connections.find((c) => c.provider_id === p && c.mode === "live");
+  // A live connector whose sign-in expired is not "Connected": show it and offer to sign in again.
+  const state = (p: string) => {
+    const c = live(p);
+    if (!c) return <Badge tone="gray">Not connected</Badge>;
+    if (c.status === "expired") return <Badge tone="red">Sign-in expired</Badge>;
+    if (c.status === "error") return <Badge tone="red">Updates failing</Badge>;
+    return <Badge tone="green">Connected</Badge>;
+  };
   const sample = (p: string) => connections.find((c) => c.provider_id === p && c.mode === "simulated");
 
   return (
@@ -43,7 +51,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
             <LinkButton href="/sample-marketing-data.csv" variant="secondary">Download template</LinkButton>
           </div>
         </Card>
-        <Card title="Stripe" actions={connections.some((c) => c.provider_id === "stripe" && c.mode === "live") ? <Badge tone="green">Connected</Badge> : <Badge tone="gray">Not connected</Badge>}>
+        <Card title="Stripe" actions={state("stripe")}>
           <p className="text-sm text-gray-600">Money actually received: payments, refunds, disputes, fees and payouts. Feeds billed revenue on the dashboard.</p>
           <div className="mt-4">
             <LinkButton href="/app/connections/stripe">Connect with a read-only key</LinkButton>
@@ -51,7 +59,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
           </div>
         </Card>
         {metaReady && (
-          <Card title="Meta Ads (Facebook + Instagram)" actions={live("meta_ads") ? <Badge tone="green">Connected</Badge> : <Badge tone="gray">Not connected</Badge>}>
+          <Card title="Meta Ads (Facebook + Instagram)" actions={state("meta_ads")}>
             <p className="text-sm text-gray-600">Spend, impressions, clicks, purchases and leads of your Facebook and Instagram ads, per campaign and day.</p>
             <div className="mt-4">
               <LinkButton href={`/api/oauth/meta/start?company=${company.id}`}>Connect with Facebook</LinkButton>
@@ -59,14 +67,14 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
             </div>
           </Card>
         )}
-        <Card title="Supabase" actions={live("app_database") ? <Badge tone="green">Connected</Badge> : <Badge tone="gray">Not connected</Badge>}>
+        <Card title="Supabase" actions={state("app_database")}>
           <p className="text-sm text-gray-600">Sign-ups, trials and payments from your own app. Powers the Funnel: where people came from and who paid.</p>
           <div className="mt-4">
             <LinkButton href="/app/connections/app-database">Connect (3 steps)</LinkButton>
             <p className="mt-2 text-xs text-gray-500">For apps built on Supabase. Read-only access to one folder of your database.</p>
           </div>
         </Card>
-        <Card title="Bing Webmaster Tools" actions={connections.some((c) => c.provider_id === "bing_webmaster" && c.mode === "live") ? <Badge tone="green">Connected</Badge> : <Badge tone="gray">Not connected</Badge>}>
+        <Card title="Bing Webmaster Tools" actions={state("bing_webmaster")}>
           <p className="text-sm text-gray-600">Clicks and impressions of your site on Bing per day, with top search queries or pages. Adds to the dashboard&apos;s search totals.</p>
           <div className="mt-4">
             {bingReady ? (
@@ -79,7 +87,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
             )}
           </div>
         </Card>
-        <Card title="Microsoft Clarity" actions={connections.some((c) => c.provider_id === "microsoft_clarity" && c.mode === "live") ? <Badge tone="green">Connected</Badge> : <Badge tone="gray">Not connected</Badge>}>
+        <Card title="Microsoft Clarity" actions={state("microsoft_clarity")}>
           <p className="text-sm text-gray-600">How visitors behave on your site: sessions, scroll depth, engagement time, rage and dead clicks, script errors.</p>
           <div className="mt-4">
             <LinkButton href="/app/connections/clarity">Connect with an API token</LinkButton>
@@ -87,7 +95,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
           </div>
         </Card>
         {providersNow.map((p) => (
-          <Card key={p} title={PROVIDER_LABEL[p]} actions={live(p) ? <Badge tone="green">Connected</Badge> : sample(p) ? <Badge tone="amber">Sample data on</Badge> : <Badge tone="gray">Not connected</Badge>}>
+          <Card key={p} title={PROVIDER_LABEL[p]} actions={live(p) ? state(p) : sample(p) ? <Badge tone="amber">Sample data on</Badge> : <Badge tone="gray">Not connected</Badge>}>
             <p className="text-sm text-gray-600">
               {p === "ga4"
                 ? "Daily website report numbers: sessions, key events and GA4-reported revenue."
@@ -101,7 +109,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
                   <form action="/api/oauth/google/start" method="get">
                     <input type="hidden" name="provider" value={p} />
                     <input type="hidden" name="company" value={company.id} />
-                    <Button disabled={space.status !== "ready"}>Connect with Google</Button>
+                    <Button disabled={space.status !== "ready"}>{live(p)?.status === "expired" ? "Reconnect with Google" : "Connect with Google"}</Button>
                     <p className="mt-2 text-xs text-gray-500">Sign in with Google and we find your {p === "ga4" ? "Analytics properties" : p === "google_search_console" ? "Search Console sites" : "Google Ads accounts"} automatically.</p>
                   </form>
                   {p !== "google_search_console" && <details className="text-xs text-gray-500">

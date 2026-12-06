@@ -725,3 +725,29 @@ export async function saveFunnelStagesAction(form: FormData): Promise<void> {
   ]);
   redirect("/app/funnel?saved=1");
 }
+
+/** "Reload these days" on a connector whose data check found a problem (owner / admin / editor). */
+export async function reloadProblemDaysAction(form: FormData): Promise<void> {
+  const { supabase, user } = await requireUser();
+  const id = String(form.get("connection_id") ?? "");
+  const backRaw = String(form.get("back") ?? "");
+  const back = backRaw === "/app" || /^\/app\/connections\/[0-9a-f-]{36}$/i.test(backRaw) ? backRaw : `/app/connections/${id}`;
+  const db = getPool();
+  const c = await loadConnection(db, user.id, id);
+  if (!c || c.access !== "manage") redirect(`${back}?error=` + encodeURIComponent("Not found, or you do not have access."));
+  const check = (await db.query<{ from: string | null; to: string | null }>(
+    `select to_char(problem_from, 'YYYY-MM-DD') as "from", to_char(problem_to, 'YYYY-MM-DD') as "to"
+       from public.connection_checks where connection_id = $1 and status = 'problem'`,
+    [id],
+  )).rows[0];
+  if (!check?.from || !check.to) redirect(back);
+  const r = await supabase.rpc("request_history", { p_connection_id: id, p_from: check!.from, p_to: check!.to });
+  if (r.error) {
+    const msg = /already in progress/.test(r.error.message) ? "A reload is already running for this connector." : friendly(r.error.message);
+    redirect(`${back}?error=` + encodeURIComponent(msg));
+  }
+  await db.query(`update public.connection_checks set auto_reload_at = coalesce(auto_reload_at, now()), updated_at = now() where connection_id = $1`, [id]);
+  revalidatePath("/app", "layout");
+  kickJobs();
+  redirect(`${back}?reload=1`);
+}

@@ -1,0 +1,13 @@
+// Where "Reconnect" goes for a connector whose sign-in expired: straight to the provider's sign-in
+// for this company where there is one (Google, Bing, Meta), otherwise to "Add a connector".
+export function reconnectHref(providerId: string, companyId: string, opts: { bingOAuth?: boolean } = {}): string {
+  const c = encodeURIComponent(companyId);
+  if (providerId === "ga4" || providerId === "google_search_console" || providerId === "google_ads") {
+    return `/api/oauth/google/start?provider=${providerId}&company=${c}`;
+  }
+  if (providerId === "bing_webmaster") return opts.bingOAuth ? `/api/oauth/bing/start?company=${c}` : "/app/connections/bing";
+  if (providerId === "meta_ads") return `/api/oauth/meta/start?company=${c}`;
+  if (providerId === "stripe") return "/app/connections/stripe";
+  if (providerId === "microsoft_clarity") return "/app/connections/clarity";
+  return "/app/connections/new";
+}

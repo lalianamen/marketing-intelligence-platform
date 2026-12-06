@@ -1,6 +1,6 @@
 import { GA4_SCOPE, type FetchLike, postJson, refreshAccessToken } from "./google";
 import { ga4Fields, ga4SelectionProblem } from "../../lib/ga4Catalog";
-import { type Connector, ConnectorError, type FetchContext, type FetchResult, type ProviderDailyRecord } from "./types";
+import { type Connector, ConnectorError, type FetchContext, type FetchResult, type ProviderDailyRecord, type SourceTotals } from "./types";
 
 // GA4 LIVE connector — Google Analytics Data API v1beta `runReport`.
 // MVP pathway: daily REPORT metrics per session campaign (not raw events).
@@ -83,6 +83,43 @@ export class Ga4Connector implements Connector {
       }
     }
     return { records, apiCalls, complete, notes };
+  }
+
+  /**
+   * Data check: GA4's own day totals (only the date, no campaign or other breakdowns).
+   * sessions, keyEvents and totalRevenue add up over session-scoped breakdowns, so the sum of the
+   * stored rows of a day should match; sessions are an HLL++ estimate in GA4, so they get a wider margin.
+   */
+  async fetchSourceTotals(ctx: FetchContext): Promise<SourceTotals> {
+    if (!ctx.credentials) throw new ConnectorError("auth_expired", "ga4: connection has no stored authorization");
+    if (!/^\d{1,20}$/.test(ctx.externalAccountId)) throw new ConnectorError("invalid_request", "ga4: property id must be numeric");
+    const f = this.cfg.fetch ?? fetch;
+    const accessToken = await refreshAccessToken(this.cfg, ctx.credentials.refreshToken);
+    const { json, calls } = await postJson(
+      f,
+      `https://analyticsdata.googleapis.com/v1beta/properties/${ctx.externalAccountId}:runReport`,
+      { authorization: `Bearer ${accessToken}` },
+      {
+        dateRanges: [{ startDate: ctx.window.from, endDate: ctx.window.to }],
+        dimensions: [{ name: "date" }],
+        metrics: [{ name: "sessions" }, { name: "keyEvents" }, { name: "totalRevenue" }],
+        limit: 1000,
+        keepEmptyRows: false,
+      },
+      "ga4",
+    );
+    const body = json as Ga4Response;
+    const n = (v: string | undefined) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+    return {
+      perDay: true,
+      apiCalls: calls + 1,
+      rows: (body.rows ?? []).map((r) => ({
+        date: ga4Date(r.dimensionValues[0]?.value ?? ""),
+        sessions: n(r.metricValues[0]?.value),
+        conversions: n(r.metricValues[1]?.value),
+        attributed_revenue: n(r.metricValues[2]?.value),
+      })),
+    };
   }
 
   /** One stored row (every requested field by name) → a daily record for the dashboard. */

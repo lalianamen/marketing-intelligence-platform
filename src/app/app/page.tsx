@@ -10,6 +10,9 @@ import { fmtDateTime, fmtInt, fmtMoney } from "@/lib/format";
 import { LoadStatus } from "@/components/LoadStatus";
 import { getPool } from "@/server/db";
 import { queuePositions } from "@/server/jobs/queue";
+import { loadChecks, type CheckView } from "@/server/checks/view";
+import { DataCheck } from "@/components/DataCheck";
+import { bingOAuthConfigured, loadConfig } from "@/server/config";
 
 const PRESETS = [7, 28, 90];
 
@@ -24,7 +27,7 @@ function ago(iso: string | null): string {
 }
 
 
-function ConnectorCard({ c, lastRun, tz, position }: { c: ConnectionRow; lastRun: SyncRunRow | undefined; tz: string; position?: number }) {
+function ConnectorCard({ c, lastRun, tz, position, check, canManage, companyId, bingOAuth }: { c: ConnectionRow; lastRun: SyncRunRow | undefined; tz: string; position?: number; check?: CheckView; canManage: boolean; companyId: string; bingOAuth: boolean }) {
   const b = modeBadge(c.mode);
   return (
     <li className="relative rounded-xl border border-gray-200 bg-white p-4 transition hover:border-brand-300 hover:shadow-sm" data-testid="connector-card">
@@ -42,12 +45,17 @@ function ConnectorCard({ c, lastRun, tz, position }: { c: ConnectionRow; lastRun
           <dd>{c.mode !== "manual" && !c.activated_at ? <Badge tone="amber">Needs setup</Badge> : <LoadStatus run={lastRun} position={position} tz={tz} />}</dd>
         </div>
       </dl>
-      {c.status !== "connected" && <p className="mt-2 text-xs text-red-700">{c.last_error ?? `Status: ${c.status}`}</p>}
+      {c.status !== "connected" && <p className="mt-2 text-xs text-red-700">{c.status === "expired" ? "Sign-in expired" : (c.last_error ?? `Status: ${c.status}`)}</p>}
+      {c.mode === "live" && c.activated_at && (
+        <div className="mt-3 border-t border-gray-100 pt-2">
+          <DataCheck check={check} canManage={canManage} connectionId={c.id} providerId={c.provider_id} companyId={companyId} tz={tz} back="/app" bingOAuth={bingOAuth} />
+        </div>
+      )}
     </li>
   );
 }
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ password?: string; days?: string }> }) {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ password?: string; days?: string; reload?: string; error?: string }> }) {
   const sp = await searchParams;
   const ctx = await getCompanyContext();
   const { supabase } = await getUser();
@@ -62,6 +70,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const busy = space.status === "pending" || space.status === "preparing" || conns.runs.some((r) => r.status === "queued" || r.status === "running");
   const lastRunByConn = new Map<string, SyncRunRow>();
   for (const r of conns.runs) if (!lastRunByConn.has(r.connection_id) && r.status !== "cancelled") lastRunByConn.set(r.connection_id, r);
+  const checks = await loadChecks(getPool(), company.id);
+  const bingOAuth = bingOAuthConfigured(loadConfig());
   const positions = await queuePositions(getPool(), [...lastRunByConn.values()].filter((r) => r.status === "queued").map((r) => r.id));
   const single = current && current.currencies.length === 1 ? current.currencies[0]! : null;
   const money = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + b, 0);
@@ -71,6 +81,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-6">
       {sp.password && <Notice tone="green">Your password was updated.</Notice>}
+      {sp.reload && <Notice tone="green">Reloading these days. The check runs again when the load finishes.</Notice>}
+      {sp.error && <Notice tone="red">{sp.error}</Notice>}
       <AutoRefresh active={busy} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -91,7 +103,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <a href="/app/connections" className="text-sm text-brand-700 hover:underline">Manage connections →</a>
         </div>
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {conns.connections.map((c) => <ConnectorCard key={c.id} c={c} lastRun={lastRunByConn.get(c.id)} position={positions.get(lastRunByConn.get(c.id)?.id ?? "")} tz={company.timezone} />)}
+          {conns.connections.map((c) => <ConnectorCard key={c.id} c={c} lastRun={lastRunByConn.get(c.id)} position={positions.get(lastRunByConn.get(c.id)?.id ?? "")} tz={company.timezone} check={checks.get(c.id)} canManage={ctx.access === "manage"} companyId={company.id} bingOAuth={bingOAuth} />)}
           {ctx.access === "manage" && <li>
             <a href="/app/connections" className="flex h-full min-h-32 items-center justify-center rounded-xl border border-dashed border-gray-300 bg-white p-4 text-sm font-medium text-brand-700 hover:border-brand-300 hover:bg-brand-50">
               + Connect a source or upload CSV

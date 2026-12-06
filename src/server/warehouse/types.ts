@@ -48,6 +48,18 @@ export function assertRawPath(path: RawPath): RawPath {
   return path;
 }
 
+/** One day of a connection's dashboard rows, added up (for checks against the source). */
+export interface DailyTotals {
+  date: string;
+  rows: number;
+  sessions: number;
+  conversions: number;
+  attributed_revenue: number;
+  billed_revenue: number;
+  clicks: number;
+  impressions: number;
+}
+
 export interface Warehouse {
   readonly provider: WarehouseProvider;
   /** true when this is NOT a real BigQuery dataset (local simulated warehouse). */
@@ -95,6 +107,10 @@ export interface Warehouse {
   ): Promise<{ rows: Record<string, string>[]; stats: QueryStats }>;
   /** Dates (YYYY-MM-DD) that have at least one normalized row for an origin in the range. */
   coveredDates(ref: DatasetRef, origin: string, range: DateRange): Promise<string[]>;
+  /** Per-day totals of the stored dashboard rows of one connection (origin + account, real data only). */
+  connectionDailyTotals(ref: DatasetRef, q: { origin: string; accountId: string; range: DateRange }): Promise<DailyTotals[]>;
+  /** Per-day sum of one numeric payload field of the raw rows of the given sync runs (e.g. Stripe "transactions"). */
+  rawDailySum(ref: DatasetRef, q: { syncRunIds: string[]; source: string; field: string; range: DateRange }): Promise<{ date: string; value: number }[]>;
 }
 
 export type WarehouseErrorCode =

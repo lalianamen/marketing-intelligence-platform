@@ -1,6 +1,6 @@
 import { type FetchLike, postJson, refreshAccessToken } from "./google";
 import { columnCatalog } from "../../lib/columnCatalog";
-import { type Connector, ConnectorError, type FetchContext, type FetchResult, type ProviderDailyRecord } from "./types";
+import { type Connector, ConnectorError, type FetchContext, type FetchResult, type ProviderDailyRecord, type SourceTotals } from "./types";
 
 // Google Search Console LIVE connector — Search Analytics API (searchAnalytics.query).
 // Same model as GA4: one table with the chosen columns (query, page, country,
@@ -96,6 +96,27 @@ export class SearchConsoleConnector implements Connector {
       if (breakdowns.includes("query")) notes.push("Search Console hides rare search queries; table rows add up to less than the day's total.");
     }
     return { records, apiCalls, complete: totals.complete, notes };
+  }
+
+  /**
+   * Data check: one total for the whole window (no dimensions, aggregated by property) — it must
+   * equal the sum of the stored per-day totals (also aggregated by property). Same dataState.
+   */
+  async fetchSourceTotals(ctx: FetchContext): Promise<SourceTotals> {
+    if (!ctx.credentials) throw new ConnectorError("auth_expired", "search console: connection has no stored authorization");
+    if (!isSearchConsoleSite(ctx.externalAccountId)) throw new ConnectorError("invalid_request", "search console: unexpected site id");
+    const f = this.cfg.fetch ?? fetch;
+    const token = await refreshAccessToken(this.cfg, ctx.credentials.refreshToken);
+    const url = `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(ctx.externalAccountId)}/searchAnalytics/query`;
+    const { json, calls } = await postJson(
+      f,
+      url,
+      { authorization: `Bearer ${token}` },
+      { startDate: ctx.window.from, endDate: ctx.window.to, dimensions: [], type: "web", dataState: "all", rowLimit: 1 },
+      "search console",
+    );
+    const r = (json as GscResponse).rows?.[0];
+    return { perDay: false, apiCalls: calls + 1, rows: [{ date: null, clicks: r?.clicks ?? 0, impressions: r?.impressions ?? 0 }] };
   }
 }
 

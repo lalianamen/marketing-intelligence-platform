@@ -15,6 +15,8 @@ import { type Warehouse, WarehouseError, type WarehouseProvider } from "../wareh
 import { computeSyncWindow } from "./window";
 import { retryPendingAccessRemoval } from "../ga4export/retry";
 import { addDays } from "../../lib/dates";
+import { checkAfterLoad, CHECKED_PROVIDERS } from "../checks/checks";
+import type { ProviderDailyRecord } from "../connectors/types";
 
 // Shared sync engine for every source:
 // fetch → RAW → NORMALIZED (upsert by grain) → MART rebuild for touched dates →
@@ -125,6 +127,8 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
   let window: { from: string; to: string } | null = null;
   let connector: Connector | null = null;
   let apiCalls = 0;
+  let fetchCtx: FetchContext | null = null;
+  let fetchedRecords: ProviderDailyRecord[] = [];
 
   try {
     if (conn.provider_id === "csv") {
@@ -183,7 +187,7 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
         }, conn.id).catch(() => false);
       }
       const ga4Export = conn.provider_id === "ga4" && conn.mode === "live" && wh.provider === "bigquery" ? await exportContext(db, wh, conn.id) : undefined;
-      const fetched = await connector.fetchDaily({
+      fetchCtx = {
         ga4Export,
         window,
         externalAccountId: conn.external_account_id ?? "",
@@ -192,7 +196,9 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
         credentials,
         now,
         options: { ga4Reports: conn.settings?.ga4_reports ?? [], columns: conn.settings?.columns ?? [] },
-      });
+      };
+      const fetched = await connector.fetchDaily(fetchCtx);
+      fetchedRecords = fetched.records;
       apiCalls = fetched.apiCalls;
       if (!fetched.complete) {
         throw new ConnectorError("incomplete_data", `provider returned an incomplete result: ${fetched.notes.join(" ")}`);
@@ -307,6 +313,23 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
         quantity: apiCalls,
         unit: "requests",
         metadata: { provider: conn.provider_id },
+      });
+    }
+    // Automatic data check of what was just written (never fails the load).
+    if (connector && window && fetchCtx && conn.mode === "live" && CHECKED_PROVIDERS.has(conn.provider_id)) {
+      const asOf = [conn.data_as_of ? String(conn.data_as_of).slice(0, 10) : null, dataAsOf].filter((x): x is string => Boolean(x)).sort().pop() ?? null;
+      await checkAfterLoad(db, {
+        run,
+        conn: { ...conn, workspace_id: run.workspace_id, status: "connected", data_as_of: asOf, last_error: null },
+        connector,
+        wh,
+        ref,
+        window,
+        normalized,
+        records: fetchedRecords,
+        fetchCtx,
+        today,
+        now,
       });
     }
     // "Rows" in the update history = rows of the connector's table (dashboard rows when there is no table, e.g. older runs).
