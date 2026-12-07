@@ -110,7 +110,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             </a>
           </li>}
         </ul>
-        {conns.runs.some((r) => r.status === "failed" || r.status === "dead") && (
+        {/* Only a connector whose latest load failed (an old failure fixed by a later load is not news). */}
+        {[...lastRunByConn.values()].some((r) => r.status === "failed" || r.status === "dead") && (
           <p className="mt-2 text-sm text-red-700">An update failed. <a className="underline" href="/app/connections">See details</a>.</p>
         )}
         {conns.issues.some((i) => i.severity !== "info") && (
