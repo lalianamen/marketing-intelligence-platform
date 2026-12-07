@@ -1,0 +1,254 @@
+import { requireCompanyAccess } from "../auth/authz";
+import type { Queryable } from "../db";
+import { getResourceForCompany, toDatasetRef } from "../registry/registry";
+import type { Warehouse, WarehouseProvider } from "../warehouse/types";
+import { enumerateDates, previousPeriod } from "../../lib/dates";
+import { type Expr, evalFormula, formulaRefs, parseFormula } from "../../lib/formula";
+import { type Block, bucketOf, type Grain } from "../../lib/boards";
+import { buildCatalog, eventKey, type MetricDef, type MetricUnit } from "../../lib/metricCatalog";
+import type { MartRow, Origin } from "../../lib/model";
+
+// Computes the blocks of a board for a period: every series is a formula over metric SUMS
+// (per bucket for charts, per whole period for totals), so a ratio is never an average of
+// daily ratios. Reads only the company's own dataset, after the access check.
+
+export interface SeriesResult {
+  label: string;
+  expr: string;
+  unit: MetricUnit;
+  currency: string | null;
+  total: number | null;
+  previousTotal: number | null;
+  /** partial: the week or month is not fully inside the period (fewer days, so a lower value). */
+  points: { bucket: string; value: number | null; partial?: boolean }[];
+  /** Metric ids in the formula that this company does not have. */
+  missing: string[];
+  notes: string[];
+}
+
+export interface BlockResult {
+  block: Block;
+  /** false: none of the block's metrics exist for this company (e.g. Stripe not connected). */
+  available: boolean;
+  series: SeriesResult[];
+}
+
+export interface BoardData {
+  status: "ready" | "no_dataset" | "preparing" | "failed";
+  catalog: MetricDef[];
+  blocks: BlockResult[];
+  range: { from: string; to: string };
+}
+
+type DayValues = Map<string, Map<string, number>>; // metric id → day → sum
+
+interface Loaded {
+  catalog: Map<string, MetricDef>;
+  current: DayValues;
+  previous: DayValues;
+  /** Metric ids that have at least one row in the period (else the value is "no data", not 0). */
+  present: Set<string>;
+  presentPrev: Set<string>;
+  currencies: Map<string, Set<string>>;
+  sample: Set<string>;
+}
+
+const PROVIDER_ORIGIN: Record<string, Origin> = {
+  csv: "csv",
+  ga4: "ga4",
+  google_ads: "google_ads",
+  google_search_console: "google_search_console",
+  microsoft_clarity: "microsoft_clarity",
+  stripe: "stripe",
+  bing_webmaster: "bing_webmaster",
+  meta_ads: "meta_ads",
+  app_database: "app_database",
+};
+
+/** Adds the mart rows into per-metric day sums; real rows win over sample rows per origin. */
+function fold(rows: MartRow[], catalog: MetricDef[], into: DayValues, present: Set<string>, currencies?: Map<string, Set<string>>, sample?: Set<string>): void {
+  const realOrigins = new Set(rows.filter((r) => !r.is_simulated).map((r) => r.origin));
+  for (const m of catalog) {
+    if (!m.base) continue;
+    const useSample = !realOrigins.has(m.base.origin);
+    for (const r of rows) {
+      if (r.origin !== m.base.origin || r.is_simulated !== useSample) continue;
+      const v = r[m.base.field];
+      if (v === null || v === undefined) continue;
+      const day = into.get(m.id) ?? new Map<string, number>();
+      day.set(r.metric_date, (day.get(r.metric_date) ?? 0) + Number(v));
+      into.set(m.id, day);
+      present.add(m.id);
+      if (m.unit === "money" && r.currency && currencies) {
+        const c = currencies.get(m.id) ?? new Set<string>();
+        c.add(r.currency);
+        currencies.set(m.id, c);
+      }
+      if (useSample && sample) sample.add(m.id);
+    }
+  }
+}
+
+async function appEventValues(wh: Warehouse, ref: ReturnType<typeof toDatasetRef>, runIds: string[], m: MetricDef, range: { from: string; to: string }, into: DayValues, present: Set<string>): Promise<void> {
+  if (!m.appEvent || runIds.length === 0) return;
+  const rows = await wh.rawDailySum(ref, { syncRunIds: runIds, source: "app_database", field: m.appEvent.value, range, where: { field: "event", eq: m.appEvent.event } });
+  if (!rows.length) return;
+  const day = new Map<string, number>();
+  for (const r of rows) day.set(r.date, r.value);
+  into.set(m.id, day);
+  present.add(m.id);
+}
+
+/** Value of a formula over the given days (sum of each metric over those days, then the formula). */
+function evaluate(expr: Expr, days: string[], values: DayValues, present: Set<string>, catalog: Map<string, MetricDef>, depth = 0): number | null {
+  return evalFormula(expr, (id) => {
+    const m = catalog.get(id);
+    if (!m) return null;
+    if (m.expr) return depth > 5 ? null : evaluate(parseFormula(m.expr), days, values, present, catalog, depth + 1);
+    if (!present.has(id)) return null;
+    const d = values.get(id);
+    let s = 0;
+    for (const day of days) s += d?.get(day) ?? 0;
+    return s;
+  });
+}
+
+function unitOf(expr: Expr, catalog: Map<string, MetricDef>): MetricUnit {
+  if (expr.t === "ref") return catalog.get(expr.id)?.unit ?? "number";
+  return "number";
+}
+
+function expandRefs(expr: Expr, catalog: Map<string, MetricDef>, depth = 0): Set<string> {
+  const out = new Set<string>();
+  for (const r of formulaRefs(expr)) {
+    out.add(r);
+    const m = catalog.get(r);
+    if (m?.expr && depth < 5) for (const x of expandRefs(parseFormula(m.expr), catalog, depth + 1)) out.add(x);
+  }
+  return out;
+}
+
+/** Days in a whole week (7) or month (28–31) starting at the bucket. */
+function bucketDays(bucket: string, grain: Grain): number {
+  if (grain === "week") return 7;
+  if (grain === "month") {
+    const d = new Date(`${bucket}T00:00:00Z`);
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  }
+  return 1;
+}
+
+export function computeBlock(block: Block, loaded: Loaded, range: { from: string; to: string }): BlockResult {
+  const days = enumerateDates(range.from, range.to);
+  const prevRange = previousPeriod(range.from, range.to);
+  const prevDays = enumerateDates(prevRange.from, prevRange.to);
+  const buckets = new Map<string, string[]>();
+  for (const d of days) {
+    const b = bucketOf(d, block.grain as Grain);
+    buckets.set(b, [...(buckets.get(b) ?? []), d]);
+  }
+  const series: SeriesResult[] = [];
+  for (const s of block.series) {
+    let expr: Expr;
+    try {
+      expr = parseFormula(s.expr);
+    } catch {
+      continue;
+    }
+    const refs = expandRefs(expr, loaded.catalog);
+    const missing = [...formulaRefs(expr)].filter((r) => !loaded.catalog.has(r));
+    const def = expr.t === "ref" ? loaded.catalog.get(expr.id) : undefined;
+    const unit = unitOf(expr, loaded.catalog);
+    const notes: string[] = [];
+    const currencies = new Set<string>();
+    for (const r of refs) for (const c of loaded.currencies.get(r) ?? []) currencies.add(c);
+    if (currencies.size > 1) notes.push(`Mixed currencies (${[...currencies].join(", ")}): amounts are added as they are.`);
+    if ([...refs].some((r) => loaded.sample.has(r))) notes.push("Sample data.");
+    // Search Console and Bing count days in Pacific Time; other sources in the company's time zone.
+    const pacific = (r: string) => r.startsWith("gsc.") || r.startsWith("bing.");
+    const bases = [...refs].filter((r) => loaded.catalog.get(r)?.base);
+    if (bases.some(pacific) && bases.some((r) => !pacific(r))) {
+      notes.push("Search Console and Bing count days in Pacific Time; the other sources use the company's time zone.");
+    }
+    series.push({
+      label: s.label || (def ? `${def.label} (${def.source})` : s.expr),
+      expr: s.expr,
+      unit,
+      currency: currencies.size === 1 ? [...currencies][0]! : null,
+      total: missing.length ? null : evaluate(expr, days, loaded.current, loaded.present, loaded.catalog),
+      previousTotal: missing.length || !block.compare ? null : evaluate(expr, prevDays, loaded.previous, loaded.presentPrev, loaded.catalog),
+      points: missing.length
+        ? []
+        : [...buckets].map(([bucket, ds]) => {
+            const value = evaluate(expr, ds, loaded.current, loaded.present, loaded.catalog);
+            const full = block.grain === "day" || ds.length === bucketDays(bucket, block.grain as Grain);
+            return full ? { bucket, value } : { bucket, value, partial: true };
+          }),
+      missing,
+      notes,
+    });
+  }
+  const available = block.type === "overview" || series.some((s) => s.missing.length === 0);
+  return { block, available, series };
+}
+
+/** Event names (and whether they carry money) the app connector has loaded, for the catalog. */
+async function appEvents(wh: Warehouse, ref: ReturnType<typeof toDatasetRef>, runIds: string[]): Promise<{ event: string; hasAmount: boolean }[]> {
+  if (runIds.length === 0) return [];
+  const names = await wh.rawValues(ref, { syncRunIds: runIds, source: "app_database", path: ["event"], limit: 200 });
+  return names.map((event) => ({ event, hasAmount: /purchase|subscription|payment|refund|invoice|order/i.test(event) }));
+}
+
+export async function loadBoardData(
+  db: Queryable,
+  getWarehouse: (p: WarehouseProvider) => Promise<Warehouse>,
+  userId: string,
+  companyId: string,
+  range: { from: string; to: string },
+  blocks: Block[],
+): Promise<BoardData> {
+  await requireCompanyAccess(db, userId, companyId, "read");
+  const resource = await getResourceForCompany(db, companyId);
+  if (!resource) return { status: "no_dataset", catalog: [], blocks: [], range };
+  if (resource.status !== "ready") return { status: resource.status as BoardData["status"], catalog: [], blocks: [], range };
+  const wh = await getWarehouse(resource.provider);
+  const ref = toDatasetRef(resource);
+
+  const conns = (
+    await db.query<{ id: string; provider_id: string }>(
+      `select id, provider_id from public.company_connections where company_id = $1 and status <> 'disconnected'`,
+      [companyId],
+    )
+  ).rows;
+  const appConn = conns.find((c) => c.provider_id === "app_database");
+  const appRunIds = appConn ? (await db.query<{ id: string }>(`select id from public.sync_runs where connection_id = $1`, [appConn.id])).rows.map((r) => r.id) : [];
+  const prev = previousPeriod(range.from, range.to);
+  const [cur, old, events] = await Promise.all([wh.queryDaily(ref, range), wh.queryDaily(ref, prev), appEvents(wh, ref, appRunIds)]);
+  const origins = [...new Set([...conns.map((c) => PROVIDER_ORIGIN[c.provider_id]).filter((o): o is Origin => Boolean(o)), ...cur.rows.map((r) => r.origin)])];
+  const catalogList = buildCatalog(origins, events);
+  const catalog = new Map(catalogList.map((m) => [m.id, m]));
+
+  const loaded: Loaded = { catalog, current: new Map(), previous: new Map(), present: new Set(), presentPrev: new Set(), currencies: new Map(), sample: new Set() };
+  fold(cur.rows, catalogList, loaded.current, loaded.present, loaded.currencies, loaded.sample);
+  fold(old.rows, catalogList, loaded.previous, loaded.presentPrev);
+
+  // App event metrics used by any block (only those are read).
+  const used = new Set<string>();
+  for (const b of blocks) for (const s of b.series) {
+    try {
+      for (const r of expandRefs(parseFormula(s.expr), catalog)) used.add(r);
+    } catch {
+      /* invalid formulas are skipped */
+    }
+  }
+  const eventMetrics = catalogList.filter((m) => m.appEvent && used.has(m.id));
+  await Promise.all(
+    eventMetrics.flatMap((m) => [
+      appEventValues(wh, ref, appRunIds, m, range, loaded.current, loaded.present),
+      appEventValues(wh, ref, appRunIds, m, prev, loaded.previous, loaded.presentPrev),
+    ]),
+  );
+  return { status: "ready", catalog: catalogList, blocks: blocks.map((b) => computeBlock(b, loaded, range)), range };
+}
+
+export { eventKey };

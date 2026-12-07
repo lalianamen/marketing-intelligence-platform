@@ -588,17 +588,19 @@ export class BigQueryWarehouse implements Warehouse {
     });
   }
 
-  async rawDailySum(ref: DatasetRef, q: { syncRunIds: string[]; source: string; field: string; range: DateRange }): Promise<{ date: string; value: number }[]> {
+  async rawDailySum(ref: DatasetRef, q: { syncRunIds: string[]; source: string; field: string; range: DateRange; where?: { field: string; eq: string } }): Promise<{ date: string; value: number }[]> {
     if (q.syncRunIds.length === 0) return [];
     const field = assertRawPath([q.field])[0]!;
+    const whereField = q.where ? assertRawPath([q.where.field])[0]! : null;
     const res = await this.run(
       ref,
       `SELECT FORMAT_DATE('%F', record_date) AS date, IFNULL(SUM(SAFE_CAST(JSON_VALUE(payload_json, '$.${field}') AS FLOAT64)), 0) AS value
        FROM ${this.fq(ref, "raw_records")}
        WHERE sync_run_id IN UNNEST(@ids) AND source = @src AND record_date BETWEEN @from AND @to
+         ${whereField ? `AND JSON_VALUE(payload_json, '$.${whereField}') = @eq` : ""}
        GROUP BY record_date ORDER BY record_date`,
-      { ids: q.syncRunIds, src: q.source, from: q.range.from, to: q.range.to },
-      { ids: ["STRING"], src: "STRING", from: "DATE", to: "DATE" },
+      { ids: q.syncRunIds, src: q.source, from: q.range.from, to: q.range.to, ...(whereField ? { eq: q.where!.eq } : {}) },
+      { ids: ["STRING"], src: "STRING", from: "DATE", to: "DATE", ...(whereField ? { eq: "STRING" } : {}) },
     );
     return res.rows.map((r) => ({ date: String(r.date), value: Number(numberize(r as Record<string, unknown>).value ?? 0) }));
   }

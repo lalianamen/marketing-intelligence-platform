@@ -84,3 +84,14 @@ usage events. A run that is incomplete (pagination limit) fails and is retried; 
   access at once. Server checks: `src/server/team/team.ts` (`requireWorkspaceRole` owner/admin), pages for changes use
   `getManageContext()` (viewers are sent back).
 - Cloud Tasks/Cloud Run: replace `claimJob` polling with push delivery calling the same domain functions.
+
+## Analytics builder (boards)
+
+`/app/analytics` shows the company's **boards** (`public.analytics_boards`, server only). A board is an ordered list of
+blocks (`src/lib/boards.ts`); a block shows one or more **series**, each a metric id or a formula over metric ids
+(`src/lib/formula.ts` — hand-written parser, no eval). The **catalog** (`src/lib/metricCatalog.ts`) lists the base
+metrics of the connected sources (sums of the dashboard mart per origin, plus per-event counts/amounts of the app
+database from its raw rows) and ready-made formulas (rates, costs, cross-source totals). `src/server/analytics/engine.ts`
+computes every series from per-day sums: per bucket (day/week/month) for charts and per whole period for totals, so a
+ratio is always computed from totals. Standard boards are created from templates the first time a company opens
+Analytics (`analytics_board_seeds`), can be deleted and restored. Read access sees boards; manage access edits them.

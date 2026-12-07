@@ -1,0 +1,165 @@
+import type { MartRow, Origin } from "./model";
+import { formulaRefs, parseFormula } from "./formula";
+
+// The analytics builder's catalog: every number the connected sources collect, under one
+// naming scheme ("<source>.<metric>"), plus ready-made formulas. Base metrics are SUMS of the
+// stored daily rows; everything else (rates, per-visit values, cross-source totals) is a formula
+// over those sums, so ratios are always computed from totals.
+
+export type MetricUnit = "count" | "money" | "percent" | "number";
+
+export interface MetricDef {
+  id: string;
+  label: string;
+  /** Source shown next to the label ("GA4", "Stripe"…); "Formula" for cross-source ones. */
+  source: string;
+  unit: MetricUnit;
+  description: string;
+  /** Base metric: a field of the daily rows of one origin. */
+  base?: { origin: Origin; field: MartField };
+  /** Base metric from the app's own events (per event name): count or amount. */
+  appEvent?: { event: string; value: "count" | "amount" };
+  /** Derived metric: a formula over other metrics. */
+  expr?: string;
+}
+
+export type MartField = "impressions" | "clicks" | "spend" | "sessions" | "conversions" | "leads" | "attributed_revenue" | "billed_revenue";
+
+/** Short prefix per origin (used in metric ids and formulas). */
+export const ORIGIN_PREFIX: Partial<Record<Origin, string>> = {
+  ga4: "ga4",
+  google_search_console: "gsc",
+  bing_webmaster: "bing",
+  stripe: "stripe",
+  app_database: "app",
+  meta_ads: "meta",
+  google_ads: "gads",
+  csv: "csv",
+};
+
+const SOURCE: Partial<Record<Origin, string>> = {
+  ga4: "GA4",
+  google_search_console: "Search Console",
+  bing_webmaster: "Bing",
+  stripe: "Stripe",
+  app_database: "Your app",
+  meta_ads: "Meta Ads",
+  google_ads: "Google Ads",
+  csv: "CSV",
+};
+
+type Base = { field: MartField; key: string; label: string; unit: MetricUnit; description: string };
+const AD_BASE: Base[] = [
+  { field: "spend", key: "spend", label: "Ad spend", unit: "money", description: "Money spent on ads." },
+  { field: "impressions", key: "impressions", label: "Impressions", unit: "count", description: "How many times the ads were shown." },
+  { field: "clicks", key: "clicks", label: "Clicks", unit: "count", description: "Clicks on the ads." },
+  { field: "conversions", key: "conversions", label: "Conversions", unit: "count", description: "Conversions the ad platform counted." },
+];
+const SEARCH_BASE: Base[] = [
+  { field: "clicks", key: "clicks", label: "Clicks", unit: "count", description: "Clicks from search results to your site." },
+  { field: "impressions", key: "impressions", label: "Impressions", unit: "count", description: "How often your site was shown in search results." },
+];
+
+/** Base metrics each origin fills on the dashboard rows. */
+const BASES: Partial<Record<Origin, Base[]>> = {
+  ga4: [
+    { field: "sessions", key: "sessions", label: "Visits", unit: "count", description: "Sessions on your site (GA4)." },
+    { field: "conversions", key: "key_events", label: "Key events", unit: "count", description: "Actions marked as key events in GA4." },
+    { field: "attributed_revenue", key: "revenue", label: "Revenue (GA4)", unit: "money", description: "Revenue GA4 recorded." },
+  ],
+  google_search_console: SEARCH_BASE,
+  bing_webmaster: SEARCH_BASE,
+  stripe: [{ field: "billed_revenue", key: "revenue", label: "Revenue", unit: "money", description: "Money received: payments minus refunds and lost disputes." }],
+  app_database: [
+    { field: "leads", key: "signups", label: "Sign-ups", unit: "count", description: "Accounts created in your app." },
+    { field: "conversions", key: "purchases", label: "Purchases", unit: "count", description: "Purchases recorded by your app." },
+  ],
+  meta_ads: AD_BASE,
+  google_ads: AD_BASE,
+  csv: [
+    ...AD_BASE,
+    { field: "sessions", key: "sessions", label: "Sessions", unit: "count", description: "Sessions from the uploaded file." },
+    { field: "leads", key: "leads", label: "Leads", unit: "count", description: "Leads from the uploaded file." },
+    { field: "attributed_revenue", key: "attributed_revenue", label: "Attributed revenue", unit: "money", description: "Revenue attributed in the uploaded file." },
+    { field: "billed_revenue", key: "billed_revenue", label: "Billed revenue", unit: "money", description: "Billed revenue in the uploaded file." },
+  ],
+};
+
+/** Per-source formulas (rates and costs computed from that source's own sums). */
+function perSourceFormulas(p: string, origin: Origin): MetricDef[] {
+  const src = SOURCE[origin] ?? p;
+  const out: MetricDef[] = [];
+  const keys = new Set((BASES[origin] ?? []).map((b) => b.key));
+  if (keys.has("clicks") && keys.has("impressions")) {
+    out.push({ id: `${p}.ctr`, label: "Click-through rate", source: src, unit: "percent", expr: `${p}.clicks / ${p}.impressions * 100`, description: "Clicks ÷ impressions." });
+  }
+  if (keys.has("spend") && keys.has("clicks")) {
+    out.push({ id: `${p}.cpc`, label: "Cost per click", source: src, unit: "money", expr: `${p}.spend / ${p}.clicks`, description: "Spend ÷ clicks." });
+  }
+  if (keys.has("spend") && keys.has("conversions")) {
+    out.push({ id: `${p}.cpa`, label: "Cost per conversion", source: src, unit: "money", expr: `${p}.spend / ${p}.conversions`, description: "Spend ÷ conversions." });
+  }
+  if (origin === "ga4") {
+    out.push({ id: "ga4.key_event_rate", label: "Key events per 100 visits", source: src, unit: "percent", expr: "ga4.key_events / ga4.sessions * 100", description: "Key events ÷ visits." });
+  }
+  return out;
+}
+
+/** Formulas across sources, offered when every source they use is connected. */
+export const CROSS_FORMULAS: MetricDef[] = [
+  { id: "x.search_clicks", label: "All search clicks (Google + Bing)", source: "Formula", unit: "count", expr: "gsc.clicks + bing.clicks", description: "Clicks from Google and Bing search together." },
+  { id: "x.search_impressions", label: "All search impressions (Google + Bing)", source: "Formula", unit: "count", expr: "gsc.impressions + bing.impressions", description: "Impressions in Google and Bing together." },
+  { id: "x.revenue_per_visit", label: "Revenue per visit", source: "Formula", unit: "money", expr: "stripe.revenue / ga4.sessions", description: "Money received (Stripe) ÷ visits (GA4)." },
+  { id: "x.signup_rate", label: "Sign-ups per 100 visits", source: "Formula", unit: "percent", expr: "app.signups / ga4.sessions * 100", description: "Sign-ups (your app) ÷ visits (GA4)." },
+  { id: "x.purchase_rate", label: "Purchases per 100 sign-ups", source: "Formula", unit: "percent", expr: "app.purchases / app.signups * 100", description: "Purchases ÷ sign-ups (your app)." },
+  { id: "x.revenue_per_signup", label: "Revenue per sign-up", source: "Formula", unit: "money", expr: "stripe.revenue / app.signups", description: "Money received (Stripe) ÷ sign-ups (your app)." },
+  { id: "x.clicks_per_signup", label: "Search clicks per sign-up", source: "Formula", unit: "number", expr: "gsc.clicks / app.signups", description: "Google search clicks ÷ sign-ups." },
+];
+
+/** Safe id piece for an app event name. */
+export function eventKey(event: string): string {
+  return event.toLowerCase().replace(/[^a-z0-9_:-]/g, "_").slice(0, 60);
+}
+
+/**
+ * The catalog for one company: base metrics of the connected origins, the app's own events
+ * (one count metric per event name, plus amount where money is recorded), per-source formulas,
+ * and cross-source formulas whose metrics all exist.
+ */
+export function buildCatalog(origins: Origin[], appEvents: { event: string; hasAmount: boolean }[] = []): MetricDef[] {
+  const out: MetricDef[] = [];
+  for (const origin of origins) {
+    const p = ORIGIN_PREFIX[origin];
+    const bases = BASES[origin];
+    if (!p || !bases) continue;
+    for (const b of bases) out.push({ id: `${p}.${b.key}`, label: b.label, source: SOURCE[origin] ?? p, unit: b.unit, description: b.description, base: { origin, field: b.field } });
+    out.push(...perSourceFormulas(p, origin));
+  }
+  if (origins.includes("app_database")) {
+    for (const e of appEvents.slice(0, 200)) {
+      const k = eventKey(e.event);
+      out.push({ id: `app.event:${k}`, label: `Event: ${e.event}`, source: "Your app", unit: "count", description: `How many times "${e.event}" happened.`, appEvent: { event: e.event, value: "count" } });
+      if (e.hasAmount) out.push({ id: `app.amount:${k}`, label: `Amount: ${e.event}`, source: "Your app", unit: "money", description: `Money recorded with "${e.event}".`, appEvent: { event: e.event, value: "amount" } });
+    }
+  }
+  const have = new Set(out.map((m) => m.id));
+  for (const f of CROSS_FORMULAS) if ([...formulaRefs(parseFormula(f.expr!))].every((r) => have.has(r))) out.push(f);
+  return out;
+}
+
+/** Base metric ids a formula needs, expanding catalog formulas (no cycles: depth-limited). */
+export function baseRefs(expr: string, catalog: Map<string, MetricDef>, depth = 0): Set<string> {
+  const out = new Set<string>();
+  if (depth > 5) return out;
+  for (const r of formulaRefs(parseFormula(expr))) {
+    const m = catalog.get(r);
+    if (m?.expr) for (const x of baseRefs(m.expr, catalog, depth + 1)) out.add(x);
+    else out.add(r);
+  }
+  return out;
+}
+
+/** Which origins a set of dashboard rows contains (for building the catalog from data). */
+export function originsOf(rows: Pick<MartRow, "origin">[]): Origin[] {
+  return [...new Set(rows.map((r) => r.origin))];
+}

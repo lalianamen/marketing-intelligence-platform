@@ -11,6 +11,13 @@
 
 html {
   color-scheme: light;
+  /* Chart series colours: fixed order, never cycled (validated palette, light surface). */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
 }
 
 body {
@@ -37,6 +44,12 @@ body {
    utilities read are swapped, so every page follows without per-page classes.
    html.dark = always dark; html.theme-system = follow the device setting. */
 html.dark {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
   --color-white: #151a21;
   --color-gray-50: #1b2029;
   --color-gray-100: #232a35;
@@ -102,6 +115,12 @@ html.dark {
 }
 @media (prefers-color-scheme: dark) {
   html.theme-system {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
   --color-white: #151a21;
   --color-gray-50: #1b2029;
   --color-gray-100: #232a35;

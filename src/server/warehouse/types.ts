@@ -110,7 +110,7 @@ export interface Warehouse {
   /** Per-day totals of the stored dashboard rows of one connection (origin + account, real data only). */
   connectionDailyTotals(ref: DatasetRef, q: { origin: string; accountId: string; range: DateRange }): Promise<DailyTotals[]>;
   /** Per-day sum of one numeric payload field of the raw rows of the given sync runs (e.g. Stripe "transactions"). */
-  rawDailySum(ref: DatasetRef, q: { syncRunIds: string[]; source: string; field: string; range: DateRange }): Promise<{ date: string; value: number }[]>;
+  rawDailySum(ref: DatasetRef, q: { syncRunIds: string[]; source: string; field: string; range: DateRange; where?: { field: string; eq: string } }): Promise<{ date: string; value: number }[]>;
 }
 
 export type WarehouseErrorCode =

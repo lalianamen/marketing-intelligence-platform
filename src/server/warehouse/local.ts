@@ -463,18 +463,20 @@ export class LocalWarehouse implements Warehouse {
     }
   }
 
-  async rawDailySum(ref: DatasetRef, q: { syncRunIds: string[]; source: string; field: string; range: DateRange }): Promise<{ date: string; value: number }[]> {
+  async rawDailySum(ref: DatasetRef, q: { syncRunIds: string[]; source: string; field: string; range: DateRange; where?: { field: string; eq: string } }): Promise<{ date: string; value: number }[]> {
     const s = schema(ref);
     if (q.syncRunIds.length === 0) return [];
     const field = assertRawPath([q.field])[0]!;
+    const whereField = q.where ? assertRawPath([q.where.field])[0]! : null;
     try {
       const r = await this.pool.query<{ date: string; value: number }>(
         `select to_char(record_date, 'YYYY-MM-DD') as date, coalesce(sum((payload_json ->> '${field}')::float8), 0)::float8 as value
          from ${s}.raw_records
          where sync_run_id = any($1::text[]) and source = $2 and record_date between $3 and $4
            and (payload_json ->> '${field}') ~ '^-?[0-9.eE+-]+$'
+           ${whereField ? `and (payload_json ->> '${whereField}') = $5` : ""}
          group by record_date order by record_date`,
-        [q.syncRunIds, q.source, q.range.from, q.range.to],
+        whereField ? [q.syncRunIds, q.source, q.range.from, q.range.to, q.where!.eq] : [q.syncRunIds, q.source, q.range.from, q.range.to],
       );
       return r.rows;
     } catch (err) {
