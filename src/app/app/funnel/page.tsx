@@ -2,7 +2,7 @@ import { getCompanyContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { loadConfig } from "@/server/config";
 import { decryptSecret } from "@/server/crypto";
-import { decodeSecret, type FunnelResult, listAppEvents, loadFunnel } from "@/server/connectors/appDatabase";
+import { decodeSecret, type FunnelResult, listAppEvents, loadFunnel, loadPersonTimeline, type TimelineItem } from "@/server/connectors/appDatabase";
 import { addDays, localDate } from "@/lib/dates";
 import { MAX_STAGES, PAGE_VIEW, sanitizeStages } from "@/lib/funnel";
 import { Button, Card, EmptyState, LinkButton, Notice } from "@/components/ui";
@@ -15,7 +15,7 @@ const PERIODS: Record<string, number | null> = { "30": 30, "90": 90, "180": 180,
 // Funnel: people grouped by where they first came from, and how far they got.
 // Computed live in the company's own database (read-only); nothing person-level is
 // stored by the platform. People are shown by an anonymous label only.
-export default async function FunnelPage({ searchParams }: { searchParams: Promise<{ period?: string; testers?: string; error?: string; saved?: string; connected?: string }> }) {
+export default async function FunnelPage({ searchParams }: { searchParams: Promise<{ period?: string; testers?: string; error?: string; saved?: string; connected?: string; person?: string }> }) {
   const sp = await searchParams;
   const ctx = await getCompanyContext();
   const cfg = loadConfig();
@@ -50,12 +50,15 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
   const secret = decodeSecret(decryptSecret(conn.ciphertext, cfg.tokenEncryptionKey, conn.id));
   let result: FunnelResult | null = null;
   let events: string[] = [];
+  let timeline: TimelineItem[] | null = null;
+  const person = sp.person && /^(user|visitor)-[0-9a-f]{8}$/.test(sp.person) ? sp.person : null;
   let problem: string | null = null;
   try {
     const ownHost = ctx.company.website ? new URL(/^https?:/.test(ctx.company.website) ? ctx.company.website : `https://${ctx.company.website}`).hostname : null;
-    [result, events] = await Promise.all([
+    [result, events, timeline] = await Promise.all([
       loadFunnel(secret, { from, to, timezone: tz, stages, excludeTesters, ownHost }),
       ctx.access === "manage" ? listAppEvents(secret) : Promise.resolve([]),
+      person ? loadPersonTimeline(secret, person) : Promise.resolve(null),
     ]);
   } catch (err) {
     problem = String((err as Error).message ?? "").replace(/^app database: /, "");
@@ -63,6 +66,9 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
 
   const money = (v: number) => (result?.currency ? new Intl.NumberFormat("en-US", { style: "currency", currency: result.currency, maximumFractionDigits: 0 }).format(v) : v.toFixed(0));
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
+  const qs = (extra: Record<string, string>) => new URLSearchParams({ period: periodKey, ...(excludeTesters ? {} : { testers: "1" }), ...extra }).toString();
+  const fmtTime = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+  const fmtDuration = (min: number | null) => (min === null ? "—" : min < 1 ? "under a minute" : min < 90 ? `${min} min` : min < 60 * 48 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} days`);
   const fmtDay = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(new Date(iso)) : "");
 
   return (
@@ -95,8 +101,27 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
       {sp.error && <Notice tone="red">{sp.error}</Notice>}
       {problem && <Notice tone="red">Could not read your Supabase project: {problem}</Notice>}
 
+      {person && timeline && (
+        <Card title={`Path of ${person}`}>
+          <PersonTimeline items={timeline} stages={stages} fmtTime={fmtTime} money={money} back={`/app/funnel?${qs({})}`} />
+        </Card>
+      )}
+
       {result && (
         <>
+          {result.biggestDrop !== null && (() => {
+            const d = result!.dropoffs[result!.biggestDrop!]!;
+            return (
+              <Notice tone="amber">
+                <span data-testid="biggest-drop">
+                  Most people are lost between <strong>{d.from}</strong> and <strong>{d.to}</strong>: {d.lost.toLocaleString("en-US")} of{" "}
+                  {d.reached.toLocaleString("en-US")} ({pct(d.lost, d.reached)}) did not continue.
+                  {d.lastActions[0] && <> Their most common last action: <strong>{d.lastActions[0].label}</strong>.</>}{" "}
+                  <a className="underline" href="#where-people-stop">See where people stop</a>
+                </span>
+              </Notice>
+            );
+          })()}
           <Card title="Steps">
             <ol className="space-y-2" data-testid="funnel-steps">
               {result.stages.map((label, i) => {
@@ -123,27 +148,57 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
             </p>
           </Card>
 
+          <section id="where-people-stop">
+            <Card title="Where people stop">
+              <p className="mb-3 text-xs text-gray-500">
+                For each step: people who reached it but not the next one — what they did last before leaving, which page they had come in on, and how long they
+                stayed. Look for one action or page that stands out: that is the bottleneck.
+              </p>
+              <div className="space-y-4" data-testid="dropoffs">
+                {result.dropoffs.map((d, i) => (
+                  <details key={i} open={i === result!.biggestDrop} className={`rounded-lg border p-3 ${i === result!.biggestDrop ? "border-amber-300 bg-amber-50/40" : "border-gray-200"}`}>
+                    <summary className="cursor-pointer text-sm">
+                      <strong>{d.from} → {d.to}</strong>: lost {d.lost.toLocaleString("en-US")} of {d.reached.toLocaleString("en-US")} ({pct(d.lost, d.reached)})
+                      {d.medianMinutes !== null && <span className="text-gray-500"> · typically left {fmtDuration(d.medianMinutes)} after their first visit</span>}
+                    </summary>
+                    {d.lost > 0 && (
+                      <div className="mt-3 grid gap-4 md:grid-cols-2">
+                        <TopList title="Last action before leaving" items={d.lastActions} total={d.lost} />
+                        <TopList title="First page they opened" items={d.landings} total={d.lost} />
+                      </div>
+                    )}
+                  </details>
+                ))}
+              </div>
+            </Card>
+          </section>
+
+          <FunnelTable title="By first page (where they came in)" rows={result.byLanding.map((r) => ({ name: r.landing, counts: r.counts, revenue: r.revenue }))} stages={result.stages} money={money} pct={pct} />
           <FunnelTable title="By channel" rows={result.byChannel.map((r) => ({ name: r.channel, counts: r.counts, revenue: r.revenue }))} stages={result.stages} money={money} pct={pct} />
           <FunnelTable title="By source (first site they came from)" rows={result.bySource.map((r) => ({ name: r.source, sub: r.channel, counts: r.counts, revenue: r.revenue }))} stages={result.stages} money={money} pct={pct} />
 
           <Card title={`People (${Math.min(result.people.length, 200)} who got furthest)`}>
-            <p className="mb-2 text-xs text-gray-500">Anonymous labels — no names or emails leave your database.</p>
+            <p className="mb-2 text-xs text-gray-500">Anonymous labels — no names or emails leave your database. Click a label to see that person&apos;s whole path.</p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs" data-testid="funnel-people">
                 <thead className="text-gray-500">
                   <tr>
                     <th className="py-1 pr-3">Person</th>
                     <th className="pr-3">Came from</th>
+                    <th className="pr-3">First page</th>
                     {result.stages.map((s) => <th key={s} className="pr-3">{s}</th>)}
+                    <th className="pr-3">Last action</th>
                     <th className="text-right">Paid</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {result.people.map((p) => (
                     <tr key={p.key}>
-                      <td className="py-1 pr-3 font-mono">{p.key}</td>
+                      <td className="py-1 pr-3 font-mono"><a className="text-brand-700 hover:underline" href={`/app/funnel?${qs({ person: p.key })}`}>{p.key}</a></td>
                       <td className="max-w-56 truncate pr-3" title={p.source ?? ""}>{p.channel}{p.source ? ` · ${p.source}` : ""}</td>
+                      <td className="max-w-40 truncate pr-3" title={p.landing ?? ""}>{p.landing ?? "—"}</td>
                       {p.reached.map((d, i) => <td key={i} className="pr-3 tabular-nums">{d ? fmtDay(d) : <span className="text-gray-300">—</span>}</td>)}
+                      <td className="max-w-40 truncate pr-3" title={p.lastAt ? fmtTime(p.lastAt) : ""}>{p.lastAction ?? "—"}</td>
                       <td className="text-right tabular-nums">{p.revenue ? money(p.revenue) : ""}</td>
                     </tr>
                   ))}
@@ -218,5 +273,61 @@ function FunnelTable({ title, rows, stages, money, pct }: {
         </table>
       </div>
     </Card>
+  );
+}
+
+function TopList({ title, items, total }: { title: string; items: { label: string; count: number }[]; total: number }) {
+  const max = items[0]?.count ?? 1;
+  return (
+    <div>
+      <p className="mb-1 text-xs font-semibold text-gray-700">{title}</p>
+      <ul className="space-y-1">
+        {items.map((it) => (
+          <li key={it.label} className="text-xs">
+            <div className="flex justify-between gap-2"><span className="truncate font-mono" title={it.label}>{it.label}</span><span className="tabular-nums text-gray-600">{it.count} · {Math.round((it.count / total) * 100)}%</span></div>
+            <div className="mt-0.5 h-1.5 rounded bg-gray-100"><div className="h-1.5 rounded" style={{ width: `${(it.count / max) * 100}%`, background: "var(--series-1)" }} /></div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function PersonTimeline({ items, stages, fmtTime, money, back }: {
+  items: TimelineItem[];
+  stages: { label: string; events: string[] }[];
+  fmtTime: (iso: string) => string;
+  money: (v: number) => string;
+  back: string;
+}) {
+  if (items.length === 0) return <p className="text-sm text-gray-500">Nothing found for this person. <a className="underline" href={back}>Back</a></p>;
+  const stageOf = (kind: string) => stages.find((s) => s.events.includes(kind === "page" ? PAGE_VIEW : kind))?.label;
+  const seen = new Set<string>();
+  const first = Date.parse(items[0]!.at);
+  return (
+    <div data-testid="person-timeline">
+      <p className="mb-3 text-xs text-gray-500">
+        {items.length} actions · first {fmtTime(items[0]!.at)} · last {fmtTime(items.at(-1)!.at)} · <a className="underline" href={back}>close</a>
+      </p>
+      <ol className="space-y-1 border-l-2 border-gray-200 pl-4 text-sm">
+        {items.map((it, i) => {
+          const st = stageOf(it.kind);
+          const newStage = st && !seen.has(st) ? (seen.add(st), st) : null;
+          const prev = i > 0 ? Date.parse(items[i - 1]!.at) : first;
+          const gapH = (Date.parse(it.at) - prev) / 3_600_000;
+          return (
+            <li key={i}>
+              {gapH >= 6 && <p className="my-1 text-xs text-gray-400">— {gapH >= 48 ? `${Math.round(gapH / 24)} days` : `${Math.round(gapH)} h`} later —</p>}
+              <span className="mr-2 text-xs tabular-nums text-gray-500">{fmtTime(it.at)}</span>
+              {it.kind === "page" ? <>opened <span className="font-mono">{it.path ?? "?"}</span></> : <span className="font-medium">{it.kind}</span>}
+              {it.refHost && <span className="text-xs text-gray-500"> · from {it.refHost}</span>}
+              {it.src && <span className="text-xs text-gray-500"> · label {it.src}</span>}
+              {it.amount !== null && it.amount !== 0 && <span className="text-xs text-gray-700"> · {money(it.amount)}</span>}
+              {newStage && <span className="ml-2 rounded bg-brand-50 px-1.5 py-0.5 text-xs text-brand-700">step: {newStage}</span>}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import pg from "pg";
-import { AppDatabaseConnector, type AppDbSecret, checkAppDb, encodeSecret, loadFunnel, readerScript } from "@/server/connectors/appDatabase";
+import { AppDatabaseConnector, type AppDbSecret, checkAppDb, encodeSecret, loadFunnel, loadPersonTimeline, readerScript } from "@/server/connectors/appDatabase";
 import { normalizeProviderRecords } from "@/server/ingestion/normalize";
 import { suggestStages } from "@/lib/funnel";
 import { cfg, pool } from "./helpers";
@@ -79,6 +79,36 @@ describe("Your app's database (marketing_intel, read-only login)", () => {
     expect(f.medianDaysToLast).toBe(2);
     const withTesters = await loadFunnel(secret, { from: "2026-11-01", to: "2026-11-30", timezone: "UTC", stages, excludeTesters: false }, factory);
     expect(withTesters.totals[0]).toBe(3);
+  });
+
+  it("bottlenecks: who stopped after each step, their last action and first page; landing-page funnel; one person's path", async () => {
+    const stages = suggestStages(["sample_started", "account_created", "purchase"]);
+    const f = await loadFunnel(secret, { from: "2026-11-01", to: "2026-11-30", timezone: "America/Los_Angeles", stages, excludeTesters: true, ownHost: "licena.us" }, factory);
+    // Bob opened "/" from Bing and left; Ann went all the way.
+    expect(f.dropoffs.map((d) => [d.from, d.to, d.reached, d.lost])).toEqual([
+      ["Visited", "Free test", 2, 1],
+      ["Free test", "Signed up", 1, 0],
+      ["Signed up", "Paid", 1, 0],
+    ]);
+    expect(f.biggestDrop).toBe(0);
+    expect(f.dropoffs[0]!.lastActions).toEqual([{ label: "page /", count: 1 }]);
+    expect(f.dropoffs[0]!.landings).toEqual([{ label: "/", count: 1 }]);
+    expect(f.byLanding.map((l) => [l.landing, l.counts, l.revenue])).toEqual([
+      ["/practice", [1, 1, 1, 1], 19.99],
+      ["/", [1, 0, 0, 0], 0],
+    ]);
+    const ann = f.people.find((p) => p.revenue > 0)!;
+    expect(ann).toMatchObject({ landing: "/practice", lastAction: "purchase" });
+    const path = await loadPersonTimeline(secret, ann.key, factory);
+    expect(path.map((x) => [x.kind, x.path, x.refHost, x.amount])).toEqual([
+      ["page", "/practice", "google.com", null],
+      ["sample_started", null, "google.com", null],
+      ["account_created", null, null, null],
+      ["purchase", null, null, 19.99],
+    ]);
+    // Only a well-formed anonymous label is looked up; anything else finds nothing.
+    expect(await loadPersonTimeline(secret, "user-00000000", factory)).toEqual([]);
+    expect(await loadPersonTimeline(secret, "' or 1=1 --", factory)).toEqual([]);
   });
 
   it("daily totals: one table row per event and day; the dashboard gets sign-ups as leads and purchases as conversions", async () => {

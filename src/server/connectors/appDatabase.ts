@@ -266,6 +266,23 @@ export interface FunnelPerson {
   firstSeen: string;
   reached: (string | null)[];
   revenue: number;
+  /** First page they opened (path only). */
+  landing: string | null;
+  /** Their last recorded action ("page /pricing" or an event name) and when. */
+  lastAction: string | null;
+  lastAt: string | null;
+}
+
+/** People who reached a step but not the next one: what they did last, where they had landed. */
+export interface FunnelDropoff {
+  from: string;
+  to: string;
+  reached: number;
+  lost: number;
+  lastActions: { label: string; count: number }[];
+  landings: { label: string; count: number }[];
+  /** Typical time between their first visit and their last action (minutes). */
+  medianMinutes: number | null;
 }
 
 export interface FunnelResult {
@@ -276,6 +293,11 @@ export interface FunnelResult {
   people: FunnelPerson[];
   currency: string | null;
   medianDaysToLast: number | null;
+  /** One entry per step transition (step i → i+1). */
+  dropoffs: FunnelDropoff[];
+  /** Index into dropoffs of the transition that loses the most people (null when nobody is lost). */
+  biggestDrop: number | null;
+  byLanding: { landing: string; counts: number[]; revenue: number }[];
 }
 
 /**
@@ -295,15 +317,18 @@ export async function loadFunnel(
     secret,
     async (c) =>
       (
-        await c.query<{ who: string; first_at: Date; ref_host: string | null; src: string | null; hits: Record<string, string> | null; revenue: string | null; currency: string | null }>(
+        await c.query<{
+          who: string; first_at: Date; ref_host: string | null; src: string | null; hits: Record<string, string> | null; revenue: string | null; currency: string | null;
+          landing: string | null; last_at: Date | null; last_event: string | null; last_path: string | null;
+        }>(
           `with idmap as (select device_id, min(person_id::text) as person_id from ${SCHEMA}.identities group by device_id),
            touch as (
              select coalesce(e.person_id::text, i.person_id, 'd:' || e.device_id) as who, e.at, e.event, e.ref_host, e.src,
-                    case when e.event = 'purchase' and coalesce(e.livemode, true) then e.amount end as amount, e.currency
+                    case when e.event = 'purchase' and coalesce(e.livemode, true) then e.amount end as amount, e.currency, null::text as path
                from ${SCHEMA}.events e left join idmap i on i.device_id = e.device_id
               where e.person_id is not null or e.device_id is not null
              union all
-             select coalesce(p.person_id::text, i.person_id, 'd:' || p.device_id), p.at, '${PAGE_VIEW}', p.ref_host, null, null, null
+             select coalesce(p.person_id::text, i.person_id, 'd:' || p.device_id), p.at, '${PAGE_VIEW}', p.ref_host, null, null, null, p.path
                from ${SCHEMA}.page_views p left join idmap i on i.device_id = p.device_id
               where p.person_id is not null or p.device_id is not null
            ),
@@ -323,9 +348,19 @@ export async function loadFunnel(
              select distinct on (t.who) t.who, t.ref_host, t.src from touch t join cohort using (who)
               where (t.ref_host is not null and t.ref_host not in ('direct', 'checkout.stripe.com', 'billing.stripe.com', $5)) or t.src is not null
               order by t.who, t.at
+           ),
+           land as (
+             select distinct on (t.who) t.who, t.path as landing from touch t join cohort using (who)
+              where t.event = '${PAGE_VIEW}' and t.path is not null order by t.who, t.at
+           ),
+           last as (
+             select distinct on (t.who) t.who, t.at as last_at, t.event as last_event, t.path as last_path from touch t join cohort using (who)
+              order by t.who, t.at desc
            )
-           select c.who, c.first_at, s.ref_host, s.src, h.hits, m.revenue::text as revenue, m.currency
-             from cohort c left join src s using (who) left join hits h using (who) left join money m using (who)`,
+           select c.who, c.first_at, s.ref_host, s.src, h.hits, m.revenue::text as revenue, m.currency,
+                  l.landing, x.last_at, x.last_event, x.last_path
+             from cohort c left join src s using (who) left join hits h using (who) left join money m using (who)
+             left join land l using (who) left join last x using (who)`,
           [from, to, JSON.stringify(stageMap), args.excludeTesters, own || "-"],
         )
       ).rows,
@@ -337,6 +372,7 @@ export async function loadFunnel(
   const channels = new Map<string, { counts: number[]; revenue: number }>();
   const sources = new Map<string, { channel: string; counts: number[]; revenue: number }>();
   const people: FunnelPerson[] = [];
+  const land = new Map<string, { counts: number[]; revenue: number }>();
   const days: number[] = [];
   let currency: string | null = null;
   for (const r of rows) {
@@ -364,6 +400,11 @@ export async function loadFunnel(
     sources.set(sourceKey, so);
     const last = reached[n - 1];
     if (passed[n - 1] && last) days.push((Date.parse(last) - new Date(r.first_at).getTime()) / 86_400_000);
+    const landing = r.landing ? cleanPath(r.landing) : null;
+    const lp = land.get(landing ?? "(unknown)") ?? { counts: new Array<number>(n).fill(0), revenue: 0 };
+    passed.forEach((p, i) => p && lp.counts[i]!++);
+    lp.revenue += revenue;
+    land.set(landing ?? "(unknown)", lp);
     people.push({
       key: anonKey(r.who),
       channel,
@@ -371,8 +412,13 @@ export async function loadFunnel(
       firstSeen: new Date(r.first_at).toISOString(),
       reached: reached.map((d, i) => (passed[i] ? d : null)),
       revenue,
+      landing,
+      lastAction: r.last_event ? (r.last_event === PAGE_VIEW ? `page ${r.last_path ? cleanPath(r.last_path) : "?"}` : r.last_event) : null,
+      lastAt: r.last_at ? new Date(r.last_at).toISOString() : null,
     });
   }
+  const dropoffs = dropoffsOf(people, args.stages.map((s) => s.label));
+  const biggest = dropoffs.reduce<number | null>((best, d, i) => (d.lost > 0 && (best === null || d.lost > dropoffs[best]!.lost) ? i : best), null);
   days.sort((a, b) => a - b);
   const sortRows = <T extends { counts: number[]; revenue: number }>(a: T, b: T) =>
     b.revenue - a.revenue || b.counts[n - 1]! - a.counts[n - 1]! || b.counts[0]! - a.counts[0]!;
@@ -386,7 +432,102 @@ export async function loadFunnel(
       .slice(0, 200),
     currency,
     medianDaysToLast: days.length ? Math.round(days[Math.floor(days.length / 2)]! * 10) / 10 : null,
+    dropoffs,
+    biggestDrop: biggest,
+    byLanding: [...land.entries()]
+      .map(([landing, v]) => ({ landing, ...v }))
+      .sort((a, b) => b.counts[0]! - a.counts[0]! || b.revenue - a.revenue)
+      .slice(0, 25),
   };
+}
+
+export interface TimelineItem {
+  at: string;
+  /** "page" for a page view, otherwise the event name. */
+  kind: string;
+  path: string | null;
+  refHost: string | null;
+  src: string | null;
+  amount: number | null;
+  currency: string | null;
+}
+
+/**
+ * Everything one person did, in order (at most 500 items), found by the anonymous label shown in
+ * the Funnel — the label is recomputed in the customer's database, so no id leaves it.
+ */
+export async function loadPersonTimeline(secret: AppDbSecret, key: string, factory?: ClientFactory): Promise<TimelineItem[]> {
+  if (!/^(user|visitor)-[0-9a-f]{8}$/.test(key)) return [];
+  return withAppDb(
+    secret,
+    async (c) =>
+      (
+        await c.query<{ at: Date; event: string; path: string | null; ref_host: string | null; src: string | null; amount: string | null; currency: string | null }>(
+          `with idmap as (select device_id, min(person_id::text) as person_id from ${SCHEMA}.identities group by device_id),
+           touch as (
+             select coalesce(e.person_id::text, i.person_id, 'd:' || e.device_id) as who, e.at, e.event, null::text as path, e.ref_host, e.src,
+                    case when coalesce(e.livemode, true) then e.amount end as amount, e.currency
+               from ${SCHEMA}.events e left join idmap i on i.device_id = e.device_id
+              where e.person_id is not null or e.device_id is not null
+             union all
+             select coalesce(p.person_id::text, i.person_id, 'd:' || p.device_id), p.at, '${PAGE_VIEW}', p.path, p.ref_host, null, null, null
+               from ${SCHEMA}.page_views p left join idmap i on i.device_id = p.device_id
+              where p.person_id is not null or p.device_id is not null
+           ),
+           target as (
+             select who from (select distinct who from touch) x
+              where (case when who like 'd:%' then 'visitor-' else 'user-' end) || left(encode(sha256(convert_to(who, 'UTF8')), 'hex'), 8) = $1
+              limit 1
+           )
+           select t.at, t.event, t.path, t.ref_host, t.src, t.amount::text as amount, t.currency
+             from touch t join target using (who) order by t.at limit 500`,
+          [key],
+        )
+      ).rows.map((r) => ({
+        at: new Date(r.at).toISOString(),
+        kind: r.event === PAGE_VIEW ? "page" : r.event,
+        path: r.path ? cleanPath(r.path) : null,
+        refHost: r.ref_host,
+        src: r.src,
+        amount: r.amount === null ? null : Number(r.amount),
+        currency: r.currency,
+      })),
+    factory,
+  );
+}
+
+/** Path without query or fragment (no personal data in links), max 120 characters. */
+export function cleanPath(path: string): string {
+  return (path.split(/[?#]/)[0] || "/").slice(0, 120);
+}
+
+function top(values: string[], limit = 10): { label: string; count: number }[] {
+  const m = new Map<string, number>();
+  for (const v of values) m.set(v, (m.get(v) ?? 0) + 1);
+  return [...m.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, limit);
+}
+
+/** For each step i → i+1: who reached step i but not step i+1, and what they did last. */
+export function dropoffsOf(people: FunnelPerson[], stages: string[]): FunnelDropoff[] {
+  const out: FunnelDropoff[] = [];
+  for (let i = 0; i + 1 < stages.length; i++) {
+    const reached = people.filter((p) => p.reached[i]);
+    const lost = reached.filter((p) => !p.reached[i + 1]);
+    const minutes = lost
+      .filter((p) => p.lastAt)
+      .map((p) => (Date.parse(p.lastAt!) - Date.parse(p.firstSeen)) / 60_000)
+      .sort((a, b) => a - b);
+    out.push({
+      from: stages[i]!,
+      to: stages[i + 1]!,
+      reached: reached.length,
+      lost: lost.length,
+      lastActions: top(lost.map((p) => p.lastAction ?? "(nothing recorded)")),
+      landings: top(lost.map((p) => p.landing ?? "(unknown)"), 8),
+      medianMinutes: minutes.length ? Math.round(minutes[Math.floor(minutes.length / 2)]!) : null,
+    });
+  }
+  return out;
 }
 
 function furthest(p: FunnelPerson): number {
