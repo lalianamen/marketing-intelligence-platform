@@ -82,7 +82,7 @@ export function AnalyticsView({ current, previous, campaigns }: { current: Perio
                     <td title={kpiReason(s.kpis.ctr)}>{s.kpis.ctr.status === "ok" ? `${s.kpis.ctr.value!.toFixed(2)}%` : "—"}</td>
                     <td title={kpiReason(s.kpis.cpc)}>{s.kpis.cpc.status === "ok" ? fmtMoney(s.kpis.cpc.value, cur) : "—"}</td>
                     <td>{fmtInt(s.totals.sessions)}</td>
-                    <td>{s.totals.conversions === null ? "—" : <>{fmtNumber(s.totals.conversions)} <span className="block text-xs text-gray-500">{s.conversionType && s.conversionType !== "mixed" ? CONVERSION_TYPE_LABEL[s.conversionType] : s.conversionType === "mixed" ? "mixed definitions" : ""}</span></>}</td>
+                    <td>{s.totals.conversions === null ? "—" : <>{fmtNumber(s.totals.conversions)} <span className="block text-xs text-gray-500">{s.origin === "app_database" ? "purchases in your app" : s.conversionType && s.conversionType !== "mixed" ? CONVERSION_TYPE_LABEL[s.conversionType] : s.conversionType === "mixed" ? "mixed definitions" : ""}</span></>}</td>
                     <td title={kpiReason(s.kpis.conversion_rate)}>{s.kpis.conversion_rate.status === "ok" ? `${s.kpis.conversion_rate.value!.toFixed(2)}%` : "—"}</td>
                     <td>{fmtInt(s.totals.leads)}</td>
                     <td title={kpiReason(s.kpis.cpl)}>{s.kpis.cpl.status === "ok" ? fmtMoney(s.kpis.cpl.value, cur) : "—"}</td>
