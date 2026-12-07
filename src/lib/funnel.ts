@@ -5,6 +5,27 @@
 export interface FunnelStage {
   label: string;
   events: string[];
+  /** A step people may skip (e.g. a free test): skipping it does not end their way through the funnel. */
+  optional?: boolean;
+}
+
+/**
+ * Which steps a person counts as having passed: a required step needs every earlier required
+ * step; an optional step needs the earlier required steps but missing it breaks nothing.
+ */
+export function passedSteps(reached: boolean[], stages: Pick<FunnelStage, "optional">[]): boolean[] {
+  let ok = true;
+  return reached.map((r, i) => {
+    const passed = ok && r;
+    if (!stages[i]?.optional) ok = passed;
+    return passed;
+  });
+}
+
+/** Index of the nearest earlier required step (the base for "% of previous"), or -1. */
+export function previousRequired(stages: Pick<FunnelStage, "optional">[], i: number): number {
+  for (let j = i - 1; j >= 0; j--) if (!stages[j]?.optional) return j;
+  return -1;
 }
 
 export const MAX_STAGES = 8;
@@ -28,7 +49,7 @@ export function sanitizeStages(value: unknown): FunnelStage[] {
   for (const s of value.slice(0, MAX_STAGES)) {
     const label = String((s as FunnelStage)?.label ?? "").trim().slice(0, 40);
     const events = [...new Set((Array.isArray((s as FunnelStage)?.events) ? (s as FunnelStage).events : []).map(String).filter((e) => EVENT_RE.test(e)))].slice(0, 20);
-    if (label && events.length) out.push({ label, events });
+    if (label && events.length) out.push((s as FunnelStage)?.optional ? { label, events, optional: true } : { label, events });
   }
   return out.length >= 2 ? out : DEFAULT_STAGES;
 }
@@ -53,7 +74,8 @@ export function suggestStages(events: string[]): FunnelStage[] {
   const pick = (label: string, list: string[]) => ({ label, events: list.filter(has) });
   const stages: FunnelStage[] = [{ label: "Visited", events: [PAGE_VIEW] }];
   for (const s of [
-    pick("Free test", ["sample_started"]),
+    { ...pick("Free test", ["sample_started"]), optional: true },
+    pick("Started sign-up", ["registration_started", "signup_started", "sign_up_started"]),
     pick("Signed up", ["account_created", "signup", "sign_up"]),
     pick("Trial", ["trial_started"]),
     pick("Checkout", ["checkout_started", "begin_checkout"]),

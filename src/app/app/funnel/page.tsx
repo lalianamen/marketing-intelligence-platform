@@ -4,7 +4,7 @@ import { loadConfig } from "@/server/config";
 import { decryptSecret } from "@/server/crypto";
 import { decodeSecret, type FunnelResult, listAppEvents, loadFunnel, loadPersonTimeline, type TimelineItem } from "@/server/connectors/appDatabase";
 import { addDays, localDate } from "@/lib/dates";
-import { MAX_STAGES, PAGE_VIEW, sanitizeStages } from "@/lib/funnel";
+import { MAX_STAGES, PAGE_VIEW, previousRequired, sanitizeStages } from "@/lib/funnel";
 import { Button, Card, EmptyState, LinkButton, Notice } from "@/components/ui";
 import { saveFunnelStagesAction } from "../actions";
 
@@ -129,13 +129,13 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
                 const w = result!.totals[0] ? Math.max(2, Math.round((n / result!.totals[0]!) * 100)) : 0;
                 return (
                   <li key={label} className="grid grid-cols-[8rem_1fr_7rem] items-center gap-3 text-sm sm:grid-cols-[10rem_1fr_9rem]">
-                    <span className="font-medium text-gray-800">{label}</span>
+                    <span className="font-medium text-gray-800">{label}{stages[i]?.optional && <span className="ml-1 text-xs font-normal text-gray-500">(optional)</span>}</span>
                     <span className="h-6 rounded bg-gray-100">
                       <span className="block h-6 rounded bg-brand-500" style={{ width: `${w}%` }} />
                     </span>
                     <span className="text-right tabular-nums">
                       <strong>{n.toLocaleString("en-US")}</strong>
-                      {i > 0 && <span className="ml-1 text-xs text-gray-500">{pct(n, result!.totals[i - 1]!)} of previous</span>}
+                      {i > 0 && previousRequired(stages, i) >= 0 && <span className="ml-1 text-xs text-gray-500">{pct(n, result!.totals[previousRequired(stages, i)]!)} of {result!.stages[previousRequired(stages, i)]}</span>}
                     </span>
                   </li>
                 );
@@ -144,7 +144,7 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
             <p className="mt-3 text-xs text-gray-500">
               Revenue from these people: <strong>{money(result.byChannel.reduce((a, c) => a + c.revenue, 0))}</strong>
               {result.medianDaysToLast !== null && <> · typical time from first visit to “{result.stages.at(-1)}”: <strong>{result.medianDaysToLast} days</strong></>}
-              . A step counts only if the earlier steps were reached too.
+              . A step counts only if the earlier steps were reached too; steps marked optional may be skipped.
             </p>
           </Card>
 
@@ -218,10 +218,13 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
               Each step is reached by any of its events (separate with commas). <code>{PAGE_VIEW}</code> = opened any page. Events in your app: {events.slice(0, 60).join(", ") || "—"}
             </p>
             {Array.from({ length: MAX_STAGES }, (_, i) => (
-              <div key={i} className="grid grid-cols-[2rem_10rem_1fr] items-center gap-2">
+              <div key={i} className="grid grid-cols-[2rem_10rem_1fr_6rem] items-center gap-2">
                 <span className="text-xs text-gray-500">{i + 1}.</span>
                 <input name={`label_${i}`} defaultValue={stages[i]?.label ?? ""} placeholder="Step name" maxLength={40} className="rounded-lg border border-gray-300 px-2 py-1" />
                 <input name={`events_${i}`} defaultValue={stages[i]?.events.join(", ") ?? ""} placeholder="event names" className="rounded-lg border border-gray-300 px-2 py-1 font-mono text-xs" list="app-events" />
+                <label className="flex items-center gap-1 text-xs text-gray-600" title="People may skip this step; skipping it does not count as leaving.">
+                  <input type="checkbox" name={`optional_${i}`} defaultChecked={Boolean(stages[i]?.optional)} /> optional
+                </label>
               </div>
             ))}
             <datalist id="app-events">{[PAGE_VIEW, ...events].map((e) => <option key={e} value={e} />)}</datalist>

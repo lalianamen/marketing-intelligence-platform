@@ -717,6 +717,7 @@ export async function saveFunnelStagesAction(form: FormData): Promise<void> {
   const raw = Array.from({ length: MAX_STAGES }, (_, i) => ({
     label: String(form.get(`label_${i}`) ?? ""),
     events: String(form.get(`events_${i}`) ?? "").split(/[\s,]+/).filter(Boolean),
+    optional: form.get(`optional_${i}`) === "on",
   })).filter((s) => s.label.trim() && s.events.length);
   if (raw.length < 2) redirect("/app/funnel?error=" + encodeURIComponent("A funnel needs at least two stages, each with a name and an event.") + "#stages");
   await getPool().query(`update public.company_connections set settings = settings || $2::jsonb, updated_at = now() where id = $1`, [

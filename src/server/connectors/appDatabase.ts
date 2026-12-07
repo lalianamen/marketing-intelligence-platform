@@ -1,7 +1,7 @@
 import pg from "pg";
 import { createHash, randomBytes } from "node:crypto";
 import { addDays, zonedTimeToUtc } from "../../lib/dates";
-import { channelOf, type FunnelStage, PAGE_VIEW } from "../../lib/funnel";
+import { channelOf, type FunnelStage, PAGE_VIEW, passedSteps } from "../../lib/funnel";
 import { type Connector, ConnectorError, type FetchContext, type FetchResult, type ProviderDailyRecord } from "./types";
 
 // "Your app's database" connector (Supabase).
@@ -377,9 +377,8 @@ export async function loadFunnel(
   let currency: string | null = null;
   for (const r of rows) {
     const reached = Array.from({ length: n }, (_, i) => (r.hits?.[String(i)] ? new Date(r.hits[String(i)]!).toISOString() : null));
-    // A stage counts only if every earlier stage was reached too (a funnel never grows).
-    let ok = true;
-    const passed = reached.map((d) => (ok = ok && d !== null));
+    // A step counts only if every earlier required step was reached too; optional steps may be skipped.
+    const passed = passedSteps(reached.map((d) => d !== null), args.stages);
     const host = r.ref_host && r.ref_host !== own ? r.ref_host : null;
     const channel = channelOf(host, r.src);
     const sourceKey = host ?? "(direct / unknown)";
@@ -507,12 +506,13 @@ function top(values: string[], limit = 10): { label: string; count: number }[] {
   return [...m.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, limit);
 }
 
-/** For each step i → i+1: who reached step i but not step i+1, and what they did last. */
+/** For each step i → i+1: who passed step i and then no later step, and what they did last. */
 export function dropoffsOf(people: FunnelPerson[], stages: string[]): FunnelDropoff[] {
   const out: FunnelDropoff[] = [];
   for (let i = 0; i + 1 < stages.length; i++) {
     const reached = people.filter((p) => p.reached[i]);
-    const lost = reached.filter((p) => !p.reached[i + 1]);
+    // Stopped here: this is the last step they passed (with optional steps, skipping one is not stopping).
+    const lost = reached.filter((p) => furthest(p) === i + 1);
     const minutes = lost
       .filter((p) => p.lastAt)
       .map((p) => (Date.parse(p.lastAt!) - Date.parse(p.firstSeen)) / 60_000)
@@ -530,10 +530,9 @@ export function dropoffsOf(people: FunnelPerson[], stages: string[]): FunnelDrop
   return out;
 }
 
+/** How far a person got: one more than the last step they passed (0 = none). */
 function furthest(p: FunnelPerson): number {
-  let i = 0;
-  while (i < p.reached.length && p.reached[i]) i++;
-  return i;
+  return p.reached.reduce((f, d, i) => (d ? i + 1 : f), 0);
 }
 
 /** A short, stable, non-reversible label instead of the app's user id or device id. */
