@@ -1,16 +1,16 @@
 import { getManageContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
-import { loadConfig } from "@/server/config";
+import { loadConfig, supabaseOAuthConfigured } from "@/server/config";
 import { decryptSecret } from "@/server/crypto";
 import { decodeSecret, readerScript } from "@/server/connectors/appDatabase";
-import { Button, Card, Notice } from "@/components/ui";
+import { Button, Card, LinkButton, Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
-import { checkAppDbAction, startAppDbAction } from "../../actions";
+import { checkAppDbAction, connectSupabaseProjectAction, startAppDbAction } from "../../actions";
 
 // Your app's database (Supabase). Step 1: paste the pooler connection string (it has no
 // password). Step 2: run the generated script in Supabase → SQL Editor; it creates a
 // login that can only read the schema marketing_intel. Step 3: check.
-export default async function AppDatabasePage({ searchParams }: { searchParams: Promise<{ error?: string; connection?: string }> }) {
+export default async function AppDatabasePage({ searchParams }: { searchParams: Promise<{ error?: string; connection?: string; grant?: string; auto?: string; missing?: string }> }) {
   const sp = await searchParams;
   const ctx = await getManageContext();
   const cfg = loadConfig();
@@ -29,6 +29,20 @@ export default async function AppDatabasePage({ searchParams }: { searchParams: 
     }
   }
 
+  const oauth = supabaseOAuthConfigured(cfg);
+  // After "Connect with Supabase": the projects to choose from (the grant waits at most 30 minutes).
+  const grant =
+    sp.grant && /^[0-9a-f-]{36}$/i.test(sp.grant)
+      ? (
+          await getPool().query<{ id: string; accounts: { id: string; name: string }[] }>(
+            `select id, accounts from public.oauth_pending_grants
+              where id = $1 and user_id = $2 and company_id = $3 and provider_id = 'app_database' and expires_at > now()`,
+            [sp.grant, ctx.userId, ctx.company.id],
+          )
+        ).rows[0]
+      : undefined;
+  const auto = Boolean(pending && sp.auto);
+
   return (
     <div className="max-w-3xl space-y-4">
       <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">← Add a connector</a>
@@ -39,27 +53,65 @@ export default async function AppDatabasePage({ searchParams }: { searchParams: 
       </p>
       {sp.error && <Notice tone="red">{sp.error}</Notice>}
 
-      {!pending ? (
-        <Card title="Step 1 of 3 — Your database's address">
-          <form action={startAppDbAction} className="space-y-3 text-sm" data-testid="appdb-form">
-            <input type="hidden" name="company_id" value={ctx.company.id} />
-            <label className="block">
-              <span className="font-medium text-gray-800">Connection string</span>
-              <textarea
-                name="connection_string"
-                required
-                rows={3}
-                placeholder="postgresql://postgres.abcdefghijklmnopqrst:[YOUR-PASSWORD]@aws-0-us-east-1.pooler.supabase.com:5432/postgres"
-                className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-xs"
-              />
-              <span className="mt-1 block text-xs text-gray-500">
-                In Supabase open your project → <strong>Connect</strong> (top of the page) → <strong>Session pooler</strong> → copy the string. Leave
-                [YOUR-PASSWORD] as it is: the platform never needs your password.
-              </span>
-            </label>
-            <Button>Next</Button>
+      {grant ? (
+        <Card title="Choose the project">
+          <p className="mb-3 text-sm text-gray-600">
+            In the project you choose, the platform creates the folder <code>marketing_intel</code> (if it is not there yet) and a login that can only read
+            it. Then it gives back the access you just allowed — it does not keep it.
+          </p>
+          <form action={connectSupabaseProjectAction} className="space-y-2 text-sm" data-testid="supabase-projects">
+            <input type="hidden" name="grant_id" value={grant.id} />
+            {grant.accounts.map((p, i) => (
+              <label key={p.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 px-3 py-2">
+                <input type="radio" name="project_ref" value={p.id} defaultChecked={i === 0} required />
+                <span className="font-medium">{p.name}</span>
+                <span className="font-mono text-xs text-gray-500">{p.id}</span>
+              </label>
+            ))}
+            <SubmitButton pendingText="Setting up…">Connect this project</SubmitButton>
           </form>
         </Card>
+      ) : auto && pending ? (
+        <Card title="Almost done">
+          <p className="text-sm text-gray-700">
+            The read-only login for project <code>{pending.ref}</code> is ready, and the Supabase access was given back.
+          </p>
+          {sp.missing && (
+            <div className="mt-3">
+              <Notice tone="amber">
+                The folder <code>marketing_intel</code> is there, but it does not have what the Funnel reads yet: {sp.missing.split(",").join(", ")}. Add those
+                views (see &ldquo;What must be inside&rdquo; below), then press Check connection.
+              </Notice>
+            </div>
+          )}
+          <form action={checkAppDbAction} className="mt-3 text-sm">
+            <input type="hidden" name="connection_id" value={pending.id} />
+            <SubmitButton pendingText="Checking…">Check connection</SubmitButton>
+          </form>
+        </Card>
+      ) : !pending ? (
+        <>
+          {oauth && (
+            <Card title="Connect with one click">
+              <p className="mb-3 text-sm text-gray-600">
+                Sign in to Supabase and choose your project. The platform sets everything up by itself and then gives the access back. No passwords, no scripts.
+              </p>
+              <LinkButton href={`/api/oauth/supabase/start?company=${ctx.company.id}`}>Connect with Supabase</LinkButton>
+            </Card>
+          )}
+          {oauth ? (
+            <details className="rounded-xl border border-gray-200 bg-white p-5 text-sm" data-testid="appdb-manual">
+              <summary className="cursor-pointer font-semibold">Or do it yourself in 3 steps (the platform never gets more than read access)</summary>
+              <div className="mt-3">
+                <ManualStep1 companyId={ctx.company.id} />
+              </div>
+            </details>
+          ) : (
+            <Card title="Step 1 of 3 — Your database's address">
+              <ManualStep1 companyId={ctx.company.id} />
+            </Card>
+          )}
+        </>
       ) : (
         <>
           <Card title="Step 2 of 3 — Run this script once in Supabase">
@@ -105,5 +157,28 @@ export default async function AppDatabasePage({ searchParams }: { searchParams: 
         </div>
       </details>
     </div>
+  );
+}
+
+function ManualStep1({ companyId }: { companyId: string }) {
+  return (
+    <form action={startAppDbAction} className="space-y-3 text-sm" data-testid="appdb-form">
+      <input type="hidden" name="company_id" value={companyId} />
+      <label className="block">
+        <span className="font-medium text-gray-800">Connection string</span>
+        <textarea
+          name="connection_string"
+          required
+          rows={3}
+          placeholder="postgresql://postgres.abcdefghijklmnopqrst:[YOUR-PASSWORD]@aws-0-us-east-1.pooler.supabase.com:5432/postgres"
+          className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-xs"
+        />
+        <span className="mt-1 block text-xs text-gray-500">
+          In Supabase open your project → <strong>Connect</strong> (top of the page) → <strong>Session pooler</strong> → copy the string. Leave
+          [YOUR-PASSWORD] as it is: the platform never needs your password.
+        </span>
+      </label>
+      <Button>Next</Button>
+    </form>
   );
 }

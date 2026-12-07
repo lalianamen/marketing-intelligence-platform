@@ -269,6 +269,15 @@ Google user can read and connects it:
   `create role mi_reader login …`, `default_transaction_read_only = on`, `statement_timeout = 20s`, `connection limit 3`,
   usage/select on `marketing_intel` only; 3) "Check connection" verifies the login and the views, lists the event
   names and proposes funnel steps. To cut access: `drop role mi_reader;` or drop the schema.
+- **Connect with Supabase (one click)** when `SUPABASE_OAUTH_CLIENT_ID` / `SUPABASE_OAUTH_CLIENT_SECRET` are set: Supabase's
+  official OAuth for integrations (PKCE; app registered in Supabase → Organization → OAuth Apps with the scopes Projects:
+  Read, Database: Read + Write; redirect `<APP_URL>/api/oauth/supabase/callback`). The user picks a project; the platform,
+  through the Management API, runs the same reader script (creates the folder `marketing_intel` if missing and `mi_reader`
+  with the platform's own password), reads the session pooler address (`/config/database/pooler`), checks the views, and
+  **always revokes the grant** (`/v1/oauth/revoke`) — admin access is never kept. The grant waits encrypted in
+  `oauth_pending_grants` (≤ 30 min) only while the user chooses. If the folder has no views yet, the connection waits
+  ("Almost done" → Check connection). Code: `src/server/connectors/supabaseMgmt.ts`, `src/server/oauth/supabaseConnect.ts`.
+  The 3 manual steps stay available ("do it yourself").
 - View contract: `events(id, at, device_id, person_id, event, src, ref_host, amount, currency, livemode)`,
   `page_views(id, at, device_id, person_id, path, ref_host)`, `identities(device_id, person_id)`,
   `people(person_id, signed_up_at, is_tester)`. Amounts in normal units.

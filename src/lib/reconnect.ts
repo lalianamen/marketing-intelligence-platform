@@ -7,6 +7,7 @@ export function reconnectHref(providerId: string, companyId: string, opts: { bin
   }
   if (providerId === "bing_webmaster") return opts.bingOAuth ? `/api/oauth/bing/start?company=${c}` : "/app/connections/bing";
   if (providerId === "meta_ads") return `/api/oauth/meta/start?company=${c}`;
+  if (providerId === "app_database") return "/app/connections/app-database";
   if (providerId === "stripe") return "/app/connections/stripe";
   if (providerId === "microsoft_clarity") return "/app/connections/clarity";
   return "/app/connections/new";

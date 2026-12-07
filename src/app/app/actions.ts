@@ -751,3 +751,21 @@ export async function reloadProblemDaysAction(form: FormData): Promise<void> {
   kickJobs();
   redirect(`${back}?reload=1`);
 }
+
+/** "Connect with Supabase": the user picked the project; set up read-only access and revoke the grant. */
+export async function connectSupabaseProjectAction(form: FormData): Promise<void> {
+  const { user } = await requireUser();
+  const { connectSupabaseProject } = await import("@/server/oauth/supabaseConnect");
+  const out = await connectSupabaseProject(getPool(), {
+    userId: user.id,
+    grantId: String(form.get("grant_id") ?? ""),
+    projectRef: String(form.get("project_ref") ?? ""),
+    cfg: loadConfig(),
+  });
+  revalidatePath("/app", "layout");
+  if (out.kind === "connected") redirect("/app/funnel?connected=1");
+  if (out.kind === "error") redirect("/app/connections/app-database?error=" + encodeURIComponent(out.message));
+  const base = `/app/connections/app-database?connection=${out.connectionId}&auto=1`;
+  if (out.kind === "missing_views") redirect(`${base}&missing=${encodeURIComponent(out.missing.join(","))}`);
+  redirect(`${base}&error=${encodeURIComponent(out.message)}`);
+}

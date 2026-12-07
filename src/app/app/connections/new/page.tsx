@@ -1,7 +1,7 @@
 import { getManageContext } from "@/server/appContext";
 import { getUser } from "@/server/supabase/server";
 import { dataSpaceStatus, loadConnections, PROVIDER_LABEL } from "@/server/companyStatus";
-import { bingOAuthConfigured, googleOAuthConfigured, loadConfig, metaOAuthConfigured } from "@/server/config";
+import { bingOAuthConfigured, googleOAuthConfigured, loadConfig, metaOAuthConfigured, supabaseOAuthConfigured } from "@/server/config";
 import { Badge, Button, Card, LinkButton, Notice } from "@/components/ui";
 import { enableSampleConnectionAction } from "../../actions";
 
@@ -70,7 +70,11 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
         <Card title="Supabase" actions={state("app_database")}>
           <p className="text-sm text-gray-600">Sign-ups, trials and payments from your own app. Powers the Funnel: where people came from and who paid.</p>
           <div className="mt-4">
-            <LinkButton href="/app/connections/app-database">Connect (3 steps)</LinkButton>
+            {supabaseOAuthConfigured(cfg) ? (
+              <LinkButton href={`/api/oauth/supabase/start?company=${company.id}`}>Connect with Supabase</LinkButton>
+            ) : (
+              <LinkButton href="/app/connections/app-database">Connect (3 steps)</LinkButton>
+            )}
             <p className="mt-2 text-xs text-gray-500">For apps built on Supabase. Read-only access to one folder of your database.</p>
           </div>
         </Card>

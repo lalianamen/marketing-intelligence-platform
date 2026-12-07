@@ -45,6 +45,12 @@ export interface ServerConfig {
     /** Facebook Login for Business configuration ID (optional). */
     configId: string | undefined;
   };
+  /** "Connect with Supabase" (an OAuth app registered in Supabase → Organization → OAuth Apps). */
+  supabaseOAuth: {
+    clientId: string | undefined;
+    clientSecret: string | undefined;
+    redirectUri: string;
+  };
   initialBackfillDays: number;
   /** Problem e-mails to company owners (Resend). Without both values no e-mail is sent; the card still shows the problem. */
   email: {
@@ -110,6 +116,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       redirectUri: env.META_OAUTH_REDIRECT_URI ?? `${appUrl}/api/oauth/meta/callback`,
       configId: env.META_LOGIN_CONFIG_ID || undefined,
     },
+    supabaseOAuth: {
+      clientId: env.SUPABASE_OAUTH_CLIENT_ID || undefined,
+      clientSecret: env.SUPABASE_OAUTH_CLIENT_SECRET || undefined,
+      redirectUri: env.SUPABASE_OAUTH_REDIRECT_URI ?? `${appUrl}/api/oauth/supabase/callback`,
+    },
     initialBackfillDays: int("INITIAL_BACKFILL_DAYS", 30),
     email: {
       resendApiKey: env.RESEND_API_KEY || undefined,
@@ -126,6 +137,11 @@ export function googleOAuthConfigured(cfg: ServerConfig): boolean {
 /** Whether "Sign in with Bing" is configured (otherwise Bing connects with an API key). */
 export function bingOAuthConfigured(cfg: ServerConfig): boolean {
   return Boolean(cfg.bing.clientId && cfg.bing.clientSecret && cfg.tokenEncryptionKey);
+}
+
+/** Whether "Connect with Supabase" is configured (otherwise the database is connected in 3 manual steps). */
+export function supabaseOAuthConfigured(cfg: ServerConfig): boolean {
+  return Boolean(cfg.supabaseOAuth.clientId && cfg.supabaseOAuth.clientSecret && cfg.tokenEncryptionKey);
 }
 
 /** Whether "Connect with Facebook" (Meta Ads) is configured. */
