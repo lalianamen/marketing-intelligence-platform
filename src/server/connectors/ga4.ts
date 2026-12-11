@@ -39,6 +39,14 @@ export class Ga4Connector implements Connector {
     if (!ctx.credentials) throw new ConnectorError("auth_expired", "ga4: connection has no stored authorization");
     if (!/^\d{1,20}$/.test(ctx.externalAccountId)) throw new ConnectorError("invalid_request", "ga4: property id must be numeric");
     const fields = ga4Fields(ctx.options?.ga4Reports);
+    // With extra breakdowns (city, device, source…) GA4 estimates sessions per row and can count a
+    // session in several rows, so the rows add up to MORE than GA4's own total (seen live: +4%).
+    // Then the dashboard gets GA4's own numbers per day and campaign from a second, small request,
+    // and the detailed rows go to the connector's table only.
+    const base = ga4Fields(fields.dimensions.includes("sessionCampaignId") ? ["sessionCampaignId"] : []);
+    const split = fields.dimensions.some((d) => !base.dimensions.includes(d));
+    const asTable = (r: ProviderDailyRecord): ProviderDailyRecord => (split ? { ...r, role: "table" } : r);
+    const asDashboard = (r: ProviderDailyRecord): ProviderDailyRecord => ({ ...r, role: "dashboard" });
     const records: ProviderDailyRecord[] = [];
     const notes: string[] = [];
     let apiCalls = 0;
@@ -61,7 +69,12 @@ export class Ga4Connector implements Connector {
     if (exportPart) {
       const rows = await exp!.query(exportPart, fields);
       apiCalls += 1;
-      for (const values of rows) records.push(this.toRecord(values, fields, ctx, null, ctx.companyTimezone));
+      for (const values of rows) records.push(asTable(this.toRecord(values, fields, ctx, null, ctx.companyTimezone)));
+      if (split) {
+        const baseRows = await exp!.query(exportPart, base);
+        apiCalls += 1;
+        for (const values of baseRows) records.push(asDashboard(this.toRecord(values, base, ctx, null, ctx.companyTimezone)));
+      }
     }
 
     if (apiParts.length) {
@@ -76,7 +89,14 @@ export class Ga4Connector implements Connector {
         for (const part of apiParts) {
           const r = await this.fetchApi(f, accessToken, ctx, fields, part);
           apiCalls += r.apiCalls;
-          records.push(...r.records);
+          records.push(...r.records.map(asTable));
+          if (split) {
+            const b = await this.fetchApi(f, accessToken, ctx, base, part);
+            apiCalls += b.apiCalls;
+            records.push(...b.records.map(asDashboard));
+            notes.push(...b.notes);
+            if (!b.complete) complete = false;
+          }
           notes.push(...r.notes);
           if (!r.complete) complete = false;
         }

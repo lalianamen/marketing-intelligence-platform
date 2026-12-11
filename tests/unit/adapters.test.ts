@@ -1,3 +1,4 @@
+import { normalizeProviderRecords } from "@/server/ingestion/normalize";
 import { describe, expect, it, vi } from "vitest";
 import { Ga4Connector, ga4Date } from "@/server/connectors/ga4";
 import { buildGaql, GoogleAdsConnector } from "@/server/connectors/googleAds";
@@ -54,23 +55,42 @@ describe("GA4 connector (mocked HTTP)", () => {
     ]);
   });
 
-  it("one request with the base fields plus every chosen group; rows of a campaign stay apart in raw, sum for the dashboard", async () => {
+  it("with extra breakdowns: detailed rows go to the table, the dashboard gets GA4's own totals per day and campaign", async () => {
     const row = (campaign: string, source: string, sessions: string) => ({
       dimensionValues: ["20261101", campaign, source, "organic", "Organic Search"].map((value) => ({ value })),
       metricValues: [sessions, "1", "0"].map((value) => ({ value })),
     });
-    const f = vi.fn().mockResolvedValueOnce(tokenOk.clone()).mockResolvedValueOnce(json(200, { rowCount: 2, metadata: {}, rows: [row("(organic)", "google", "17"), row("(organic)", "bing", "1")] }));
+    // GA4 estimates sessions per row: the split rows add up to 18, GA4's own total for the day is 17.
+    const f = vi.fn()
+      .mockResolvedValueOnce(tokenOk.clone())
+      .mockResolvedValueOnce(json(200, { rowCount: 2, metadata: {}, rows: [row("(organic)", "google", "17"), row("(organic)", "bing", "1")] }))
+      .mockResolvedValueOnce(json(200, { rowCount: 1, metadata: {}, rows: [{ dimensionValues: [{ value: "20261101" }, { value: "(organic)" }], metricValues: [{ value: "17" }, { value: "2" }, { value: "0" }] }] }));
     const c = new Ga4Connector({ clientId: "id", clientSecret: "s", fetch: f });
     const out = await c.fetchDaily({ ...ctx, externalAccountId: "123456", options: { ga4Reports: ["traffic_sources", "bogus"] } });
     const body = JSON.parse((f.mock.calls[1]![1] as RequestInit).body as string);
     expect(body.dimensions.map((d: { name: string }) => d.name)).toEqual(["date", "sessionCampaignName", "sessionSource", "sessionMedium", "sessionDefaultChannelGroup"]);
     expect(body.metrics.map((m: { name: string }) => m.name)).toEqual(["sessions", "keyEvents", "totalRevenue"]);
-    expect(out.records.map((r) => r.raw)).toEqual([
+    const baseBody = JSON.parse((f.mock.calls[2]![1] as RequestInit).body as string);
+    expect(baseBody.dimensions.map((d: { name: string }) => d.name)).toEqual(["date", "sessionCampaignName"]);
+    const table = out.records.filter((r) => r.role === "table");
+    expect(table.map((r) => r.raw)).toEqual([
       expect.objectContaining({ sessionCampaignName: "(organic)", sessionSource: "google", sessions: "17" }),
       expect.objectContaining({ sessionCampaignName: "(organic)", sessionSource: "bing", sessions: "1" }),
     ]);
-    expect(new Set(out.records.map((r) => r.rawKey)).size).toBe(2);
+    expect(new Set(table.map((r) => r.rawKey)).size).toBe(2);
     expect(new Set(out.records.map((r) => r.campaign_id))).toEqual(new Set(["name:(organic)"])); // without the Campaign ID column, campaigns are told apart by name
+    const n = normalizeProviderRecords(out.records, { syncRunId: "r", origin: "ga4", isSimulated: false, today: "2026-11-25", finalizationDays: 3, now: new Date() });
+    expect(n.normalized.map((r) => [r.metric_date, r.sessions, r.conversions])).toEqual([["2026-11-01", 17, 2]]); // GA4's total, not 17 + 1
+    expect(n.raw).toHaveLength(2); // the table keeps both detailed rows
+  });
+
+  it("without extra breakdowns: one request, rows feed the dashboard and the table", async () => {
+    const f = vi.fn()
+      .mockResolvedValueOnce(tokenOk.clone())
+      .mockResolvedValueOnce(json(200, { rowCount: 1, metadata: {}, rows: [{ dimensionValues: [{ value: "20261101" }, { value: "(organic)" }], metricValues: [{ value: "17" }, { value: "2" }, { value: "0" }] }] }));
+    const out = await new Ga4Connector({ clientId: "id", clientSecret: "s", fetch: f }).fetchDaily({ ...ctx, externalAccountId: "123456", options: { ga4Reports: [] } });
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(out.records.map((r) => r.role)).toEqual([undefined]);
   });
 
   it("expired refresh token → auth_expired (not retryable)", async () => {
