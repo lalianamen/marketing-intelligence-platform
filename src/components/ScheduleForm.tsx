@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { SubmitButton } from "./SubmitButton";
+import { useT } from "./I18nProvider";
 
 /**
  * Daily time / manual-only form that always shows what is saved, marks unsaved
@@ -23,19 +24,20 @@ export function ScheduleForm({
   justSaved: boolean;
 }) {
   const [frequency, setFrequency] = useState(saved.frequency);
+  const t = useT();
   const [time, setTime] = useState(saved.localTime);
   const dirty = frequency !== saved.frequency || (frequency === "daily" && time !== saved.localTime);
-  const savedText = saved.frequency === "daily" ? `every day at ${to12h(saved.localTime)} (${timezone})` : "only when you press “Update now”";
+  const savedText = saved.frequency === "daily" ? t("every day at {time} ({tz})", { time: to12h(saved.localTime), tz: timezone }) : t("only when you press “Update now”");
 
   return (
     <form action={action} className="space-y-3" data-testid="schedule-form">
       <input type="hidden" name="connection_id" value={connectionId} />
       <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-900 ring-1 ring-green-200" data-testid="schedule-current">
-        <strong>Now:</strong> updates {savedText}. {nextRunText}
+        <strong>{t("Now:")}</strong> {t("updates")} {savedText}. {t(nextRunText)}
       </p>
       <fieldset className="flex flex-wrap items-center gap-4 text-sm">
         <label className="flex items-center gap-2">
-          <input type="radio" name="frequency" value="daily" checked={frequency === "daily"} onChange={() => setFrequency("daily")} /> Every day at
+          <input type="radio" name="frequency" value="daily" checked={frequency === "daily"} onChange={() => setFrequency("daily")} /> {t("Every day at")}
         </label>
         <input
           type="time"
@@ -51,15 +53,15 @@ export function ScheduleForm({
         <span className="text-gray-500">{timezone}</span>
       </fieldset>
       <label className="flex items-center gap-2 text-sm">
-        <input type="radio" name="frequency" value="manual" checked={frequency === "manual"} onChange={() => setFrequency("manual")} /> Only when I press “Update now”
+        <input type="radio" name="frequency" value="manual" checked={frequency === "manual"} onChange={() => setFrequency("manual")} /> {t("Only when I press “Update now”")}
       </label>
-      <p className="text-xs text-gray-500">Each update re-reads the recent days, because platforms keep adjusting them for a while.</p>
+      <p className="text-xs text-gray-500">{t("Each update re-reads the recent days, because platforms keep adjusting them for a while.")}</p>
       <div className="flex items-center gap-3">
-        <SubmitButton pendingText="Saving…" disabled={!dirty}>Save</SubmitButton>
+        <SubmitButton pendingText={t("Saving…")} disabled={!dirty}>{t("Save")}</SubmitButton>
         {dirty ? (
-          <span className="text-sm font-medium text-amber-700" data-testid="schedule-unsaved">Unsaved changes</span>
+          <span className="text-sm font-medium text-amber-700" data-testid="schedule-unsaved">{t("Unsaved changes")}</span>
         ) : justSaved ? (
-          <span className="text-sm font-medium text-green-700" data-testid="schedule-saved">✓ Saved</span>
+          <span className="text-sm font-medium text-green-700" data-testid="schedule-saved">{t("✓ Saved")}</span>
         ) : null}
       </div>
     </form>
