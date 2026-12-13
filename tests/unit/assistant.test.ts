@@ -39,7 +39,9 @@ describe("Assistant providers", () => {
     expect(looksLikeKey("openrouter", "sk-or-v1-" + "x".repeat(40))).toBe(true);
     expect(looksLikeKey("openrouter", "sk-proj-" + "x".repeat(40))).toBe(false);
     expect(looksLikeKey("gemini", "AIza" + "x".repeat(35))).toBe(true);
-    expect(looksLikeKey("gemini", "sk-" + "x".repeat(35))).toBe(false);
+    expect(looksLikeKey("gemini", "AQ.Ab8RN6" + "x".repeat(40))).toBe(true);
+    expect(looksLikeKey("gemini", "short")).toBe(false);
+    expect(looksLikeKey("gemini", "AQ.Ab8 RN6" + "x".repeat(40))).toBe(false);
     expect(looksLikeKey("vercel", "x".repeat(30))).toBe(true);
   });
 });
