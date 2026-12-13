@@ -9,7 +9,8 @@ import { TOOLS, runTool } from "@/server/assistant/tools";
 import { companyAllowsConnectors, connectorsForRun, getAiSettings } from "@/server/assistant/settings";
 import { anthropicChatForKey, anthropicErrorText } from "@/server/assistant/anthropic";
 import { compatErrorText, makeCompatChat } from "@/server/assistant/compat";
-import { type ChatEvent, DEPTHS, type Depth, firstUserContent, MAX_HISTORY_BYTES, MAX_QUESTION_CHARS } from "@/server/assistant/chat";
+import { type ChatEvent, DEPTHS, type Depth, firstUserContent, MAX_HISTORY_BYTES, MAX_QUESTION_CHARS, type ToolRecord } from "@/server/assistant/chat";
+import { discussionPrompt, parseTranscript, transcriptMessages } from "@/server/assistant/transcript";
 import { isModelId, isProviderId, PROVIDERS } from "@/lib/assistant/providers";
 import { localDate } from "@/lib/dates";
 
@@ -30,20 +31,32 @@ export async function POST(request: NextRequest) {
   if (raw.length > MAX_HISTORY_BYTES + MAX_QUESTION_CHARS * 4 + 10_000) {
     return NextResponse.json({ error: "This conversation is too long. Start a new one." }, { status: 413 });
   }
-  let body: { companyId?: unknown; provider?: unknown; model?: unknown; history?: unknown; question?: unknown; continue?: unknown; depth?: unknown; container?: unknown };
+  let body: {
+    companyId?: unknown;
+    provider?: unknown;
+    model?: unknown;
+    transcript?: unknown;
+    pending?: unknown;
+    self?: unknown;
+    discussion?: unknown;
+    depth?: unknown;
+    container?: unknown;
+  };
   try {
     body = JSON.parse(raw);
   } catch {
     return NextResponse.json({ error: "bad request" }, { status: 400 });
   }
-  const question = typeof body.question === "string" ? body.question.trim().slice(0, MAX_QUESTION_CHARS) : "";
+  // The shared conversation (any AI can continue it), plus this AI's own unfinished turn when a
+  // long answer is being continued.
+  const transcript = parseTranscript(body.transcript).map((e) => (e.role === "user" ? { ...e, text: e.text.slice(0, MAX_QUESTION_CHARS) } : e));
+  const pending = Array.isArray(body.pending) ? body.pending : [];
   const model = isModelId(body.model) ? body.model : "";
-  const history = Array.isArray(body.history) ? body.history : [];
-  // Older pages send no provider: their models are Claude's.
-  const provider = body.provider === undefined ? "anthropic" : isProviderId(body.provider) ? body.provider : null;
-  const isContinue = body.continue === true && history.length > 0;
+  const provider = isProviderId(body.provider) ? body.provider : null;
+  const self = typeof body.self === "string" && body.self.trim() ? body.self.trim().slice(0, 120) : model;
+  const others = Array.isArray(body.discussion) ? body.discussion.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 120)).slice(0, 5) : [];
   const depth: Depth = DEPTHS.includes(body.depth as Depth) ? (body.depth as Depth) : "normal";
-  if ((!question && !isContinue) || !provider || !model) return NextResponse.json({ error: "bad request" }, { status: 400 });
+  if (!transcript.some((e) => e.role === "user") || !provider || !model) return NextResponse.json({ error: "bad request" }, { status: 400 });
 
   // RLS-scoped read: a foreign company id is simply not found.
   const { data: company } = await supabase
@@ -72,11 +85,12 @@ export async function POST(request: NextRequest) {
   const settings = await getAiSettings(db, user.id);
   const connectors = (await companyAllowsConnectors(db, company.id)) ? await connectorsForRun(db, cfg.tokenEncryptionKey, user.id) : [];
   const container = typeof body.container === "string" && /^[\w-]{1,200}$/.test(body.container) ? body.container : null;
-  const options = { ...settings, connectors, container };
+  const options = { ...settings, connectors, container, ...(others.length ? { discussion: discussionPrompt(self, others) } : {}) };
 
   const chat = provider === "anthropic" ? anthropicChatForKey(apiKey) : makeCompatChat(provider, apiKey);
   const errorText = (err: unknown) => (provider === "anthropic" ? anthropicErrorText(err) : compatErrorText(label, err));
-  const userContent = isContinue ? null : history.length === 0 ? firstUserContent(company, localDate(new Date(), company.timezone), question) : question;
+  const today = localDate(new Date(), company.timezone);
+  const history = [...transcriptMessages(transcript, self, (q) => firstUserContent(company, today, q)), ...pending];
   const deadline = Date.now() + 240_000;
   const toolCtx = { db, getWarehouse: (p: Parameters<typeof getWarehouse>[0]) => getWarehouse(p, cfg), userId: user.id, company };
   const encoder = new TextEncoder();
@@ -84,20 +98,28 @@ export async function POST(request: NextRequest) {
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const emit = (ev: ChatEvent) => controller.enqueue(encoder.encode(JSON.stringify(ev) + "\n"));
+      // Every data request is shown as a step and kept for the shared conversation.
+      const records: ToolRecord[] = [];
+      const recordTool = async (name: string, input: unknown) => {
+        emit({ type: "tool", name, input });
+        const result = await runTool(toolCtx, name, input);
+        records.push({ name, input, result: result.slice(0, 20_000) });
+        return result;
+      };
       try {
         const result = await chat({
           model,
           history,
-          userContent,
+          userContent: null,
           depth,
           deadline,
           tools: TOOLS,
-          runTool: (name, input) => runTool(toolCtx, name, input),
+          runTool: recordTool,
           emit,
           signal: request.signal,
           options,
         });
-        emit({ type: "done", appended: result.appended, more: result.more, container: result.container ?? null });
+        emit({ type: "done", appended: result.appended, more: result.more, container: result.container ?? null, tools: records });
       } catch (err) {
         if (!request.signal.aborted) emit({ type: "error", message: errorText(err) });
       } finally {
