@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { looksLikeKey, providerOfModel, PROVIDERS } from "@/lib/assistant/providers";
+import { isModelId, looksLikeKey, PROVIDERS } from "@/lib/assistant/providers";
+import { makeCompatChat, mergeDelta } from "@/server/assistant/compat";
+import { listModels, pickDefaultModel, verifyKey } from "@/server/assistant/keys";
 import { makeAnthropicChat, outputFileIds } from "@/server/assistant/anthropic";
 import { ASSISTANT_SYSTEM_PROMPT, firstUserContent, NO_OPTIONS, type ChatEvent } from "@/server/assistant/chat";
 import { connectorName, connectorUrl } from "@/lib/assistant/settings";
@@ -13,11 +15,17 @@ const USER = "11111111-1111-4111-8111-111111111111";
 const COMPANY = "22222222-2222-4222-8222-222222222222";
 
 describe("Assistant providers", () => {
-  it("knows which provider a model belongs to; unknown models are refused", () => {
-    expect(providerOfModel("claude-opus-5-5")).toBe("anthropic");
-    expect(providerOfModel("claude-sonnet-5-5")).toBe("anthropic");
-    expect(providerOfModel("gpt-whatever")).toBeNull();
-    expect(PROVIDERS.anthropic.models.map((m) => m.id)).toContain(PROVIDERS.anthropic.defaultModel);
+  it("model ids are checked by shape; every provider has its key page and steps", () => {
+    expect(isModelId("claude-opus-5-5")).toBe(true);
+    expect(isModelId("openai/gpt-6.2-sol")).toBe(true);
+    expect(isModelId("google/gemini-3.8-flash:online")).toBe(true);
+    expect(isModelId("../etc")).toBe(false);
+    expect(isModelId("a b")).toBe(false);
+    for (const p of Object.values(PROVIDERS)) {
+      expect(p.keyUrl.startsWith("https://")).toBe(true);
+      expect(p.steps.length).toBeGreaterThan(0);
+      if (p.defaultModel) expect(p.models.map((m) => m.id)).toContain(p.defaultModel);
+    }
   });
 
   it("checks the key format before asking Anthropic", () => {
@@ -25,6 +33,13 @@ describe("Assistant providers", () => {
     expect(looksLikeKey("anthropic", "sk-proj-abc")).toBe(false);
     expect(looksLikeKey("anthropic", "sk-ant-short")).toBe(false);
     expect(looksLikeKey("anthropic", "sk-ant-" + "x".repeat(40) + " ")).toBe(false);
+    expect(looksLikeKey("openai", "sk-proj-" + "x".repeat(40))).toBe(true);
+    expect(looksLikeKey("openai", "sk-ant-" + "x".repeat(40))).toBe(false);
+    expect(looksLikeKey("openrouter", "sk-or-v1-" + "x".repeat(40))).toBe(true);
+    expect(looksLikeKey("openrouter", "sk-proj-" + "x".repeat(40))).toBe(false);
+    expect(looksLikeKey("gemini", "AIza" + "x".repeat(35))).toBe(true);
+    expect(looksLikeKey("gemini", "sk-" + "x".repeat(35))).toBe(false);
+    expect(looksLikeKey("vercel", "x".repeat(30))).toBe(true);
   });
 });
 
@@ -311,5 +326,148 @@ describe("AI settings (kept on the platform)", () => {
     expect(connectorUrl("https://10.0.0.1/mcp")).toBeNull();
     expect(connectorUrl("https://user:pw@mcp.example.com")).toBeNull();
     expect(connectorUrl("not a url")).toBeNull();
+  });
+});
+
+/** A fake chat-completions server: each request gets the next scripted list of SSE chunks. */
+function fakeFetch(script: (Record<string, unknown>[] | { status: number; error: string })[]) {
+  const calls: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[] = [];
+  const fn = (async (url: string, init: RequestInit) => {
+    calls.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
+    const next = script.shift()!;
+    if (!Array.isArray(next)) return new Response(JSON.stringify({ error: { message: next.error } }), { status: next.status });
+    const text = ": keep-alive\n\n" + next.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n";
+    return new Response(text, { status: 200, headers: { "content-type": "text/event-stream" } });
+  }) as unknown as typeof fetch;
+  return { fn, calls };
+}
+const chunk = (delta: Record<string, unknown>, finish: string | null = null) => ({ choices: [{ index: 0, delta, finish_reason: finish }] });
+
+describe("ChatGPT / Gemini / OpenRouter / Vercel AI Gateway chat loop", () => {
+  const base = { history: [], tools: TOOLS, depth: "normal" as const, emit: () => {} };
+
+  it("joins streamed tool calls, keeps provider fields (Gemini signatures, reasoning), runs tools, and returns the turn append-only", async () => {
+    const { fn, calls } = fakeFetch([
+      [
+        chunk({ role: "assistant", reasoning: "Let me " }),
+        chunk({ reasoning: "look." }),
+        chunk({ tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "list_metrics", arguments: "" }, extra_content: { google: { thought_signature: "sig" } } }] }),
+        chunk({ tool_calls: [{ index: 0, function: { arguments: "{}" } }] }),
+        chunk({ tool_calls: [{ index: 1, id: "c2", type: "function", function: { name: "get_data_status", arguments: "{\"x\":1}" } }] }, "tool_calls"),
+      ],
+      [chunk({ content: "Visits " }), chunk({ content: "up 10%." }, "stop")],
+    ]);
+    const events: ChatEvent[] = [];
+    const runToolFn = vi.fn(async (name: string) => JSON.stringify({ tool: name }));
+    const r = await makeCompatChat("gemini", "AIza-test", fn)({
+      ...base,
+      model: "gemini-3.8-flash",
+      userContent: "Q",
+      deadline: Date.now() + 60_000,
+      runTool: runToolFn,
+      emit: (e) => events.push(e),
+      options: { ...NO_OPTIONS, instructions: "Be brief." },
+    });
+    expect(calls[0]!.url).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+    expect(calls[0]!.headers.authorization).toBe("Bearer AIza-test");
+    const msgs = calls[0]!.body.messages as { role: string; content: string }[];
+    expect(msgs[0]!.role).toBe("system");
+    expect(msgs[0]!.content).toContain("The person's own instructions:\nBe brief.");
+    expect(calls[0]!.body.reasoning_effort).toBe("medium");
+    expect((calls[0]!.body.tools as unknown[]).length).toBe(TOOLS.length);
+    expect(runToolFn).toHaveBeenCalledWith("list_metrics", {});
+    expect(runToolFn).toHaveBeenCalledWith("get_data_status", { x: 1 });
+    expect(r.appended).toHaveLength(5); // question, assistant tool calls, 2 tool results, answer
+    const asst = r.appended[1] as { reasoning: string; tool_calls: { id: string; function: { arguments: string }; extra_content?: unknown }[] };
+    expect(asst.reasoning).toBe("Let me look.");
+    expect(asst.tool_calls.map((c) => [c.id, c.function.arguments])).toEqual([["c1", "{}"], ["c2", "{\"x\":1}"]]);
+    expect(asst.tool_calls[0]!.extra_content).toEqual({ google: { thought_signature: "sig" } });
+    expect((r.appended[2] as { role: string; tool_call_id: string }).tool_call_id).toBe("c1");
+    // The second request carries the first turn exactly as kept (system message rebuilt, not stored).
+    expect((calls[1]!.body.messages as unknown[]).slice(1)).toEqual(JSON.parse(JSON.stringify(r.appended.slice(0, 4))));
+    expect(events.filter((e) => e.type === "text").map((e) => (e as { text: string }).text).join("")).toBe("Visits up 10%.");
+    expect(events).toContainEqual({ type: "status", text: "Thinking" });
+  });
+
+  it("OpenRouter: thinking depth and web search go in its own fields; streamed reasoning pieces are joined by index", async () => {
+    const { fn, calls } = fakeFetch([
+      [
+        chunk({ reasoning_details: [{ type: "reasoning.text", index: 0, text: "Step " }] }),
+        chunk({ reasoning_details: [{ type: "reasoning.text", index: 0, text: "one.", signature: "s1" }] }),
+        chunk({ content: "Answer." }, "stop"),
+      ],
+    ]);
+    const r = await makeCompatChat("openrouter", "sk-or-test", fn)({ ...base, model: "anthropic/claude-sonnet-5.5", userContent: "Q", depth: "deep", deadline: Date.now() + 60_000, runTool: vi.fn(), options: { ...NO_OPTIONS, webSearch: true } });
+    expect(calls[0]!.body.reasoning).toEqual({ effort: "high" });
+    expect(calls[0]!.body.plugins).toEqual([{ id: "web" }]);
+    expect(calls[0]!.headers["x-title"]).toBeTruthy();
+    expect((r.appended[1] as { reasoning_details: unknown[] }).reasoning_details).toEqual([{ type: "reasoning.text", index: 0, text: "Step one.", signature: "s1" }]);
+  });
+
+  it("a model that does not take a thinking setting is asked again without it; OpenAI 'max' asks for extra-high effort", async () => {
+    const { fn, calls } = fakeFetch([{ status: 400, error: "Unsupported value: 'reasoning_effort'" }, [chunk({ content: "ok" }, "stop")]]);
+    await makeCompatChat("openai", "sk-test", fn)({ ...base, model: "gpt-6.2-astra", userContent: "Q", depth: "max", deadline: Date.now() + 60_000, runTool: vi.fn() });
+    expect(calls[0]!.body.reasoning_effort).toBe("xhigh");
+    expect(calls[1]!.body.reasoning_effort).toBeUndefined();
+    expect(calls[1]!.body.max_completion_tokens).toBe(32000);
+  });
+
+  it("a wrong key comes back as a plain error; long analyses continue from the tool results", async () => {
+    const { compatErrorText } = await import("@/server/assistant/compat");
+    const bad = fakeFetch([{ status: 401, error: "invalid key" }]);
+    const err = await makeCompatChat("openai", "sk-x", bad.fn)({ ...base, model: "gpt-6.2-sol", userContent: "Q", deadline: Date.now() + 60_000, runTool: vi.fn() }).catch((e) => e);
+    expect(compatErrorText("ChatGPT", err)).toContain("did not accept your key");
+
+    const { fn, calls } = fakeFetch([
+      [chunk({ tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "list_metrics", arguments: "{}" } }] }, "tool_calls")],
+      [chunk({ content: "Full plan." }, "stop")],
+    ]);
+    const chat = makeCompatChat("vercel", "k", fn);
+    const first = await chat({ ...base, model: "openai/gpt-6.2-sol", userContent: "Analyze", deadline: Date.now() - 1, runTool: async () => "{}" });
+    expect(first.more).toBe(true);
+    expect(calls[0]!.url).toBe("https://ai-gateway.vercel.sh/v1/chat/completions");
+    const second = await chat({ ...base, model: "openai/gpt-6.2-sol", history: first.appended, userContent: null, deadline: Date.now() + 60_000, runTool: async () => "{}" });
+    expect(second.more).toBe(false);
+    expect((second.appended[0] as { content: string }).content).toBe("Full plan.");
+    const none = await chat({ ...base, model: "x", history: second.appended, userContent: null, deadline: Date.now() + 1000, runTool: async () => "{}" });
+    expect(none.appended).toEqual([]);
+  });
+
+  it("mergeDelta never treats a null field as text", () => {
+    const m = { role: "assistant" as const, content: null };
+    expect(mergeDelta(m, { content: null, refusal: null })).toEqual({ text: "", thinking: false });
+    expect(m).toEqual({ role: "assistant", content: null });
+  });
+});
+
+describe("Keys and model lists", () => {
+  const json = (body: unknown, status = 200) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+
+  it("checks keys with a free call; OpenRouter on its key endpoint", async () => {
+    const seen: string[] = [];
+    const ok = (async (url: string) => {
+      seen.push(url);
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await verifyKey("openrouter", "k", ok)).toBe("ok");
+    expect(seen[0]).toBe("https://openrouter.ai/api/v1/key");
+    expect(await verifyKey("openai", "k", json({}, 401))).toBe("invalid");
+    expect(await verifyKey("gemini", "k", json({}, 500))).toBe("unreachable");
+  });
+
+  it("lists only chat models that can use tools, suggested ones first", async () => {
+    const openai = await listModels("openai", "k", json({ data: [{ id: "gpt-6.2-sol" }, { id: "text-embedding-4" }, { id: "gpt-6-realtime" }, { id: "gpt-6.2-astra" }, { id: "gpt-5.5" }] }));
+    expect(openai.map((m) => m.id)).toEqual(["gpt-6.2-astra", "gpt-6.2-sol", "gpt-5.5"]);
+    const gemini = await listModels("gemini", "k", json({ data: [{ id: "models/gemini-4-hydrogen" }, { id: "models/gemini-3.8-flash" }, { id: "models/gemini-embedding-2" }] }));
+    expect(gemini.map((m) => m.id)).toEqual(["gemini-3.8-flash", "gemini-4-hydrogen"]);
+    const or = await listModels(
+      "openrouter",
+      "k",
+      json({ data: [{ id: "anthropic/claude-opus-5.5", name: "Claude Opus 5.5", supported_parameters: ["tools"] }, { id: "some/old-model", supported_parameters: ["temperature"] }, { id: "openai/gpt-6.2-sol", supported_parameters: ["tools"] }] }),
+    );
+    expect(or.map((m) => m.id)).toEqual(["anthropic/claude-opus-5.5", "openai/gpt-6.2-sol"]);
+    expect(or[0]!.label).toBe("Claude Opus 5.5");
+    expect(pickDefaultModel("openrouter", or)).toBe("anthropic/claude-opus-5.5");
+    expect(pickDefaultModel("openai", openai)).toBe("gpt-6.2-astra");
   });
 });
