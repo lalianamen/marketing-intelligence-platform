@@ -1,27 +1,31 @@
+import { tk } from "@/lib/i18n";
+import { getT } from "@/server/i18n";
+
 // Ad Studio's own sub-menu: Library, Publish, Ads, Accounts.
 const TABS = [
-  { href: "/app/studio", label: "Library" },
-  { href: "/app/studio/publish", label: "Publish" },
-  { href: "/app/studio/ads", label: "Ads" },
-  { href: "/app/studio/accounts", label: "Accounts" },
+  { href: "/app/studio", label: tk("Library") },
+  { href: "/app/studio/publish", label: tk("Publish") },
+  { href: "/app/studio/ads", label: tk("Ads") },
+  { href: "/app/studio/accounts", label: tk("Accounts") },
 ];
 
-export function StudioTabs({ current, companyName }: { current: string; companyName: string }) {
+export async function StudioTabs({ current, companyName }: { current: string; companyName: string }) {
+  const t = await getT();
   return (
     <div className="space-y-3">
       <div>
-        <h1 className="text-2xl font-semibold">Ad Studio — {companyName}</h1>
-        <p className="text-sm text-gray-600">Your ad pictures and videos in one place. Post them to your pages, or turn them into paid ads with a daily budget and dates.</p>
+        <h1 className="text-2xl font-semibold">{t("Ad Studio")} — {companyName}</h1>
+        <p className="text-sm text-gray-600">{t("Your ad pictures and videos in one place. Post them to your pages, or turn them into paid ads with a daily budget and dates.")}</p>
       </div>
       <nav aria-label="Ad Studio" className="flex flex-wrap gap-1 border-b border-gray-200">
-        {TABS.map((t) => (
+        {TABS.map((tab) => (
           <a
-            key={t.href}
-            href={t.href}
-            aria-current={t.href === current ? "page" : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${t.href === current ? "border-brand-600 text-brand-700" : "border-transparent text-gray-600 hover:text-gray-900"}`}
+            key={tab.href}
+            href={tab.href}
+            aria-current={tab.href === current ? "page" : undefined}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab.href === current ? "border-brand-600 text-brand-700" : "border-transparent text-gray-600 hover:text-gray-900"}`}
           >
-            {t.label}
+            {t(tab.label)}
           </a>
         ))}
       </nav>
@@ -61,16 +65,16 @@ export const STATUS_TONE: Record<string, "green" | "amber" | "red" | "blue" | "g
 };
 
 export const STATUS_LABEL: Record<string, string> = {
-  published: "Published",
-  active: "Running",
-  paused: "Ready, switched off",
-  partial: "Partly published",
-  publishing: "Publishing…",
-  working: "Publishing…",
-  creating: "Building…",
-  pending: "Waiting",
-  scheduled: "Scheduled",
-  failed: "Failed",
-  cancelled: "Cancelled",
-  ended: "Ended",
+  published: tk("Published"),
+  active: tk("Running"),
+  paused: tk("Ready, switched off"),
+  partial: tk("Partly published"),
+  publishing: tk("Publishing…"),
+  working: tk("Publishing…"),
+  creating: tk("Building…"),
+  pending: tk("Waiting"),
+  scheduled: tk("Scheduled"),
+  failed: tk("Failed"),
+  cancelled: tk("Cancelled"),
+  ended: tk("Ended"),
 };
