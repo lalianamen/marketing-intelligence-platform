@@ -68,16 +68,32 @@ describe("comparing with the source", () => {
 });
 
 describe("separate totals requests to the source", () => {
-  it("GA4: one runReport with only the date dimension and sessions, keyEvents, totalRevenue", async () => {
+  it("GA4: totals at the dashboard grain (day × campaign), added up per day — not GA4's day-only total", async () => {
+    // GA4 counts a session in every campaign row where its events appear, so campaign rows add up
+    // to more than the day total (LICENA, Dec 9–11: 226 vs 217). The check must use the same grain.
+    const row = (d: string, c: string, s: string, k: string, r: string) => ({ dimensionValues: [{ value: d }, { value: c }], metricValues: [{ value: s }, { value: k }, { value: r }] });
     const f = vi.fn()
       .mockResolvedValueOnce(json(200, { access_token: "ya29" }))
-      .mockResolvedValueOnce(json(200, { rows: [{ dimensionValues: [{ value: "20261101" }], metricValues: [{ value: "120" }, { value: "4" }, { value: "99.5" }] }] }));
+      .mockResolvedValueOnce(json(200, { rowCount: 3, rows: [row("20261101", "(organic)", "70", "3", "50"), row("20261101", "(direct)", "50", "1", "49.5"), row("20261102", "(direct)", "10", "0", "0")] }));
     const c = new Ga4Connector({ clientId: "id", clientSecret: "s", fetch: f });
-    const out = await c.fetchSourceTotals({ window: { from: "2026-11-01", to: "2026-11-03" }, externalAccountId: "123", companyId: "c", companyTimezone: "UTC", credentials: { refreshToken: "rt" }, now: new Date() });
+    const out = await c.fetchSourceTotals({ window: { from: "2026-11-01", to: "2026-11-03" }, externalAccountId: "123", companyId: "c", companyTimezone: "UTC", credentials: { refreshToken: "rt" }, now: new Date(), options: { ga4Reports: ["city", "deviceCategory"] } });
     const body = JSON.parse((f.mock.calls[1]![1] as RequestInit).body as string);
-    expect(body.dimensions).toEqual([{ name: "date" }]);
+    expect(body.dimensions).toEqual([{ name: "date" }, { name: "sessionCampaignName" }]);
     expect(body.metrics).toEqual([{ name: "sessions" }, { name: "keyEvents" }, { name: "totalRevenue" }]);
-    expect(out).toMatchObject({ perDay: true, rows: [{ date: "2026-11-01", sessions: 120, conversions: 4, attributed_revenue: 99.5 }] });
+    expect(out).toMatchObject({
+      perDay: true,
+      rows: [
+        { date: "2026-11-01", sessions: 120, conversions: 4, attributed_revenue: 99.5 },
+        { date: "2026-11-02", sessions: 10, conversions: 0, attributed_revenue: 0 },
+      ],
+    });
+  });
+
+  it("GA4: with the Campaign ID column the totals request includes it too", async () => {
+    const f = vi.fn().mockResolvedValueOnce(json(200, { access_token: "ya29" })).mockResolvedValueOnce(json(200, { rowCount: 0, rows: [] }));
+    const c = new Ga4Connector({ clientId: "id", clientSecret: "s", fetch: f });
+    await c.fetchSourceTotals({ window: { from: "2026-11-01", to: "2026-11-01" }, externalAccountId: "123", companyId: "c", companyTimezone: "UTC", credentials: { refreshToken: "rt" }, now: new Date(), options: { ga4Reports: ["sessionCampaignId", "city"] } });
+    expect(JSON.parse((f.mock.calls[1]![1] as RequestInit).body as string).dimensions).toEqual([{ name: "date" }, { name: "sessionCampaignName" }, { name: "sessionCampaignId" }]);
   });
 
   it("Search Console: one total for the window without dimensions, same data state as the load", async () => {
