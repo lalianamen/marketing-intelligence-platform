@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { looksLikeKey, providerOfModel, PROVIDERS } from "@/lib/assistant/providers";
-import { makeAnthropicChat } from "@/server/assistant/anthropic";
-import { ASSISTANT_SYSTEM_PROMPT, firstUserContent, type ChatEvent } from "@/server/assistant/chat";
+import { makeAnthropicChat, outputFileIds } from "@/server/assistant/anthropic";
+import { ASSISTANT_SYSTEM_PROMPT, firstUserContent, NO_OPTIONS, type ChatEvent } from "@/server/assistant/chat";
+import { connectorName, connectorUrl } from "@/lib/assistant/settings";
 import { runTool, TOOLS } from "@/server/assistant/tools";
 import type { Queryable } from "@/server/db";
 
@@ -100,7 +101,7 @@ describe("Claude chat loop", () => {
 
     // Same system prompt and tools on every request; earlier history is a byte-identical prefix.
     expect(calls).toHaveLength(2);
-    expect(calls[0]!.system).toBe(ASSISTANT_SYSTEM_PROMPT);
+    expect(calls[0]!.system).toEqual([{ type: "text", text: ASSISTANT_SYSTEM_PROMPT }]);
     expect(JSON.stringify(calls[1]!.tools)).toBe(JSON.stringify(calls[0]!.tools));
     const second = calls[1]!.messages as unknown[];
     expect(second.slice(0, 2)).toEqual(earlier);
@@ -161,7 +162,7 @@ describe("Long analyses", () => {
     const { client, calls } = fakeClient([{ stop_reason: "end_turn", content: [{ type: "text", text: "ok" }] }]);
     const chat = makeAnthropicChat(client);
     const none = await chat({ model: "claude-opus-5-5", history: [{ role: "user", content: "Q" }, { role: "assistant", content: [{ type: "text", text: "A" }] }], userContent: null, depth: "normal", deadline: Date.now() + 1000, tools: TOOLS, runTool: async () => "{}", emit: () => {} });
-    expect(none).toEqual({ appended: [], more: false });
+    expect(none).toMatchObject({ appended: [], more: false });
     await chat({ model: "claude-opus-5-5", history: [], userContent: "Q", depth: "max", deadline: Date.now() + 1000, tools: TOOLS, runTool: async () => "{}", emit: () => {} });
     expect((calls[0]!.output_config as { effort: string }).effort).toBe("max");
   });
@@ -223,5 +224,92 @@ describe("Voice input", () => {
   it("adds what was said after what was typed", () => {
     expect(joinDictation("Compare ", " sales in November", " and Oct")).toBe("Compare sales in November and Oct");
     expect(joinDictation("", "Сколько продаж", "")).toBe("Сколько продаж");
+  });
+});
+
+describe("AI settings (kept on the platform)", () => {
+  const base = { history: [], userContent: "Q", tools: TOOLS, depth: "normal" as const, runTool: vi.fn(), emit: () => {} };
+
+  it("turns the person's settings into Claude tools, instructions and connectors", async () => {
+    const { client, calls } = fakeClient([{ stop_reason: "end_turn", content: [{ type: "text", text: "ok" }] }]);
+    await makeAnthropicChat(client)({
+      ...base,
+      model: "claude-opus-5-5",
+      deadline: Date.now() + 60_000,
+      options: {
+        instructions: "Answer in Russian.",
+        webSearch: true,
+        webFetch: true,
+        codeExecution: true,
+        connectors: [{ name: "my-crm", url: "https://crm.example.com/mcp", token: "tok-1" }, { name: "open", url: "https://open.example.com/mcp", token: null }],
+        container: null,
+      },
+    });
+    const c = calls[0]!;
+    const types = (c.tools as { type?: string; name?: string; mcp_server_name?: string }[]).map((t) => t.type ?? t.name);
+    expect(types).toEqual(expect.arrayContaining(["web_search_20260318", "web_fetch_20260318", "code_execution_20260521", "mcp_toolset"]));
+    expect((c.tools as { mcp_server_name?: string }[]).filter((t) => t.mcp_server_name).map((t) => t.mcp_server_name)).toEqual(["my-crm", "open"]);
+    expect(c.mcp_servers).toEqual([
+      { type: "url", name: "my-crm", url: "https://crm.example.com/mcp", authorization_token: "tok-1" },
+      { type: "url", name: "open", url: "https://open.example.com/mcp" },
+    ]);
+    expect(c.betas).toEqual(expect.arrayContaining(["mcp-client-2025-11-20", "thinking-binding-controls-2026-08-01", "server-side-fallback-2026-07-01"]));
+    expect(c.system).toEqual([{ type: "text", text: ASSISTANT_SYSTEM_PROMPT }, { type: "text", text: "The person's own instructions:\nAnswer in Russian." }]);
+    expect(c.thinking).toEqual({ type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } });
+  });
+
+  it("with nothing turned on, sends only the platform tools and no connector beta", async () => {
+    const { client, calls } = fakeClient([{ stop_reason: "end_turn", content: [] }]);
+    await makeAnthropicChat(client)({ ...base, model: "claude-haiku-5-5", deadline: Date.now() + 60_000, options: NO_OPTIONS });
+    expect((calls[0]!.tools as unknown[]).length).toBe(TOOLS.length);
+    expect(calls[0]!.mcp_servers).toBeUndefined();
+    expect(calls[0]!.betas).toBeUndefined();
+    expect(calls[0]!.thinking).toBeUndefined();
+  });
+
+  it("a paused turn (web search / code running long) goes on without an extra user message, in the same code workspace", async () => {
+    const paused = { stop_reason: "pause_turn", content: [{ type: "server_tool_use", id: "s1", name: "web_search", input: { query: "x" } }], container: { id: "cont_1" } };
+    const { client, calls } = fakeClient([paused as never, { stop_reason: "end_turn", content: [{ type: "text", text: "Done." }] }]);
+    const r = await makeAnthropicChat(client)({ ...base, model: "claude-sonnet-5-5", deadline: Date.now() + 60_000, options: { ...NO_OPTIONS, webSearch: true } });
+    expect(calls).toHaveLength(2);
+    const second = calls[1]!.messages as { role: string }[];
+    expect(second[second.length - 1]!.role).toBe("assistant");
+    expect(calls[1]!.container).toBe("cont_1");
+    expect(r.container).toBe("cont_1");
+    expect(r.more).toBe(false);
+  });
+
+  it("continuing after a pause picks up from the paused answer", async () => {
+    const { client, calls } = fakeClient([{ stop_reason: "end_turn", content: [{ type: "text", text: "Rest." }] }]);
+    const history = [{ role: "user", content: "Q" }, { role: "assistant", content: [{ type: "server_tool_use", id: "s1", name: "web_search", input: {} }] }];
+    const r = await makeAnthropicChat(client)({ ...base, history, userContent: null, model: "claude-opus-5-5", deadline: Date.now() + 60_000, options: { ...NO_OPTIONS, container: "cont_9" } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.messages).toEqual(history);
+    expect(calls[0]!.container).toBe("cont_9");
+    expect(r.appended).toHaveLength(1);
+  });
+
+  it("announces charts and files made by code, with their names", async () => {
+    const content = [
+      { type: "text", text: "Here is the chart." },
+      { type: "bash_code_execution_tool_result", tool_use_id: "s1", content: { type: "bash_code_execution_result", stdout: "", stderr: "", return_code: 0, content: [{ type: "bash_code_execution_output", file_id: "file_abc" }] } },
+    ];
+    expect(outputFileIds(content)).toEqual(["file_abc"]);
+    const { client } = fakeClient([{ stop_reason: "end_turn", content }]);
+    const withFiles = Object.assign(client as object, { files: { retrieveMetadata: async () => ({ filename: "sales.png", mime_type: "image/png" }) } });
+    const events: ChatEvent[] = [];
+    await makeAnthropicChat(withFiles as never)({ ...base, model: "claude-opus-5-5", deadline: Date.now() + 60_000, emit: (e) => events.push(e), options: { ...NO_OPTIONS, codeExecution: true } });
+    expect(events).toContainEqual({ type: "file", fileId: "file_abc", name: "sales.png", image: true });
+  });
+
+  it("checks connector names and addresses", () => {
+    expect(connectorName("My CRM")).toBe("my-crm");
+    expect(connectorName("bad/name")).toBeNull();
+    expect(connectorUrl("https://mcp.example.com/sse")).toBe("https://mcp.example.com/sse");
+    expect(connectorUrl("http://mcp.example.com")).toBeNull();
+    expect(connectorUrl("https://localhost/mcp")).toBeNull();
+    expect(connectorUrl("https://10.0.0.1/mcp")).toBeNull();
+    expect(connectorUrl("https://user:pw@mcp.example.com")).toBeNull();
+    expect(connectorUrl("not a url")).toBeNull();
   });
 });
