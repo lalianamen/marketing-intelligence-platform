@@ -5,6 +5,8 @@ import { PROVIDER_IDS, PROVIDERS, type ProviderInfo } from "@/lib/assistant/prov
 import { AssistantChat } from "@/components/AssistantChat";
 import { Button, Card, Notice } from "@/components/ui";
 import { deleteAiKeyAction, saveAiKeyAction } from "./actions";
+import { getT } from "@/server/i18n";
+import type { TFunction } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +15,7 @@ export const dynamic = "force-dynamic";
 // used in the same window. The platform gives every AI the same read-only data tools.
 export default async function AssistantPage({ searchParams }: { searchParams: Promise<{ error?: string; connected?: string; removed?: string; change?: string }> }) {
   const sp = await searchParams;
+  const t = await getT();
   const ctx = await getCompanyContext();
   const keys = await listAiKeys(getPool(), ctx.userId);
   const connected = PROVIDER_IDS.filter((p) => keys.some((k) => k.provider === p));
@@ -23,49 +26,49 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Assistant — {ctx.company.name}</h1>
-          <p className="text-sm text-gray-600">Ask about your data in plain words. Your own AI reads the numbers of all connected sources.</p>
+          <h1 className="text-2xl font-semibold">{t("Assistant")} — {ctx.company.name}</h1>
+          <p className="text-sm text-gray-600">{t("Ask about your data in plain words. Your own AI reads the numbers of all connected sources.")}</p>
         </div>
         {!showSetup && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-            <span data-testid="ai-key-connected">Connected: {keys.map((k) => `${PROVIDERS[k.provider].label} (…${k.hint})`).join(", ")}</span>
-            <a className="text-brand-700 hover:underline" href="/app/assistant?change=1">Connect or change AI</a>
+            <span data-testid="ai-key-connected">{t("Connected:")} {keys.map((k) => `${PROVIDERS[k.provider].label} (…${k.hint})`).join(", ")}</span>
+            <a className="text-brand-700 hover:underline" href="/app/assistant?change=1">{t("Connect or change AI")}</a>
           </div>
         )}
       </div>
-      {sp.error && <Notice tone="red">{sp.error}</Notice>}
-      {justConnected && <Notice tone="green">{PROVIDERS[justConnected].label} is connected. Pick it in the chat and ask your first question.</Notice>}
-      {sp.removed && <Notice tone="blue">The key was removed from the platform.</Notice>}
+      {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
+      {justConnected && <Notice tone="green">{t("{name} is connected. Pick it in the chat and ask your first question.", { name: PROVIDERS[justConnected].label })}</Notice>}
+      {sp.removed && <Notice tone="blue">{t("The key was removed from the platform.")}</Notice>}
 
       {showSetup ? (
         <div className="space-y-6">
           <p className="text-sm text-gray-700">
-            Connect the AI you want with your own key: you pay the AI company directly, only for what you ask. You can connect several and switch between them in the chat.
+            {t("Connect the AI you want with your own key: you pay the AI company directly, only for what you ask. You can connect several and switch between them in the chat.")}
             {connected.length > 0 && (
               <>
                 {" "}
-                <a href="/app/assistant" className="font-medium text-brand-700 hover:underline">Back to the chat</a>
+                <a href="/app/assistant" className="font-medium text-brand-700 hover:underline">{t("Back to the chat")}</a>
               </>
             )}
           </p>
           <section className="space-y-3">
-            <h2 className="text-base font-semibold">One key for many AIs</h2>
+            <h2 className="text-base font-semibold">{t("One key for many AIs")}</h2>
             <div className="grid gap-4 lg:grid-cols-2">
               {PROVIDER_IDS.filter((p) => PROVIDERS[p].kind === "aggregator").map((p) => (
-                <ProviderCard key={p} info={PROVIDERS[p]} hint={keys.find((k) => k.provider === p)?.hint} />
+                <ProviderCard key={p} info={PROVIDERS[p]} hint={keys.find((k) => k.provider === p)?.hint} t={t} />
               ))}
             </div>
           </section>
           <section className="space-y-3">
-            <h2 className="text-base font-semibold">Directly from one AI company</h2>
+            <h2 className="text-base font-semibold">{t("Directly from one AI company")}</h2>
             <div className="grid gap-4 lg:grid-cols-3">
               {PROVIDER_IDS.filter((p) => PROVIDERS[p].kind === "direct").map((p) => (
-                <ProviderCard key={p} info={PROVIDERS[p]} hint={keys.find((k) => k.provider === p)?.hint} />
+                <ProviderCard key={p} info={PROVIDERS[p]} hint={keys.find((k) => k.provider === p)?.hint} t={t} />
               ))}
             </div>
           </section>
           <p className="text-xs text-gray-500">
-            Keys are stored encrypted, only for you, and never shown again. Subscriptions such as Claude Pro or ChatGPT Plus cannot be used inside other apps: these companies allow only API keys here.
+            {t("Keys are stored encrypted, only for you, and never shown again. Subscriptions such as Claude Pro or ChatGPT Plus cannot be used inside other apps: these companies allow only API keys here.")}
           </p>
         </div>
       ) : (
@@ -82,31 +85,31 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
   );
 }
 
-function ProviderCard({ info, hint }: { info: ProviderInfo; hint?: string }) {
+function ProviderCard({ info, hint, t }: { info: ProviderInfo; hint?: string; t: TFunction }) {
   return (
     <Card title={info.label}>
       <div className="space-y-3 text-sm" data-testid={`provider-${info.id}`}>
-        <p className="text-gray-700">{info.blurb}</p>
-        <p className="text-xs text-gray-500">{info.extras}</p>
-        {hint && <p className="text-xs font-medium text-green-700">Connected (key …{hint})</p>}
+        <p className="text-gray-700">{t(info.blurb)}</p>
+        <p className="text-xs text-gray-500">{t(info.extras)}</p>
+        {hint && <p className="text-xs font-medium text-green-700">{t("Connected (key …{hint})", { hint })}</p>}
         <ol className="list-decimal space-y-1 pl-5 text-xs text-gray-600">
           <li>
-            Open <a className="font-medium text-brand-700 underline" href={info.keyUrl} target="_blank" rel="noopener noreferrer">{info.company} keys page</a>.
+            {t("Open")} <a className="font-medium text-brand-700 underline" href={info.keyUrl} target="_blank" rel="noopener noreferrer">{t("{company} keys page", { company: info.company })}</a>.
           </li>
           {info.steps.map((s) => (
-            <li key={s}>{s}</li>
+            <li key={s}>{t(s)}</li>
           ))}
-          <li>Paste it here.</li>
+          <li>{t("Paste it here.")}</li>
         </ol>
         <form action={saveAiKeyAction} className="flex gap-2" autoComplete="off" data-testid={`ai-key-form-${info.id}`}>
           <input type="hidden" name="provider" value={info.id} />
           <input name="key" type="password" required placeholder={info.keyPlaceholder} className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 font-mono text-xs" />
-          <Button>{hint ? "Replace" : "Connect"}</Button>
+          <Button>{hint ? t("Replace") : t("Connect")}</Button>
         </form>
         {hint && (
           <form action={deleteAiKeyAction}>
             <input type="hidden" name="provider" value={info.id} />
-            <Button variant="danger">Remove key</Button>
+            <Button variant="danger">{t("Remove key")}</Button>
           </form>
         )}
       </div>
