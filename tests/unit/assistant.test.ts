@@ -84,7 +84,7 @@ describe("Claude chat loop", () => {
       model: "claude-opus-5-5",
       history: earlier,
       userContent: "Q2",
-      tools: TOOLS,
+      tools: TOOLS, depth: "normal", deadline: Date.now() + 60_000,
       runTool: runToolFn,
       emit: (e) => events.push(e),
     });
@@ -111,7 +111,7 @@ describe("Claude chat loop", () => {
   it("no refusal fallback on Haiku; a refusal stops the turn with a plain note", async () => {
     const { client, calls } = fakeClient([{ stop_reason: "refusal", content: [] }]);
     const events: ChatEvent[] = [];
-    await makeAnthropicChat(client)({ model: "claude-haiku-5-5", history: [], userContent: "Q", tools: TOOLS, runTool: vi.fn(), emit: (e) => events.push(e) });
+    await makeAnthropicChat(client)({ model: "claude-haiku-5-5", history: [], userContent: "Q", tools: TOOLS, depth: "normal", deadline: Date.now() + 60_000, runTool: vi.fn(), emit: (e) => events.push(e) });
     expect(calls[0]!.fallbacks).toBeUndefined();
     expect(JSON.stringify(events)).toContain("declined");
   });
@@ -125,7 +125,7 @@ describe("Claude chat loop", () => {
       model: "claude-sonnet-5-5",
       history: [],
       userContent: "Q",
-      tools: TOOLS,
+      tools: TOOLS, depth: "normal", deadline: Date.now() + 60_000,
       runTool: async () => {
         throw new Error("warehouse down");
       },
@@ -134,6 +134,36 @@ describe("Claude chat loop", () => {
     const result = (appended[2] as { content: { is_error?: boolean; content: string }[] }).content[0]!;
     expect(result.is_error).toBe(true);
     expect(result.content).not.toContain("warehouse down");
+  });
+});
+
+describe("Long analyses", () => {
+  it("stops between steps when its time is up, says more: true, and a continue request goes on from there", async () => {
+    const { client, calls } = fakeClient([
+      { stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "list_metrics", input: {} }] },
+      { stop_reason: "end_turn", content: [{ type: "text", text: "Full plan." }] },
+    ]);
+    const chat = makeAnthropicChat(client);
+    const runToolFn = async () => "{}";
+    // Time already up: the first step runs, then the request hands over.
+    const first = await chat({ model: "claude-opus-5-5", history: [], userContent: "Analyze everything", depth: "deep", deadline: Date.now() - 1, tools: TOOLS, runTool: runToolFn, emit: () => {} });
+    expect(first.more).toBe(true);
+    expect(first.appended).toHaveLength(3); // question, assistant tool call, tool results
+    expect((calls[0]!.output_config as { effort: string }).effort).toBe("high");
+    // Continue: no new question, the history ends with the tool results.
+    const second = await chat({ model: "claude-opus-5-5", history: first.appended, userContent: null, depth: "deep", deadline: Date.now() + 60_000, tools: TOOLS, runTool: runToolFn, emit: () => {} });
+    expect(second.more).toBe(false);
+    expect(second.appended).toEqual([{ role: "assistant", content: [{ type: "text", text: "Full plan." }] }]);
+    expect(calls[1]!.messages).toEqual(JSON.parse(JSON.stringify(first.appended)));
+  });
+
+  it("continue with nothing pending does nothing; 'max' depth asks for maximum effort", async () => {
+    const { client, calls } = fakeClient([{ stop_reason: "end_turn", content: [{ type: "text", text: "ok" }] }]);
+    const chat = makeAnthropicChat(client);
+    const none = await chat({ model: "claude-opus-5-5", history: [{ role: "user", content: "Q" }, { role: "assistant", content: [{ type: "text", text: "A" }] }], userContent: null, depth: "normal", deadline: Date.now() + 1000, tools: TOOLS, runTool: async () => "{}", emit: () => {} });
+    expect(none).toEqual({ appended: [], more: false });
+    await chat({ model: "claude-opus-5-5", history: [], userContent: "Q", depth: "max", deadline: Date.now() + 1000, tools: TOOLS, runTool: async () => "{}", emit: () => {} });
+    expect((calls[0]!.output_config as { effort: string }).effort).toBe("max");
   });
 });
 
@@ -173,8 +203,8 @@ describe("Assistant data tools", () => {
 
   it("returns fixable mistakes to the AI as { error } (bad formula, too many metrics, unknown tool)", async () => {
     expect(JSON.parse(await runTool(ctx("owner"), "get_metrics", { metrics: ["ga4.sessions +* 2"] })).error).toMatch(/not a metric id/);
-    expect(JSON.parse(await runTool(ctx("owner"), "get_metrics", { metrics: [] })).error).toMatch(/1 to 6/);
-    expect(JSON.parse(await runTool(ctx("owner"), "get_metrics", { metrics: ["a", "b", "c", "d", "e", "f", "g"] })).error).toMatch(/At most/);
+    expect(JSON.parse(await runTool(ctx("owner"), "get_metrics", { metrics: [] })).error).toMatch(/1 to 12/);
+    expect(JSON.parse(await runTool(ctx("owner"), "get_metrics", { metrics: "abcdefghijklm".split("") })).error).toMatch(/At most/);
     expect(JSON.parse(await runTool(ctx("owner"), "drop_tables", {})).error).toMatch(/Unknown tool/);
   });
 });

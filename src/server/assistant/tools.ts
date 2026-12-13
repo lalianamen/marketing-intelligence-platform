@@ -8,7 +8,9 @@ import { getDashboardData, resolveRange } from "../metrics/dashboard";
 import { loadChecks } from "../checks/view";
 import { decodeSecret, loadFunnel } from "../connectors/appDatabase";
 import type { Warehouse, WarehouseProvider } from "../warehouse/types";
-import { type Block, MAX_SERIES, validFormula } from "../../lib/boards";
+import { type Block, validFormula } from "../../lib/boards";
+
+const MAX_SERIES = 12;
 import { sanitizeStages } from "../../lib/funnel";
 
 // The Assistant's data tools: the same for every AI provider. All read-only, all for ONE company
@@ -49,11 +51,11 @@ export const TOOLS: ToolDef[] = [
     name: "get_metrics",
     status: "Calculating numbers",
     description:
-      "Numbers for up to 6 metrics or formulas for a period. Each item in `metrics` is a metric id from list_metrics or a formula over ids (e.g. 'stripe.revenue / ga4.sessions'). Rates are always computed from period sums. Returns the total, the previous period of the same length (when compare is true) and, unless grain is 'total', values per day/week/month (partial weeks/months are marked).",
+      "Numbers for up to 12 metrics or formulas for a period. Each item in `metrics` is a metric id from list_metrics or a formula over ids (e.g. 'stripe.revenue / ga4.sessions'). Rates are always computed from period sums. Returns the total, the previous period of the same length (when compare is true) and, unless grain is 'total', values per day/week/month (partial weeks/months are marked).",
     input_schema: {
       type: "object",
       properties: {
-        metrics: { type: "array", items: { type: "string" }, description: "1 to 6 metric ids or formulas." },
+        metrics: { type: "array", items: { type: "string" }, description: "1 to 12 metric ids or formulas." },
         ...PERIOD,
         grain: { type: "string", enum: ["total", "day", "week", "month"], description: "'total' = only totals (default)." },
         compare: { type: "boolean", description: "Also return the previous period of the same length (default true)." },
@@ -92,7 +94,7 @@ export const TOOLS: ToolDef[] = [
 
 export class ToolInputError extends Error {}
 
-const MAX_RESULT_CHARS = 30_000;
+const MAX_RESULT_CHARS = 80_000;
 
 function period(input: Record<string, unknown>, tz: string): { from: string; to: string } {
   const s = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
@@ -146,7 +148,7 @@ async function listMetrics(ctx: ToolContext) {
 
 async function getMetrics(ctx: ToolContext, input: Record<string, unknown>) {
   const list = Array.isArray(input.metrics) ? input.metrics.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter(Boolean) : [];
-  if (list.length === 0) throw new ToolInputError("Give 1 to 6 metric ids or formulas in `metrics`.");
+  if (list.length === 0) throw new ToolInputError("Give 1 to 12 metric ids or formulas in `metrics`.");
   if (list.length > MAX_SERIES) throw new ToolInputError(`At most ${MAX_SERIES} metrics per call.`);
   for (const expr of list) {
     if (expr.length > 300 || !validFormula(expr)) throw new ToolInputError(`'${expr}' is not a metric id or a valid formula. Use ids from list_metrics.`);

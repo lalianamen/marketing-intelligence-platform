@@ -8,8 +8,11 @@ import { ASSISTANT_SYSTEM_PROMPT, type ChatEvent, type ProviderChat } from "./ch
 // (thinking blocks included), and the system prompt and tool list never change, so Claude keeps
 // its earlier reasoning and the prompt cache stays warm.
 
-const MAX_ROUNDS = 10;
-const MAX_TOKENS = 16000;
+// No cap on how much analysis a question gets: each request works until its time budget, then
+// the page continues it. MAX_ROUNDS is only a runaway guard per request.
+const MAX_ROUNDS = 60;
+const MAX_TOKENS = 32000;
+const EFFORT = { normal: "medium", deep: "high", max: "max" } as const;
 
 type Msg = Anthropic.Beta.BetaMessageParam;
 
@@ -29,13 +32,23 @@ export function anthropicErrorText(err: unknown): string {
 }
 
 export function makeAnthropicChat(client: Pick<Anthropic, "beta">): ProviderChat {
-  return async ({ model, history, userContent, tools, runTool, emit, signal }) => {
-    const messages: Msg[] = [...(history as Msg[]), { role: "user", content: userContent }];
-    const appended: Msg[] = [messages[messages.length - 1]!];
+  return async ({ model, history, userContent, depth, deadline, tools, runTool, emit, signal }) => {
+    const messages: Msg[] = [...(history as Msg[])];
+    const appended: Msg[] = [];
+    if (userContent !== null) {
+      messages.push({ role: "user", content: userContent });
+      appended.push(messages[messages.length - 1]!);
+    } else if (messages[messages.length - 1]?.role !== "user") {
+      return { appended, more: false }; // nothing to continue
+    }
     // Server-side fallback when a safety classifier declines (Opus / Sonnet only).
     const fallback = model === "claude-haiku-5-5" ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
+      if (round > 0 && Date.now() > deadline) {
+        emit({ type: "status", text: "Continuing the analysis" });
+        return { appended, more: true };
+      }
       const stream = client.beta.messages.stream(
         {
           model,
@@ -43,7 +56,7 @@ export function makeAnthropicChat(client: Pick<Anthropic, "beta">): ProviderChat
           system: ASSISTANT_SYSTEM_PROMPT,
           tools: anthropicTools(tools),
           messages,
-          output_config: { effort: "medium" },
+          output_config: { effort: EFFORT[depth] },
           cache_control: { type: "ephemeral" },
           ...fallback,
         },
@@ -63,7 +76,7 @@ export function makeAnthropicChat(client: Pick<Anthropic, "beta">): ProviderChat
         break;
       }
       if (message.stop_reason === "max_tokens") {
-        emit({ type: "text", text: "\n\n(The answer was cut off because it got too long. Ask for a shorter answer.)" });
+        emit({ type: "text", text: "\n\n(This part of the answer reached its length limit. Ask \"continue\" to get the rest.)" });
         break;
       }
       if (message.stop_reason !== "tool_use") break;
@@ -83,9 +96,9 @@ export function makeAnthropicChat(client: Pick<Anthropic, "beta">): ProviderChat
       const toolMsg: Msg = { role: "user", content: results };
       messages.push(toolMsg);
       appended.push(toolMsg);
-      if (round === MAX_ROUNDS - 1) emit({ type: "text", text: "\n\n(Stopped after many data lookups. Ask a narrower question.)" });
+      if (round === MAX_ROUNDS - 1) return { appended, more: true };
     }
-    return { appended };
+    return { appended, more: false };
   };
 }
 

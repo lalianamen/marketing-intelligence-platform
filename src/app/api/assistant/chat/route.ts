@@ -7,12 +7,14 @@ import { AccessDeniedError, requireCompanyAccess } from "@/server/auth/authz";
 import { getAiKey } from "@/server/assistant/credentials";
 import { TOOLS, runTool } from "@/server/assistant/tools";
 import { anthropicChatForKey, anthropicErrorText } from "@/server/assistant/anthropic";
-import { type ChatEvent, firstUserContent, MAX_HISTORY_BYTES, MAX_QUESTION_CHARS } from "@/server/assistant/chat";
+import { type ChatEvent, DEPTHS, type Depth, firstUserContent, MAX_HISTORY_BYTES, MAX_QUESTION_CHARS } from "@/server/assistant/chat";
 import { providerOfModel } from "@/lib/assistant/providers";
 import { localDate } from "@/lib/dates";
 
 // One Assistant turn. Streams newline-separated JSON events: text pieces, status lines
 // ("Calculating numbers"), then "done" with the messages to keep for the next turn.
+// No cap on questions or on how long an analysis runs: one request works for up to ~4 minutes
+// (hosting limit 5), then says more: true and the page sends { continue: true } to go on.
 // The AI is called with the person's own key; data tools read only this company, after the
 // same access check as the pages.
 
@@ -26,7 +28,7 @@ export async function POST(request: NextRequest) {
   if (raw.length > MAX_HISTORY_BYTES + MAX_QUESTION_CHARS * 4 + 10_000) {
     return NextResponse.json({ error: "This conversation is too long. Start a new one." }, { status: 413 });
   }
-  let body: { companyId?: unknown; model?: unknown; history?: unknown; question?: unknown };
+  let body: { companyId?: unknown; model?: unknown; history?: unknown; question?: unknown; continue?: unknown; depth?: unknown };
   try {
     body = JSON.parse(raw);
   } catch {
@@ -36,7 +38,9 @@ export async function POST(request: NextRequest) {
   const model = typeof body.model === "string" ? body.model : "";
   const history = Array.isArray(body.history) ? body.history : [];
   const provider = providerOfModel(model);
-  if (!question || !provider) return NextResponse.json({ error: "bad request" }, { status: 400 });
+  const isContinue = body.continue === true && history.length > 0;
+  const depth: Depth = DEPTHS.includes(body.depth as Depth) ? (body.depth as Depth) : "normal";
+  if ((!question && !isContinue) || !provider) return NextResponse.json({ error: "bad request" }, { status: 400 });
 
   // RLS-scoped read: a foreign company id is simply not found.
   const { data: company } = await supabase
@@ -60,7 +64,8 @@ export async function POST(request: NextRequest) {
   if (!apiKey) return NextResponse.json({ error: "Connect your Claude key first." }, { status: 409 });
 
   const chat = anthropicChatForKey(apiKey);
-  const userContent = history.length === 0 ? firstUserContent(company, localDate(new Date(), company.timezone), question) : question;
+  const userContent = isContinue ? null : history.length === 0 ? firstUserContent(company, localDate(new Date(), company.timezone), question) : question;
+  const deadline = Date.now() + 240_000;
   const toolCtx = { db, getWarehouse: (p: Parameters<typeof getWarehouse>[0]) => getWarehouse(p, cfg), userId: user.id, company };
   const encoder = new TextEncoder();
 
@@ -68,16 +73,18 @@ export async function POST(request: NextRequest) {
     async start(controller) {
       const emit = (ev: ChatEvent) => controller.enqueue(encoder.encode(JSON.stringify(ev) + "\n"));
       try {
-        const { appended } = await chat({
+        const { appended, more } = await chat({
           model,
           history,
           userContent,
+          depth,
+          deadline,
           tools: TOOLS,
           runTool: (name, input) => runTool(toolCtx, name, input),
           emit,
           signal: request.signal,
         });
-        emit({ type: "done", appended });
+        emit({ type: "done", appended, more });
       } catch (err) {
         if (!request.signal.aborted) emit({ type: "error", message: anthropicErrorText(err) });
       } finally {
