@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ModelOption } from "@/lib/assistant/providers";
+import { VoiceInput } from "./VoiceInput";
 
 // The Assistant's chat window. The conversation the AI needs (its own format, kept exactly as
 // returned) lives in this browser tab only; nothing is stored on the platform.
@@ -190,6 +191,7 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
           className="flex-1 resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm"
           data-testid="assistant-input"
         />
+        <VoiceInput value={input} onChange={setInput} disabled={busy} />
         <button type="submit" disabled={busy || !input.trim()} className="self-end rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
           {busy ? "Working…" : "Ask"}
         </button>
