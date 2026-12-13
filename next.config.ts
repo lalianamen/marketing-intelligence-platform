@@ -15,6 +15,12 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],
       },
+      // Voice input in the Assistant: the microphone is allowed on this page only (same site).
+      // Next.js: a later rule for the same header key overrides the earlier one.
+      {
+        source: "/app/assistant",
+        headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" }],
+      },
     ];
   },
 };

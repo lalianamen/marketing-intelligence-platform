@@ -178,3 +178,20 @@ describe("Assistant data tools", () => {
     expect(JSON.parse(await runTool(ctx("owner"), "drop_tables", {})).error).toMatch(/Unknown tool/);
   });
 });
+
+import { defaultVoiceLanguage, joinDictation, VOICE_LANGUAGES } from "@/lib/assistant/voice";
+
+describe("Voice input", () => {
+  it("offers Russian, English and Armenian; picks the browser's language when it is one of them", () => {
+    expect(VOICE_LANGUAGES.map((l) => l.code)).toEqual(["ru-RU", "en-US", "hy-AM"]);
+    expect(defaultVoiceLanguage(["hy", "en-US"])).toBe("hy-AM");
+    expect(defaultVoiceLanguage(["ru-RU"])).toBe("ru-RU");
+    expect(defaultVoiceLanguage(["de-DE", "en-GB"])).toBe("en-US");
+    expect(defaultVoiceLanguage(["fr-FR"])).toBe("en-US");
+  });
+
+  it("adds what was said after what was typed", () => {
+    expect(joinDictation("Compare ", " sales in November", " and Oct")).toBe("Compare sales in November and Oct");
+    expect(joinDictation("", "Сколько продаж", "")).toBe("Сколько продаж");
+  });
+});
