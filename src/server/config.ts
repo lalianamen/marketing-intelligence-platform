@@ -51,6 +51,17 @@ export interface ServerConfig {
     clientSecret: string | undefined;
     redirectUri: string;
   };
+  /** Ad Studio: publishing accounts and ad accounts (own sign-in addresses, so data connections stay as they are). */
+  studio: {
+    metaRedirectUri: string;
+    googleRedirectUri: string;
+    /** TikTok Login Kit + Content Posting API (developers.tiktok.com app). */
+    tiktok: { clientKey: string | undefined; clientSecret: string | undefined; redirectUri: string; audited: boolean };
+    /** TikTok API for Business (ads) app (business-api.tiktok.com). */
+    tiktokAds: { appId: string | undefined; secret: string | undefined; redirectUri: string };
+    /** Largest file a person may put in the library (Supabase also has its own per-file limit). */
+    maxUploadMb: number;
+  };
   initialBackfillDays: number;
   /** Problem e-mails to company owners (Resend). Without both values no e-mail is sent; the card still shows the problem. */
   email: {
@@ -121,6 +132,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       clientSecret: env.SUPABASE_OAUTH_CLIENT_SECRET || undefined,
       redirectUri: env.SUPABASE_OAUTH_REDIRECT_URI ?? `${appUrl}/api/oauth/supabase/callback`,
     },
+    studio: {
+      metaRedirectUri: env.STUDIO_META_REDIRECT_URI ?? `${appUrl}/api/studio/oauth/meta/callback`,
+      googleRedirectUri: env.STUDIO_GOOGLE_REDIRECT_URI ?? `${appUrl}/api/studio/oauth/google/callback`,
+      tiktok: {
+        clientKey: env.TIKTOK_CLIENT_KEY || undefined,
+        clientSecret: env.TIKTOK_CLIENT_SECRET || undefined,
+        redirectUri: env.TIKTOK_REDIRECT_URI ?? `${appUrl}/api/studio/oauth/tiktok/callback`,
+        audited: env.TIKTOK_AUDITED === "true",
+      },
+      tiktokAds: {
+        appId: env.TIKTOK_ADS_APP_ID || undefined,
+        secret: env.TIKTOK_ADS_SECRET || undefined,
+        redirectUri: env.TIKTOK_ADS_REDIRECT_URI ?? `${appUrl}/api/studio/oauth/tiktok_ads/callback`,
+      },
+      maxUploadMb: int("STUDIO_MAX_UPLOAD_MB", 500),
+    },
     initialBackfillDays: int("INITIAL_BACKFILL_DAYS", 30),
     email: {
       resendApiKey: env.RESEND_API_KEY || undefined,
@@ -147,4 +174,21 @@ export function supabaseOAuthConfigured(cfg: ServerConfig): boolean {
 /** Whether "Connect with Facebook" (Meta Ads) is configured. */
 export function metaOAuthConfigured(cfg: ServerConfig): boolean {
   return Boolean(cfg.meta.appId && cfg.meta.appSecret && cfg.tokenEncryptionKey);
+}
+
+/** Ad Studio library: files live in Supabase Storage, reached with the service key. */
+export function studioStorageConfigured(cfg: ServerConfig): boolean {
+  return Boolean(cfg.supabaseServiceRoleKey && cfg.tokenEncryptionKey);
+}
+
+/** Which Ad Studio sign-ins the administrator has set up. */
+export function studioProviders(cfg: ServerConfig): { meta: boolean; google: boolean; googleAds: boolean; tiktok: boolean; tiktokAds: boolean } {
+  const key = Boolean(cfg.tokenEncryptionKey);
+  return {
+    meta: key && Boolean(cfg.meta.appId && cfg.meta.appSecret),
+    google: key && Boolean(cfg.google.clientId && cfg.google.clientSecret),
+    googleAds: key && Boolean(cfg.google.clientId && cfg.google.clientSecret && cfg.google.adsEnabled),
+    tiktok: key && Boolean(cfg.studio.tiktok.clientKey && cfg.studio.tiktok.clientSecret),
+    tiktokAds: key && Boolean(cfg.studio.tiktokAds.appId && cfg.studio.tiktokAds.secret),
+  };
 }

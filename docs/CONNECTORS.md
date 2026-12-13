@@ -1,6 +1,6 @@
 # Connectors
 
-Last updated: 2026-11-27. Status meanings: **Working** = connected to a real account and loading in production;
+Last updated: 2026-12-13. Status meanings: **Working** = connected to a real account and loading in production;
 **Implemented, not verified live** = code + mocked tests, never run against the real provider;
 **Simulated** = sample-data adapter with the same shape, always labelled SIMULATED.
 
@@ -15,6 +15,7 @@ Last updated: 2026-11-27. Status meanings: **Working** = connected to a real acc
 | Google Ads | Implemented, **not verified live** (no Google Ads account yet); simulated mode working | live, simulated |
 | Your app's database (Supabase) + Funnel | Implemented, **not verified live** (integration-tested against a local database with the generated read-only login) | live |
 | Meta Ads | Implemented, **not verified live** ("Connect with Facebook"; mocked tests) | live |
+| Ad Studio (posting + paid campaigns: Facebook, Instagram, TikTok, YouTube, Meta ads, TikTok ads, Google Ads Demand Gen) | Implemented, **not verified live** (mocked tests; see `docs/AD_STUDIO.md`) | publish / ads |
 | Microsoft Advertising, Semrush, TikTok, Shopify, WordPress, CRM, call tracking | Planned (catalog entry only); use CSV meanwhile | — |
 | Yelp Ads | `requires_partner_access`; not available, no scraping | — |
 

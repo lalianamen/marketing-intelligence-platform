@@ -118,9 +118,10 @@ port = 54324
 # sender_name = "Admin"
 
 [storage]
-enabled = false
+# Ad Studio keeps its pictures and videos in Storage (private bucket "studio").
+enabled = true
 # The maximum file size allowed (e.g. "5MB", "500KB").
-file_size_limit = "50MiB"
+file_size_limit = "500MiB"
 
 # Uncomment to configure local storage buckets
 # [storage.buckets.images]

@@ -1,0 +1,85 @@
+import { type NextRequest, NextResponse } from "next/server";
+import { getUser } from "@/server/supabase/server";
+import { getPool } from "@/server/db";
+import { loadConfig, studioProviders } from "@/server/config";
+import { getCompanyAccess } from "@/server/auth/authz";
+import { decryptSecret, redact, sha256Hex } from "@/server/crypto";
+import { exchangeCode, listAdsCustomers } from "@/server/connectors/google";
+import { saveDiscoveredAccounts } from "@/server/studio/accounts";
+import { discoverMetaAccounts, exchangeMetaStudioCode } from "@/server/studio/meta";
+import { discoverTikTokAccount, exchangeTikTokCode } from "@/server/studio/tiktok";
+import { discoverTikTokAdAccounts, exchangeTikTokAdsCode } from "@/server/studio/tiktokAds";
+import { ADS_SCOPE, discoverYouTubeChannels } from "@/server/studio/google";
+import type { DiscoveredStudioAccount } from "@/server/studio/types";
+
+// Ad Studio sign-in callback: single-use state for the same person, company access checked again,
+// code exchanged for a token, and every account the person allowed is added (they can remove any).
+export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
+  const { provider } = await params;
+  const url = new URL(request.url);
+  const cfg = loadConfig();
+  const back = (q: Record<string, string>) => NextResponse.redirect(new URL(`/app/studio/accounts?${new URLSearchParams(q)}`, cfg.appUrl));
+  const ready = studioProviders(cfg);
+  if (!["meta", "tiktok", "google", "tiktok_ads"].includes(provider)) return back({ error: "Unknown platform." });
+  const { user } = await getUser();
+  if (!user) return NextResponse.redirect(new URL("/login", cfg.appUrl));
+  if (url.searchParams.get("error")) return back({ error: "The sign-in was cancelled or not allowed." });
+  const state = url.searchParams.get("state") ?? "";
+  const code = url.searchParams.get(provider === "tiktok_ads" ? "auth_code" : "code") ?? url.searchParams.get("code") ?? "";
+  if (!state || !code) return back({ error: "The platform sent an incomplete answer. Please try again." });
+
+  const db = getPool();
+  const st = (
+    await db.query<{ company_id: string; workspace_id: string; verifier_ciphertext: string | null }>(
+      `update public.studio_oauth_states set used_at = now()
+        where state_hash = $1 and used_at is null and expires_at > now() and user_id = $2 and provider = $3
+        returning company_id, workspace_id, verifier_ciphertext`,
+      [sha256Hex(state), user.id, provider],
+    )
+  ).rows[0];
+  if (!st) return back({ error: "This sign-in attempt expired. Please try again." });
+  if ((await getCompanyAccess(db, user.id, st.company_id)) !== "manage") return back({ error: "Not found, or you do not have access." });
+
+  let found: DiscoveredStudioAccount[] = [];
+  try {
+    if (provider === "meta" && ready.meta) {
+      const app = { appId: cfg.meta.appId!, appSecret: cfg.meta.appSecret!, apiVersion: cfg.meta.apiVersion, redirectUri: cfg.studio.metaRedirectUri };
+      found = await discoverMetaAccounts(fetch, app, await exchangeMetaStudioCode(fetch, app, code));
+    } else if (provider === "tiktok" && ready.tiktok) {
+      const t = cfg.studio.tiktok;
+      const app = { clientKey: t.clientKey!, clientSecret: t.clientSecret!, redirectUri: t.redirectUri, audited: t.audited };
+      const tok = await exchangeTikTokCode(fetch, app, code);
+      found = [await discoverTikTokAccount(fetch, tok.access, tok.refresh, tok.openId)];
+    } else if (provider === "tiktok_ads" && ready.tiktokAds) {
+      const t = cfg.studio.tiktokAds;
+      const app = { appId: t.appId!, secret: t.secret!, redirectUri: t.redirectUri };
+      found = await discoverTikTokAdAccounts(fetch, app, await exchangeTikTokAdsCode(fetch, app, code));
+    } else if (provider === "google" && ready.google && st.verifier_ciphertext) {
+      const verifier = decryptSecret(st.verifier_ciphertext, cfg.tokenEncryptionKey!, "studio-verifier");
+      const tok = await exchangeCode({ clientId: cfg.google.clientId!, clientSecret: cfg.google.clientSecret!, redirectUri: cfg.studio.googleRedirectUri }, code, verifier);
+      if (!tok.refreshToken || !tok.accessToken) return back({ error: "Google did not keep the sign-in. Please connect again and allow all requested access." });
+      found = await discoverYouTubeChannels(fetch, tok.accessToken, tok.refreshToken);
+      if (ready.googleAds && tok.scopes.includes(ADS_SCOPE)) {
+        const ads = await listAdsCustomers(tok.accessToken, { apiVersion: cfg.google.adsApiVersion, developerToken: cfg.google.adsDeveloperToken, loginCustomerId: cfg.google.adsLoginCustomerId });
+        found.push(...ads.map((a) => ({ platform: "google_ads" as const, external_id: a.id, name: a.name, details: {}, token: tok.refreshToken! })));
+      }
+    } else {
+      return back({ error: "This platform is not set up on the server yet." });
+    }
+  } catch (err) {
+    const e = err as { kind?: string; code?: string; message?: string };
+    console.error(JSON.stringify({ level: "warn", msg: "studio.oauth_failed", provider, kind: e.kind ?? e.code, error: redact(String(e.message ?? "")) }));
+    return back({ error: `The platform did not accept the sign-in${e.message ? `: ${redact(String(e.message)).slice(0, 200)}` : ""}. Please try again.` });
+  }
+  if (found.length === 0) {
+    const hint = {
+      meta: "No Facebook Page or ad account was shared. Connect again and tick your Page, Instagram account and ad account.",
+      google: "This Google account has no YouTube channel. Create one on youtube.com, or sign in with the account that owns the channel.",
+      tiktok: "TikTok did not return the account.",
+      tiktok_ads: "No TikTok ad account was shared. Connect again and choose your ad account.",
+    }[provider as "meta"];
+    return back({ error: hint });
+  }
+  const n = await saveDiscoveredAccounts(db, cfg.tokenEncryptionKey!, { workspaceId: st.workspace_id, companyId: st.company_id, userId: user.id }, found);
+  return back({ connected: String(n) });
+}

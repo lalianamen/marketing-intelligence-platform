@@ -8,6 +8,7 @@ const COMPANY_ITEMS = [
   { href: "/app/analytics", label: "Analytics" },
   { href: "/app/funnel", label: "Funnel" },
   { href: "/app/assistant", label: "Assistant" },
+  { href: "/app/studio", label: "Ad Studio" },
   { href: "/app/settings", label: "Settings" },
 ];
 
