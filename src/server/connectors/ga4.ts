@@ -106,40 +106,30 @@ export class Ga4Connector implements Connector {
   }
 
   /**
-   * Data check: GA4's own day totals (only the date, no campaign or other breakdowns).
-   * sessions, keyEvents and totalRevenue add up over session-scoped breakdowns, so the sum of the
-   * stored rows of a day should match; sessions are an HLL++ estimate in GA4, so they get a wider margin.
+   * Data check: GA4's own numbers at the same grain as the dashboard rows (day × campaign, plus
+   * campaign ID when chosen), added up per day. Not a day-only total: GA4 counts a session in
+   * every campaign row where its events appear, so the campaign rows of a day add up to a few
+   * percent MORE sessions than GA4's day total (seen live on LICENA: 226 vs 217 over Dec 9–11,
+   * +4%). Comparing with the day total would raise a false alarm that no reload can fix.
+   * Sessions are also an HLL++ estimate in GA4, so they get a wider margin.
    */
   async fetchSourceTotals(ctx: FetchContext): Promise<SourceTotals> {
     if (!ctx.credentials) throw new ConnectorError("auth_expired", "ga4: connection has no stored authorization");
     if (!/^\d{1,20}$/.test(ctx.externalAccountId)) throw new ConnectorError("invalid_request", "ga4: property id must be numeric");
     const f = this.cfg.fetch ?? fetch;
     const accessToken = await refreshAccessToken(this.cfg, ctx.credentials.refreshToken);
-    const { json, calls } = await postJson(
-      f,
-      `https://analyticsdata.googleapis.com/v1beta/properties/${ctx.externalAccountId}:runReport`,
-      { authorization: `Bearer ${accessToken}` },
-      {
-        dateRanges: [{ startDate: ctx.window.from, endDate: ctx.window.to }],
-        dimensions: [{ name: "date" }],
-        metrics: [{ name: "sessions" }, { name: "keyEvents" }, { name: "totalRevenue" }],
-        limit: 1000,
-        keepEmptyRows: false,
-      },
-      "ga4",
-    );
-    const body = json as Ga4Response;
-    const n = (v: string | undefined) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-    return {
-      perDay: true,
-      apiCalls: calls + 1,
-      rows: (body.rows ?? []).map((r) => ({
-        date: ga4Date(r.dimensionValues[0]?.value ?? ""),
-        sessions: n(r.metricValues[0]?.value),
-        conversions: n(r.metricValues[1]?.value),
-        attributed_revenue: n(r.metricValues[2]?.value),
-      })),
-    };
+    const fields = ga4Fields(ctx.options?.ga4Reports);
+    const base = ga4Fields(fields.dimensions.includes("sessionCampaignId") ? ["sessionCampaignId"] : []);
+    const r = await this.fetchApi(f, accessToken, ctx, base, ctx.window);
+    const byDay = new Map<string, { date: string; sessions: number; conversions: number; attributed_revenue: number }>();
+    for (const rec of r.records) {
+      const t = byDay.get(rec.date) ?? { date: rec.date, sessions: 0, conversions: 0, attributed_revenue: 0 };
+      t.sessions += rec.metrics.sessions ?? 0;
+      t.conversions += rec.metrics.conversions ?? 0;
+      t.attributed_revenue += rec.metrics.attributed_revenue ?? 0;
+      byDay.set(rec.date, t);
+    }
+    return { perDay: true, apiCalls: r.apiCalls + 1, rows: [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)) };
   }
 
   /** One stored row (every requested field by name) → a daily record for the dashboard. */
