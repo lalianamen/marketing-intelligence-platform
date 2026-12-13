@@ -1,7 +1,7 @@
 import { getCompanyContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { listAiKeys } from "@/server/assistant/credentials";
-import { PROVIDERS } from "@/lib/assistant/providers";
+import { PROVIDER_IDS, PROVIDERS, type ProviderInfo } from "@/lib/assistant/providers";
 import { AssistantChat } from "@/components/AssistantChat";
 import { Button, Card, Notice } from "@/components/ui";
 import { deleteAiKeyAction, saveAiKeyAction } from "./actions";
@@ -9,14 +9,15 @@ import { deleteAiKeyAction, saveAiKeyAction } from "./actions";
 export const dynamic = "force-dynamic";
 
 // Assistant: ask questions about this company's data in plain words. The AI is the person's
-// own (their key, their account, their choice of model); the platform gives it read-only tools.
+// own (their key, their account, their choice of AI and model); several can be connected and
+// used in the same window. The platform gives every AI the same read-only data tools.
 export default async function AssistantPage({ searchParams }: { searchParams: Promise<{ error?: string; connected?: string; removed?: string; change?: string }> }) {
   const sp = await searchParams;
   const ctx = await getCompanyContext();
   const keys = await listAiKeys(getPool(), ctx.userId);
-  const claude = PROVIDERS.anthropic;
-  const claudeKey = keys.find((k) => k.provider === "anthropic");
-  const showSetup = !claudeKey || sp.change === "1";
+  const connected = PROVIDER_IDS.filter((p) => keys.some((k) => k.provider === p));
+  const showSetup = connected.length === 0 || sp.change === "1";
+  const justConnected = PROVIDER_IDS.find((p) => p === sp.connected);
 
   return (
     <div className="space-y-4">
@@ -25,59 +26,90 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
           <h1 className="text-2xl font-semibold">Assistant — {ctx.company.name}</h1>
           <p className="text-sm text-gray-600">Ask about your data in plain words. Your own AI reads the numbers of all connected sources.</p>
         </div>
-        {claudeKey && !showSetup && (
-          <div className="flex items-center gap-2 text-xs text-gray-500">
-            <span data-testid="ai-key-connected">Claude connected (key …{claudeKey.hint})</span>
-            <a className="text-brand-700 hover:underline" href="/app/assistant?change=1">Change key</a>
+        {!showSetup && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+            <span data-testid="ai-key-connected">Connected: {keys.map((k) => `${PROVIDERS[k.provider].label} (…${k.hint})`).join(", ")}</span>
+            <a className="text-brand-700 hover:underline" href="/app/assistant?change=1">Connect or change AI</a>
           </div>
         )}
       </div>
       {sp.error && <Notice tone="red">{sp.error}</Notice>}
-      {sp.connected && <Notice tone="green">Claude is connected. Ask your first question below.</Notice>}
-      {sp.removed && <Notice tone="blue">Your Claude key was removed from the platform.</Notice>}
+      {justConnected && <Notice tone="green">{PROVIDERS[justConnected].label} is connected. Pick it in the chat and ask your first question.</Notice>}
+      {sp.removed && <Notice tone="blue">The key was removed from the platform.</Notice>}
 
       {showSetup ? (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Card title="Connect your Claude" className="lg:col-span-2">
-            <form action={saveAiKeyAction} className="space-y-4 text-sm" autoComplete="off" data-testid="ai-key-form">
-              <input type="hidden" name="provider" value="anthropic" />
-              <label className="block">
-                <span className="font-medium text-gray-800">Your Claude key</span>
-                <input name="key" type="password" required placeholder={claude.keyPlaceholder} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 font-mono" />
-                <span className="mt-1 block text-xs text-gray-500">
-                  Stored encrypted, only for you, never shown again. Questions are billed by Anthropic to your account, usually a few cents each.
-                </span>
-              </label>
-              <div className="flex gap-2">
-                <Button>Check and connect</Button>
-                {claudeKey && <a href="/app/assistant" className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm text-gray-600 hover:bg-gray-100">Cancel</a>}
-              </div>
-            </form>
-            {claudeKey && (
-              <form action={deleteAiKeyAction} className="mt-4 border-t border-gray-100 pt-4">
-                <input type="hidden" name="provider" value="anthropic" />
-                <Button variant="danger">Remove my Claude key</Button>
-              </form>
+        <div className="space-y-6">
+          <p className="text-sm text-gray-700">
+            Connect the AI you want with your own key: you pay the AI company directly, only for what you ask. You can connect several and switch between them in the chat.
+            {connected.length > 0 && (
+              <>
+                {" "}
+                <a href="/app/assistant" className="font-medium text-brand-700 hover:underline">Back to the chat</a>
+              </>
             )}
-          </Card>
-          <Card title="How to get the key (2 minutes)">
-            <ol className="list-decimal space-y-2 pl-5 text-sm text-gray-700">
-              <li>
-                Open <a className="font-medium text-brand-700 underline" href={claude.keyUrl} target="_blank" rel="noopener noreferrer">Claude Console → API keys</a> and
-                sign in (or sign up) with your email.
-              </li>
-              <li>If it asks, add a payment method under <strong>Billing</strong>. You pay Anthropic only for what you ask.</li>
-              <li>Click <strong>Create key</strong>, name it e.g. <code>marketing-platform</code>, then <strong>Copy</strong>.</li>
-              <li>Paste it here and click <strong>Check and connect</strong>.</li>
-            </ol>
-            <p className="mt-4 text-xs text-gray-500">
-              The Claude Console is separate from a Claude.ai Pro or Max subscription: Anthropic does not allow subscription logins inside other apps. ChatGPT, Gemini and other AIs are coming next.
-            </p>
-          </Card>
+          </p>
+          <section className="space-y-3">
+            <h2 className="text-base font-semibold">One key for many AIs</h2>
+            <div className="grid gap-4 lg:grid-cols-2">
+              {PROVIDER_IDS.filter((p) => PROVIDERS[p].kind === "aggregator").map((p) => (
+                <ProviderCard key={p} info={PROVIDERS[p]} hint={keys.find((k) => k.provider === p)?.hint} />
+              ))}
+            </div>
+          </section>
+          <section className="space-y-3">
+            <h2 className="text-base font-semibold">Directly from one AI company</h2>
+            <div className="grid gap-4 lg:grid-cols-3">
+              {PROVIDER_IDS.filter((p) => PROVIDERS[p].kind === "direct").map((p) => (
+                <ProviderCard key={p} info={PROVIDERS[p]} hint={keys.find((k) => k.provider === p)?.hint} />
+              ))}
+            </div>
+          </section>
+          <p className="text-xs text-gray-500">
+            Keys are stored encrypted, only for you, and never shown again. Subscriptions such as Claude Pro or ChatGPT Plus cannot be used inside other apps: these companies allow only API keys here.
+          </p>
         </div>
       ) : (
-        <AssistantChat companyId={ctx.company.id} companyName={ctx.company.name} models={claude.models} defaultModel={claude.defaultModel} />
+        <AssistantChat
+          companyId={ctx.company.id}
+          companyName={ctx.company.name}
+          providers={connected.map((p) => {
+            const i = PROVIDERS[p];
+            return { id: p, label: i.label, models: i.models, defaultModel: i.defaultModel, extras: i.extras };
+          })}
+        />
       )}
     </div>
+  );
+}
+
+function ProviderCard({ info, hint }: { info: ProviderInfo; hint?: string }) {
+  return (
+    <Card title={info.label}>
+      <div className="space-y-3 text-sm" data-testid={`provider-${info.id}`}>
+        <p className="text-gray-700">{info.blurb}</p>
+        <p className="text-xs text-gray-500">{info.extras}</p>
+        {hint && <p className="text-xs font-medium text-green-700">Connected (key …{hint})</p>}
+        <ol className="list-decimal space-y-1 pl-5 text-xs text-gray-600">
+          <li>
+            Open <a className="font-medium text-brand-700 underline" href={info.keyUrl} target="_blank" rel="noopener noreferrer">{info.company} keys page</a>.
+          </li>
+          {info.steps.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+          <li>Paste it here.</li>
+        </ol>
+        <form action={saveAiKeyAction} className="flex gap-2" autoComplete="off" data-testid={`ai-key-form-${info.id}`}>
+          <input type="hidden" name="provider" value={info.id} />
+          <input name="key" type="password" required placeholder={info.keyPlaceholder} className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 font-mono text-xs" />
+          <Button>{hint ? "Replace" : "Connect"}</Button>
+        </form>
+        {hint && (
+          <form action={deleteAiKeyAction}>
+            <input type="hidden" name="provider" value={info.id} />
+            <Button variant="danger">Remove key</Button>
+          </form>
+        )}
+      </div>
+    </Card>
   );
 }

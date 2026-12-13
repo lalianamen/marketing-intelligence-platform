@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { ModelOption } from "@/lib/assistant/providers";
+import type { ModelOption, ProviderId } from "@/lib/assistant/providers";
 import { VoiceInput } from "./VoiceInput";
 
 // The Assistant's chat window. The conversation the AI needs (its own format, kept exactly as
@@ -21,10 +21,25 @@ const EXAMPLES = [
   "Is all my data up to date?",
 ];
 
+const PROVIDER_STORE = "mip_assistant_provider";
 const MODEL_STORE = "mip_assistant_model";
 
-export function AssistantChat({ companyId, companyName, models, defaultModel }: { companyId: string; companyName: string; models: ModelOption[]; defaultModel: string }) {
-  const [model, setModel] = useState(defaultModel);
+export interface ChatProvider {
+  id: ProviderId;
+  label: string;
+  models: ModelOption[];
+  defaultModel: string;
+  extras: string;
+}
+
+export function AssistantChat({ companyId, companyName, providers }: { companyId: string; companyName: string; providers: ChatProvider[] }) {
+  const [provider, setProvider] = useState<ProviderId>(providers[0]!.id);
+  // Models per provider: suggested ones at first, then the full list from the person's account.
+  const [lists, setLists] = useState<Partial<Record<ProviderId, { models: ModelOption[]; defaultModel: string; warning?: string }>>>(() =>
+    Object.fromEntries(providers.map((p) => [p.id, { models: p.models, defaultModel: p.defaultModel }])),
+  );
+  const [model, setModel] = useState(providers[0]!.defaultModel);
+  const [notice, setNotice] = useState<string | null>(null);
   const [shown, setShown] = useState<Shown[]>([]);
   const [history, setHistory] = useState<unknown[]>([]);
   // The AI's code workspace for this conversation, so files it made earlier stay available.
@@ -37,16 +52,48 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem(MODEL_STORE);
-    if (saved && models.some((m) => m.id === saved)) setModel(saved);
-  }, [models]);
+    const saved = window.localStorage.getItem(PROVIDER_STORE);
+    const p = providers.find((x) => x.id === saved) ?? providers[0]!;
+    setProvider(p.id);
+    setModel(window.localStorage.getItem(`${MODEL_STORE}:${p.id}`) ?? (p.id === "anthropic" ? window.localStorage.getItem(MODEL_STORE) : null) ?? p.defaultModel);
+  }, [providers]);
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/assistant/models?provider=${provider}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { models?: ModelOption[]; defaultModel?: string; warning?: string } | null) => {
+        if (cancelled || !j?.models?.length) return;
+        const models = j.models;
+        setLists((l) => ({ ...l, [provider]: { models, defaultModel: j.defaultModel ?? models[0]!.id, warning: j.warning } }));
+        setModel((m) => (models.some((x) => x.id === m) ? m : (j.defaultModel ?? models[0]!.id)));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [provider]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
   }, [shown, status]);
 
   function pickModel(id: string) {
     setModel(id);
-    window.localStorage.setItem(MODEL_STORE, id);
+    window.localStorage.setItem(`${MODEL_STORE}:${provider}`, id);
+  }
+
+  function pickProvider(id: ProviderId) {
+    if (id === provider) return;
+    // Each AI keeps the conversation in its own format, so another AI starts a new conversation.
+    if (shown.length > 0) {
+      newChat();
+      setNotice("A new conversation started with the other AI.");
+    }
+    setProvider(id);
+    window.localStorage.setItem(PROVIDER_STORE, id);
+    const p = providers.find((x) => x.id === id)!;
+    const list = lists[id];
+    const saved = window.localStorage.getItem(`${MODEL_STORE}:${id}`);
+    setModel(saved && (list?.models ?? []).some((m) => m.id === saved) ? saved : (list?.defaultModel || p.defaultModel || list?.models[0]?.id || ""));
   }
 
   function newChat() {
@@ -62,6 +109,7 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
     const q = question.trim();
     if (!q || busy) return;
     setInput("");
+    setNotice(null);
     setBusy(true);
     setStatus("Starting");
     setShown((s) => [...s, { role: "user", text: q }, { role: "assistant", text: "" }]);
@@ -102,7 +150,9 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
         const res = await fetch("/api/assistant/chat", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(cont ? { companyId, model, depth, history: hist, container: box, continue: true } : { companyId, model, depth, history: hist, container: box, question: q }),
+          body: JSON.stringify(
+            cont ? { companyId, provider, model, depth, history: hist, container: box, continue: true } : { companyId, provider, model, depth, history: hist, container: box, question: q },
+          ),
           signal: ctrl.signal,
         });
         if (!res.ok || !res.body) {
@@ -170,18 +220,30 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
     }
   }
 
+  const list = lists[provider];
+  const models = list?.models ?? [];
   const current = models.find((m) => m.id === model);
+  const info = providers.find((p) => p.id === provider)!;
   return (
     <div className="flex min-h-[60vh] flex-col rounded-xl border border-gray-200 bg-white" data-testid="assistant-chat">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
         <label className="flex items-center gap-2 text-sm">
-          <span className="text-gray-600">AI model</span>
-          <select value={model} onChange={(e) => pickModel(e.target.value)} className="rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="assistant-model">
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>{m.label}</option>
+          <span className="text-gray-600">AI</span>
+          <select value={provider} onChange={(e) => pickProvider(e.target.value as ProviderId)} disabled={busy} className="rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="assistant-provider">
+            {providers.map((p) => (
+              <option key={p.id} value={p.id}>{p.label}</option>
             ))}
           </select>
-          {current && <span className="hidden text-xs text-gray-500 sm:inline">{current.note}</span>}
+        </label>
+        <label className="flex min-w-0 items-center gap-2 text-sm">
+          <span className="text-gray-600">Model</span>
+          <select value={model} onChange={(e) => pickModel(e.target.value)} disabled={busy} className="max-w-[16rem] rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="assistant-model">
+            {!current && model && <option value={model}>{model}</option>}
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>{m.label === m.id ? m.id : `${m.label}`}</option>
+            ))}
+          </select>
+          {current?.note && <span className="hidden text-xs text-gray-500 lg:inline">{current.note}</span>}
         </label>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-gray-600">Depth</span>
@@ -200,7 +262,13 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
         )}
       </div>
 
+      <p className="border-b border-gray-100 px-4 py-1.5 text-xs text-gray-500" data-testid="assistant-extras">
+        {info.label}: {info.extras}
+        {list?.warning ? ` ${list.warning}` : ""}
+      </p>
+
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        {notice && <p className="text-xs text-gray-500" data-testid="assistant-notice">{notice}</p>}
         {shown.length === 0 && (
           <div className="space-y-3">
             <p className="text-sm text-gray-600">Ask anything about {companyName}&apos;s visits, search, sales, ads or funnel. For example:</p>
@@ -265,7 +333,7 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
           data-testid="assistant-input"
         />
         <VoiceInput value={input} onChange={setInput} disabled={busy} />
-        <button type="submit" disabled={busy || !input.trim()} className="self-end rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
+        <button type="submit" disabled={busy || !input.trim() || !model} className="self-end rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
           {busy ? "Working…" : "Ask"}
         </button>
       </form>

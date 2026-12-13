@@ -8,8 +8,9 @@ import { getAiKey } from "@/server/assistant/credentials";
 import { TOOLS, runTool } from "@/server/assistant/tools";
 import { companyAllowsConnectors, connectorsForRun, getAiSettings } from "@/server/assistant/settings";
 import { anthropicChatForKey, anthropicErrorText } from "@/server/assistant/anthropic";
+import { compatErrorText, makeCompatChat } from "@/server/assistant/compat";
 import { type ChatEvent, DEPTHS, type Depth, firstUserContent, MAX_HISTORY_BYTES, MAX_QUESTION_CHARS } from "@/server/assistant/chat";
-import { providerOfModel } from "@/lib/assistant/providers";
+import { isModelId, isProviderId, PROVIDERS } from "@/lib/assistant/providers";
 import { localDate } from "@/lib/dates";
 
 // One Assistant turn. Streams newline-separated JSON events: text pieces, status lines
@@ -29,19 +30,20 @@ export async function POST(request: NextRequest) {
   if (raw.length > MAX_HISTORY_BYTES + MAX_QUESTION_CHARS * 4 + 10_000) {
     return NextResponse.json({ error: "This conversation is too long. Start a new one." }, { status: 413 });
   }
-  let body: { companyId?: unknown; model?: unknown; history?: unknown; question?: unknown; continue?: unknown; depth?: unknown; container?: unknown };
+  let body: { companyId?: unknown; provider?: unknown; model?: unknown; history?: unknown; question?: unknown; continue?: unknown; depth?: unknown; container?: unknown };
   try {
     body = JSON.parse(raw);
   } catch {
     return NextResponse.json({ error: "bad request" }, { status: 400 });
   }
   const question = typeof body.question === "string" ? body.question.trim().slice(0, MAX_QUESTION_CHARS) : "";
-  const model = typeof body.model === "string" ? body.model : "";
+  const model = isModelId(body.model) ? body.model : "";
   const history = Array.isArray(body.history) ? body.history : [];
-  const provider = providerOfModel(model);
+  // Older pages send no provider: their models are Claude's.
+  const provider = body.provider === undefined ? "anthropic" : isProviderId(body.provider) ? body.provider : null;
   const isContinue = body.continue === true && history.length > 0;
   const depth: Depth = DEPTHS.includes(body.depth as Depth) ? (body.depth as Depth) : "normal";
-  if ((!question && !isContinue) || !provider) return NextResponse.json({ error: "bad request" }, { status: 400 });
+  if ((!question && !isContinue) || !provider || !model) return NextResponse.json({ error: "bad request" }, { status: 400 });
 
   // RLS-scoped read: a foreign company id is simply not found.
   const { data: company } = await supabase
@@ -62,7 +64,8 @@ export async function POST(request: NextRequest) {
   const cfg = loadConfig();
   if (!cfg.tokenEncryptionKey) return NextResponse.json({ error: "The Assistant is not set up on this server." }, { status: 503 });
   const apiKey = await getAiKey(db, cfg.tokenEncryptionKey, user.id, provider);
-  if (!apiKey) return NextResponse.json({ error: "Connect your Claude key first." }, { status: 409 });
+  const label = PROVIDERS[provider].label;
+  if (!apiKey) return NextResponse.json({ error: `Connect your ${label} key first.` }, { status: 409 });
 
   // The person's own settings, kept on the platform. Their connectors are used only when this
   // company allows its data to go to people's own connectors.
@@ -71,7 +74,8 @@ export async function POST(request: NextRequest) {
   const container = typeof body.container === "string" && /^[\w-]{1,200}$/.test(body.container) ? body.container : null;
   const options = { ...settings, connectors, container };
 
-  const chat = anthropicChatForKey(apiKey);
+  const chat = provider === "anthropic" ? anthropicChatForKey(apiKey) : makeCompatChat(provider, apiKey);
+  const errorText = (err: unknown) => (provider === "anthropic" ? anthropicErrorText(err) : compatErrorText(label, err));
   const userContent = isContinue ? null : history.length === 0 ? firstUserContent(company, localDate(new Date(), company.timezone), question) : question;
   const deadline = Date.now() + 240_000;
   const toolCtx = { db, getWarehouse: (p: Parameters<typeof getWarehouse>[0]) => getWarehouse(p, cfg), userId: user.id, company };
@@ -95,7 +99,7 @@ export async function POST(request: NextRequest) {
         });
         emit({ type: "done", appended: result.appended, more: result.more, container: result.container ?? null });
       } catch (err) {
-        if (!request.signal.aborted) emit({ type: "error", message: anthropicErrorText(err) });
+        if (!request.signal.aborted) emit({ type: "error", message: errorText(err) });
       } finally {
         controller.close();
       }

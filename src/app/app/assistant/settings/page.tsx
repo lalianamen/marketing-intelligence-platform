@@ -36,7 +36,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
             <Toggle name="web_fetch" checked={settings.webFetch} title="Read web pages" hint="Opens a page you mention, for example a competitor's site." />
             <Toggle name="code_execution" checked={settings.codeExecution} title="Run code: calculations, charts and files" hint="Forecasts, heavy math, charts and Excel/CSV files you can download." />
             <p className="text-xs text-gray-500">
-              These run at your AI provider and may cost a little extra there. If web search does not work, it may first need to be allowed in your Claude Console.
+              These run at your AI provider and may cost a little extra there. Web search works with Claude and OpenRouter; code, files and connectors need a direct Claude key. If web search does not work with Claude, it may first need to be allowed in your Claude Console.
             </p>
           </div>
         </Card>

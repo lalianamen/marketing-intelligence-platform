@@ -182,3 +182,24 @@ describe("AI settings (kept on the platform, per person)", () => {
     }
   });
 });
+
+describe("Several AIs per person", () => {
+  it("stores one key per provider, each bound to its provider", async () => {
+    const orKey = "sk-or-v1-" + "c".repeat(40); // secret-scan:allow-fixture
+    const gKey = "AIza" + "d".repeat(35); // secret-scan:allow-fixture
+    await saveAiKey(pool, cfg.tokenEncryptionKey!, viewer.id, "openrouter", orKey);
+    await saveAiKey(pool, cfg.tokenEncryptionKey!, viewer.id, "gemini", gKey);
+    expect(await getAiKey(pool, cfg.tokenEncryptionKey!, viewer.id, "openrouter")).toBe(orKey);
+    expect(await getAiKey(pool, cfg.tokenEncryptionKey!, viewer.id, "gemini")).toBe(gKey);
+    expect((await listAiKeys(pool, viewer.id)).map((k) => k.provider).sort()).toEqual(["gemini", "openrouter"]);
+    // A ciphertext moved to another provider's row does not decrypt.
+    await pool.query(`update public.user_ai_credentials set ciphertext = (select ciphertext from public.user_ai_credentials where user_id = $1 and provider = 'openrouter') where user_id = $1 and provider = 'gemini'`, [viewer.id]);
+    await expect(getAiKey(pool, cfg.tokenEncryptionKey!, viewer.id, "gemini")).rejects.toThrow();
+    await deleteAiKey(pool, viewer.id, "openrouter");
+    await deleteAiKey(pool, viewer.id, "gemini");
+  });
+
+  it("refuses unknown providers in the database too", async () => {
+    await expect(pool.query(`insert into public.user_ai_credentials (user_id, provider, ciphertext, key_hint) values ($1, 'nope', 'x', 'x')`, [viewer.id])).rejects.toThrow();
+  });
+});
