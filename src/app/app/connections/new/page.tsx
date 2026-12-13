@@ -1,7 +1,8 @@
 import { getManageContext } from "@/server/appContext";
 import { getUser } from "@/server/supabase/server";
 import { dataSpaceStatus, loadConnections, PROVIDER_LABEL } from "@/server/companyStatus";
-import { bingOAuthConfigured, googleOAuthConfigured, loadConfig, metaOAuthConfigured, supabaseOAuthConfigured } from "@/server/config";
+import { bingOAuthConfigured, googleOAuthConfigured, metaOAuthConfigured, supabaseOAuthConfigured } from "@/server/config";
+import { loadConfigWithKeys } from "@/server/platformKeys";
 import { Badge, Button, Card, LinkButton, Notice } from "@/components/ui";
 import { enableSampleConnectionAction } from "../../actions";
 
@@ -12,7 +13,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
   const company = ctx.company;
   const space = (await dataSpaceStatus(supabase, [company.id]))[company.id]!;
   const { connections } = await loadConnections(supabase, company.id);
-  const cfg = loadConfig();
+  const cfg = await loadConfigWithKeys();
   const oauthReady = googleOAuthConfigured(cfg);
   const bingReady = bingOAuthConfigured(cfg);
   const metaReady = metaOAuthConfigured(cfg);

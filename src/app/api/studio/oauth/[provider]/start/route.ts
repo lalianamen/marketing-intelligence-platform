@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/server/supabase/server";
 import { getPool } from "@/server/db";
-import { loadConfig, studioProviders } from "@/server/config";
+import { studioProviders } from "@/server/config";
+import { loadConfigWithKeys } from "@/server/platformKeys";
 import { requireCompanyAccess } from "@/server/auth/authz";
 import { encryptSecret, randomToken, sha256Hex } from "@/server/crypto";
 import { GOOGLE_AUTH_URL } from "@/server/connectors/google";
@@ -18,7 +19,7 @@ type Provider = (typeof PROVIDERS)[number];
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
   const { provider: raw } = await params;
-  const cfg = loadConfig();
+  const cfg = await loadConfigWithKeys();
   const back = (msg: string) => NextResponse.redirect(new URL(`/app/studio/accounts?error=${encodeURIComponent(msg)}`, cfg.appUrl));
   if (!PROVIDERS.includes(raw as Provider)) return back("Unknown platform.");
   const provider = raw as Provider;

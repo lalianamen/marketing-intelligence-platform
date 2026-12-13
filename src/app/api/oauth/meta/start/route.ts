@@ -1,7 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/server/supabase/server";
 import { getPool } from "@/server/db";
-import { loadConfig, metaOAuthConfigured } from "@/server/config";
+import { metaOAuthConfigured } from "@/server/config";
+import { loadConfigWithKeys } from "@/server/platformKeys";
 import { requireCompanyAccess } from "@/server/auth/authz";
 import { encryptSecret, randomToken, sha256Hex } from "@/server/crypto";
 import { metaDialogUrl } from "@/server/connectors/meta";
@@ -10,7 +11,7 @@ import { metaDialogUrl } from "@/server/connectors/meta";
 // The user never types a password or key into this app.
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
-  const cfg = loadConfig();
+  const cfg = await loadConfigWithKeys();
   const back = (msg: string) => NextResponse.redirect(new URL(`/app/connections?oauth=${encodeURIComponent(msg)}`, cfg.appUrl));
   if (!metaOAuthConfigured(cfg)) return back("Facebook connections are not configured by the administrator yet.");
   const { user } = await getUser();

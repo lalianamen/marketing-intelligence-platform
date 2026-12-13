@@ -1,7 +1,8 @@
 import "server-only";
 import type { Queryable } from "../db";
 import { getPool } from "../db";
-import { loadConfig, type ServerConfig } from "../config";
+import { type ServerConfig } from "../config";
+import { loadConfigWithKeys } from "../platformKeys";
 import { redact } from "../crypto";
 import type { AreaId, CampaignGoal } from "../../lib/studio/platforms";
 import { markAccountExpired, usableAccount } from "./accounts";
@@ -239,7 +240,7 @@ async function endFinishedCampaigns(db: Queryable, cfg: ServerConfig): Promise<v
 
 export async function runStudioWork(opts: { budgetMs: number; db?: Queryable; cfg?: ServerConfig }): Promise<{ posts: number; campaigns: number }> {
   const db = opts.db ?? getPool();
-  const cfg = opts.cfg ?? loadConfig();
+  const cfg = opts.cfg ?? (await loadConfigWithKeys(db));
   if (!cfg.tokenEncryptionKey) return { posts: 0, campaigns: 0 };
   const until = Date.now() + opts.budgetMs;
   let posts = 0;
