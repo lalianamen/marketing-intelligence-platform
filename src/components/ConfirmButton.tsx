@@ -2,6 +2,7 @@
 
 import { type ReactNode, useRef } from "react";
 import { SubmitButton } from "./SubmitButton";
+import { useT } from "./I18nProvider";
 
 /** A button that asks for confirmation in a dialog before running a server action. */
 export function ConfirmButton({
@@ -31,6 +32,7 @@ export function ConfirmButton({
   triggerLabel?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const t = useT();
   return (
     <>
       <button
@@ -50,7 +52,7 @@ export function ConfirmButton({
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => dialog.current?.close()} className="rounded-lg px-3.5 py-2 text-sm font-medium text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50">
-              Cancel
+              {t("Cancel")}
             </button>
             <SubmitButton pendingText={pendingLabel} variant={danger ? "danger" : "primary"}>{confirmLabel}</SubmitButton>
           </div>

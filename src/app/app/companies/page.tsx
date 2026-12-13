@@ -5,16 +5,19 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { Badge, Button, EmptyState, LinkButton, Notice } from "@/components/ui";
 import { retryProvisioningAction } from "../actions";
 import { profileFor } from "@/lib/businessTypes";
+import { getT } from "@/server/i18n";
+import { tk } from "@/lib/i18n";
 
 const STATUS: Record<DataSpaceStatus, { tone: "gray" | "blue" | "green" | "red"; text: string; help: string }> = {
-  pending: { tone: "gray", text: "Preparing", help: "Waiting for the background worker to prepare the data space." },
-  preparing: { tone: "blue", text: "Preparing", help: "Creating the company's private data space." },
-  ready: { tone: "green", text: "Ready", help: "The data space is ready." },
-  failed: { tone: "red", text: "Failed", help: "Preparing the data space failed. You can retry." },
+  pending: { tone: "gray", text: tk("Preparing"), help: tk("Waiting for the background worker to prepare the data space.") },
+  preparing: { tone: "blue", text: tk("Preparing"), help: tk("Creating the company's private data space.") },
+  ready: { tone: "green", text: tk("Ready"), help: tk("The data space is ready.") },
+  failed: { tone: "red", text: tk("Failed"), help: tk("Preparing the data space failed. You can retry.") },
 };
 
 export default async function CompaniesPage({ searchParams }: { searchParams: Promise<{ error?: string; created?: string; deleted?: string }> }) {
   const sp = await searchParams;
+  const t = await getT();
   const ctx = await getAppContext();
   const { supabase } = await getUser();
   const statuses = await dataSpaceStatus(supabase, ctx.companies.map((c) => c.id));
@@ -24,17 +27,17 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Companies</h1>
-        {canCreate && <LinkButton href="/app/companies/new">+ Add company</LinkButton>}
+        <h1 className="text-2xl font-semibold">{t("Companies")}</h1>
+        {canCreate && <LinkButton href="/app/companies/new">{t("+ Add company")}</LinkButton>}
       </div>
-      {sp.error && <Notice tone="red">{sp.error}</Notice>}
-      {sp.deleted && <Notice tone="green">Company deleted. Its data space is being removed in the background.</Notice>}
-      {sp.created && <Notice tone="green">Company added. We are preparing its private data space — this page updates automatically.</Notice>}
+      {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
+      {sp.deleted && <Notice tone="green">{t("Company deleted. Its data space is being removed in the background.")}</Notice>}
+      {sp.created && <Notice tone="green">{t("Company added. We are preparing its private data space — this page updates automatically.")}</Notice>}
       <AutoRefresh active={pending} />
       {ctx.companies.length === 0 ? (
-        <EmptyState title="No companies yet">
-          Add your first company to start collecting its marketing data. If you manage several businesses, add each one separately — their data is always kept apart.
-          {canCreate && <div className="mt-4"><LinkButton href="/app/companies/new">+ Add company</LinkButton></div>}
+        <EmptyState title={t("No companies yet")}>
+          {t("Add your first company to start collecting its marketing data. If you manage several businesses, add each one separately — their data is always kept apart.")}
+          {canCreate && <div className="mt-4"><LinkButton href="/app/companies/new">{t("+ Add company")}</LinkButton></div>}
         </EmptyState>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -43,27 +46,27 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
             const meta = STATUS[s.status];
             return (
               <li key={c.id} className="relative rounded-xl border border-gray-200 bg-white transition hover:border-brand-300 hover:shadow-sm" data-testid="company-row">
-                <a href={`/app/companies/${c.id}/open`} className="block p-4" aria-label={`Open ${c.name}`}>
+                <a href={`/app/companies/${c.id}/open`} className="block p-4" aria-label={t("Open {name}", { name: c.name })}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-lg font-semibold text-gray-900">{c.name}</p>
-                      <p className="text-sm text-gray-500">{profileFor(c.business_type).label}</p>
+                      <p className="text-sm text-gray-500">{t(profileFor(c.business_type).label)}</p>
                       {c.website && <p className="truncate text-xs text-gray-400">{c.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}</p>}
                     </div>
                     <span className="text-xl text-gray-300" aria-hidden>›</span>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <Badge tone={meta.tone} title={meta.help}>{meta.text}</Badge>
+                    <Badge tone={meta.tone} title={t(meta.help)}>{t(meta.text)}</Badge>
                     {s.status === "ready" && s.simulated && (
-                      <Badge tone="amber" title="Stored in the local simulated warehouse, not in Google BigQuery.">Simulated warehouse</Badge>
+                      <Badge tone="amber" title={t("Stored in the local simulated warehouse, not in Google BigQuery.")}>{t("Simulated warehouse")}</Badge>
                     )}
                   </div>
                 </a>
                 {s.status === "failed" && (
                   <form action={retryProvisioningAction} className="border-t border-gray-100 px-4 py-3">
                     <input type="hidden" name="company_id" value={c.id} />
-                    <p className="mb-2 text-xs text-gray-500">Reason code: {s.error}</p>
-                    <Button variant="secondary">Retry</Button>
+                    <p className="mb-2 text-xs text-gray-500">{t("Reason code:")} {s.error}</p>
+                    <Button variant="secondary">{t("Retry")}</Button>
                   </form>
                 )}
               </li>

@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useT } from "./I18nProvider";
 
 /** A value to paste somewhere else, with a Copy button. */
 export function CopyField({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
+  const t = useT();
   return (
     <div className="mt-1.5">
       <span className="block text-xs text-gray-500">{label}</span>
@@ -30,7 +32,7 @@ export function CopyField({ label, value }: { label: string; value: string }) {
           }}
           className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-brand-700 ring-1 ring-gray-300 hover:bg-gray-50"
         >
-          {copied ? "Copied ✓" : "Copy"}
+          {copied ? t("Copied ✓") : t("Copy")}
         </button>
       </div>
     </div>
