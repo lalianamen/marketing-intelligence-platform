@@ -2,6 +2,8 @@ import type { Dictionary } from "./index";
 
 // Russian translations. Key = the English text shown in the app.
 // Missing keys fall back to English; tests/unit/i18n.test.ts lists them.
+// Do not add texts that name server secrets (e.g. TOKEN_ENCRYPTION_KEY): this file ships to the
+// browser and `npm run check:bundle` rejects them. Such messages stay in English.
 export const ru: Dictionary = {
   "always on": "всегда включено",
   "{n} of {total}": "{n} из {total}",
@@ -1387,7 +1389,6 @@ export const ru: Dictionary = {
   "The name you typed does not match the company name. Nothing was deleted.": "Введённое имя не совпадает с названием компании. Ничего не удалено.",
   "History can be loaded only for connected sources.": "Историю можно загрузить только для подключённых источников.",
   "The company is busy (its data space is being prepared or an import is running). Try again in a minute.": "Компания занята (готовится пространство данных или идёт импорт). Попробуйте через минуту.",
-  "TOKEN_ENCRYPTION_KEY is missing on the server, so keys cannot be stored safely.": "На сервере нет TOKEN_ENCRYPTION_KEY, поэтому ключи нельзя хранить безопасно.",
   "Paste the ID first.": "Сначала вставьте ID.",
   "Paste the secret too.": "Вставьте и секрет.",
   "Nothing saved yet.": "Пока ничего не сохранено.",
