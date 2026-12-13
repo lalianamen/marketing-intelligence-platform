@@ -128,6 +128,27 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
     const name = m && m.label !== m.id ? m.label : s.model;
     return info.kind === "aggregator" ? `${name} (${info.label})` : name;
   };
+  /** Names for everyone in the discussion; the same model twice becomes "Name", "Name #2". */
+  const teamLabels = (team: Slot[]) => {
+    const seen = new Map<string, number>();
+    return team.map((s) => {
+      const base = labelOf(s);
+      const n = (seen.get(base) ?? 0) + 1;
+      seen.set(base, n);
+      return n === 1 ? base : `${base} #${n}`;
+    });
+  };
+  /** A new participant: an AI company not in the discussion yet, else a model not used yet, else a copy. */
+  function nextPartner(): Slot {
+    const team = [primary, ...partners];
+    const freeProvider = providers.find((p) => !team.some((t) => t.provider === p.id));
+    if (freeProvider) return { provider: freeProvider.id, model: defaultFor(freeProvider.id) };
+    for (const p of providers) {
+      const m = (lists[p.id]?.models ?? []).find((x) => !team.some((t) => t.provider === p.id && t.model === x.id));
+      if (m) return { provider: p.id, model: m.id };
+    }
+    return { ...primary };
+  }
 
   function pickPrimary(next: Slot) {
     setPrimary(next);
@@ -168,8 +189,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
   }
 
   /** One AI's turn: streams its answer into a new message; long analyses continue by themselves. */
-  async function runTurn(slot: Slot, others: string[]): Promise<{ ok: boolean; text: string }> {
-    const label = labelOf(slot);
+  async function runTurn(slot: Slot, label: string, others: string[]): Promise<{ ok: boolean; text: string }> {
     const id = nextId++;
     const conversation = transcript();
     setMessages((ms) => [...ms, { id, role: "ai", text: "", label }]);
@@ -271,7 +291,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
 
   async function discuss(roundCount: number) {
     const team = [primary, ...partners];
-    const labels = team.map(labelOf);
+    const labels = teamLabels(team);
     let agreed = 0;
     // An AI that fails (no credit, wrong key, model error) sits out the rest of this run; the
     // others go on. If all fail, the discussion stops.
@@ -282,7 +302,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
         if (stopRef.current) break outer;
         if (failed.has(i)) continue;
         setStatus(`Round ${r + 1} of ${roundCount} · ${labels[i]}`);
-        const res = await runTurn(team[i]!, labels.filter((_, j) => j !== i && !failed.has(j)));
+        const res = await runTurn(team[i]!, labels[i]!, labels.filter((_, j) => j !== i && !failed.has(j)));
         if (stopRef.current) break outer;
         if (!res.ok) {
           failed.add(i);
@@ -306,7 +326,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
       return;
     }
     setMessages((ms) => [...ms, { id: nextId++, role: "user", text: q }]);
-    await run(() => (mode === "discussion" ? discuss(rounds) : runTurn(primary, []).then(() => undefined)));
+    await run(() => (mode === "discussion" ? discuss(rounds) : runTurn(primary, labelOf(primary), []).then(() => undefined)));
   }
 
   async function run(fn: () => Promise<void>) {
@@ -393,9 +413,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
               )}
             </span>
           ))}
-          {partners.length < 2 && (
-            <button type="button" disabled={busy} onClick={() => setPartners((ps) => [...ps, { ...primary }])} className="rounded-lg px-2 py-1 text-xs text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50" data-testid="add-partner">+ AI</button>
-          )}
+          <button type="button" disabled={busy} onClick={() => setPartners((ps) => [...ps, nextPartner()])} className="rounded-lg px-2 py-1 text-xs text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50" data-testid="add-partner">+ AI</button>
           <label className="ml-auto flex items-center gap-2">
             <span className="text-gray-600">Rounds</span>
             <select value={rounds} onChange={(e) => setRounds(Number(e.target.value))} disabled={busy} className="rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="discussion-rounds">
@@ -405,7 +423,10 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
             </select>
           </label>
           <span className="w-full text-xs text-gray-500">
-            The AIs answer in turn, check each other and ask each other questions. Write at any time to step in. Each turn is billed to that AI&apos;s key. They stop after the rounds, or earlier when they agree.
+            The AIs answer in turn, check each other and ask each other questions. Write at any time to step in. They stop after the rounds, or earlier when they agree.{" "}
+            <span className="font-medium text-gray-700" data-testid="discussion-cost">
+              {partners.length + 1} AIs × {rounds} {rounds === 1 ? "round" : "rounds"} = up to {(partners.length + 1) * rounds} paid answers, each billed to that AI&apos;s own key.
+            </span>
           </span>
         </div>
       )}

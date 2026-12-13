@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
   const model = isModelId(body.model) ? body.model : "";
   const provider = isProviderId(body.provider) ? body.provider : null;
   const self = typeof body.self === "string" && body.self.trim() ? body.self.trim().slice(0, 120) : model;
-  const others = Array.isArray(body.discussion) ? body.discussion.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 120)).slice(0, 5) : [];
+  const others = Array.isArray(body.discussion) ? body.discussion.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 120)).slice(0, 100) : [];
   const depth: Depth = DEPTHS.includes(body.depth as Depth) ? (body.depth as Depth) : "normal";
   if (!transcript.some((e) => e.role === "user") || !provider || !model) return NextResponse.json({ error: "bad request" }, { status: 400 });
 
