@@ -1,0 +1,128 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+import { deleteAiKey, getAiKey, listAiKeys, saveAiKey } from "@/server/assistant/credentials";
+import { runTool } from "@/server/assistant/tools";
+import { rowKey } from "@/server/ingestion/normalize";
+import type { NormalizedRow } from "@/lib/model";
+import { drain } from "@/worker/worker";
+import { cfg, createCompany, createVerifiedUser, localWarehouse, onlyCompanies, pool, type TestUser, workerDeps } from "./helpers";
+
+let owner: TestUser;
+let viewer: TestUser;
+let stranger: TestUser;
+let company: string;
+
+const FAKE_KEY = "sk-ant-test0-" + "a".repeat(40); // secret-scan:allow-fixture
+
+function row(date: string, origin: "google_search_console" | "stripe", m: Partial<NormalizedRow>): NormalizedRow {
+  const base = { metric_date: date, origin, source: origin, account_id: "acc", campaign_id: origin === "stripe" ? "stripe:usd" : "google_search" };
+  return {
+    ...base,
+    row_key: rowKey(base),
+    account_name: null,
+    campaign_name: null,
+    currency: origin === "stripe" ? "USD" : null,
+    source_timezone: "UTC",
+    impressions: null,
+    clicks: null,
+    spend: null,
+    sessions: null,
+    conversions: null,
+    conversion_type: null,
+    leads: null,
+    attributed_revenue: null,
+    billed_revenue: null,
+    data_status: "final",
+    is_simulated: false,
+    sync_run_id: "run-1",
+    updated_at: new Date().toISOString(),
+    ...m,
+  };
+}
+
+const ctxFor = (u: TestUser) => ({
+  db: pool,
+  getWarehouse: async () => localWarehouse(),
+  userId: u.id,
+  company: { id: company, name: "Assistant Co", timezone: "UTC", website: null },
+});
+
+beforeAll(async () => {
+  owner = await createVerifiedUser("assistant");
+  company = await createCompany(owner, "Assistant Co");
+  await onlyCompanies([company]);
+  await drain(await workerDeps());
+  viewer = await createVerifiedUser("assistantviewer");
+  await pool.query(`insert into public.company_members (company_id, workspace_id, user_id, role) values ($1, $3, $2, 'company_viewer')`, [company, viewer.id, owner.workspaceId]);
+  stranger = await createVerifiedUser("assistantstranger");
+  await pool.query(
+    `insert into public.company_connections (workspace_id, company_id, provider_id, mode, status, external_account_id, activated_at, data_as_of)
+     values ($1, $2, 'google_search_console', 'live', 'connected', 'acc', now(), '2026-11-04'), ($1, $2, 'stripe', 'live', 'connected', 'acc', now(), '2026-11-04')`,
+    [owner.workspaceId, company],
+  );
+  const r = (await pool.query(`select * from public.analytics_resources where company_id = $1`, [company])).rows[0];
+  const ref = { provider: "local" as const, projectId: r.project_id, datasetId: r.dataset_id, location: r.location };
+  const wh = await localWarehouse();
+  await wh.upsertNormalized(ref, [
+    row("2026-11-01", "stripe", { billed_revenue: 20 }),
+    row("2026-11-03", "google_search_console", { clicks: 10, impressions: 200 }),
+    row("2026-11-03", "stripe", { billed_revenue: 50 }),
+    row("2026-11-04", "stripe", { billed_revenue: 30 }),
+  ]);
+  await wh.rebuildMart(ref, { from: "2026-10-30", to: "2026-11-05" });
+});
+afterAll(async () => {
+  await pool.end();
+});
+
+describe("AI keys", () => {
+  it("are stored encrypted, per person, and can be removed", async () => {
+    await saveAiKey(pool, cfg.tokenEncryptionKey!, owner.id, "anthropic", FAKE_KEY);
+    const stored = (await pool.query(`select ciphertext, key_hint from public.user_ai_credentials where user_id = $1`, [owner.id])).rows[0];
+    expect(stored.ciphertext).not.toContain("sk-ant");
+    expect(stored.key_hint).toBe("aaaa");
+    expect(await getAiKey(pool, cfg.tokenEncryptionKey!, owner.id, "anthropic")).toBe(FAKE_KEY);
+    expect(await getAiKey(pool, cfg.tokenEncryptionKey!, viewer.id, "anthropic")).toBeNull();
+    expect((await listAiKeys(pool, owner.id)).map((k) => k.hint)).toEqual(["aaaa"]);
+    // A ciphertext copied to another person's row does not decrypt.
+    await pool.query(`insert into public.user_ai_credentials (user_id, provider, ciphertext, key_hint) values ($1, 'anthropic', $2, 'aaaa')`, [viewer.id, stored.ciphertext]);
+    await expect(getAiKey(pool, cfg.tokenEncryptionKey!, viewer.id, "anthropic")).rejects.toThrow();
+    await deleteAiKey(pool, viewer.id, "anthropic");
+    await deleteAiKey(pool, owner.id, "anthropic");
+    expect(await listAiKeys(pool, owner.id)).toEqual([]);
+  });
+
+  it("the app's browser roles cannot read the table", async () => {
+    const r = await pool.query(`select has_table_privilege('authenticated', 'public.user_ai_credentials', 'select') as a, has_table_privilege('anon', 'public.user_ai_credentials', 'select') as b`);
+    expect(r.rows[0]).toEqual({ a: false, b: false });
+  });
+});
+
+describe("Assistant data tools on real stored data", () => {
+  it("list_metrics shows the connected sources' metrics", async () => {
+    const out = JSON.parse(await runTool(ctxFor(owner), "list_metrics", {}));
+    expect(out.metrics.map((m: { id: string }) => m.id)).toEqual(expect.arrayContaining(["gsc.clicks", "stripe.revenue", "gsc.ctr"]));
+  });
+
+  it("get_metrics: totals, previous period and per-day values from the same engine as Analytics", async () => {
+    const out = JSON.parse(await runTool(ctxFor(owner), "get_metrics", { metrics: ["stripe.revenue", "stripe.revenue / gsc.clicks"], from: "2026-11-03", to: "2026-11-04", grain: "day" }));
+    expect(out.period).toEqual({ from: "2026-11-03", to: "2026-11-04" });
+    expect(out.series[0].total).toBe(80);
+    expect(out.series[0].previous_period_total).toBe(20); // Nov 1–2
+    expect(out.series[0].points).toEqual([{ day: "2026-11-03", value: 50 }, { day: "2026-11-04", value: 30 }]);
+    expect(out.series[1].total).toBe(8);
+  });
+
+  it("a viewer can ask; someone without access cannot", async () => {
+    const out = JSON.parse(await runTool(ctxFor(viewer), "get_metrics", { metrics: ["stripe.revenue"], from: "2026-11-03", to: "2026-11-04" }));
+    expect(out.series[0].total).toBe(80);
+    await expect(runTool(ctxFor(stranger), "get_metrics", { metrics: ["stripe.revenue"] })).rejects.toThrow(/not found/i);
+  });
+
+  it("get_data_status lists sources and how far data goes; get_funnel says when no app database is connected", async () => {
+    const status = JSON.parse(await runTool(ctxFor(owner), "get_data_status", {}));
+    expect(status.sources.map((s: { data_until: string }) => s.data_until)).toEqual(["2026-11-04", "2026-11-04"]);
+    const funnel = JSON.parse(await runTool(ctxFor(owner), "get_funnel", {}));
+    expect(funnel.connected).toBe(false);
+  });
+});
