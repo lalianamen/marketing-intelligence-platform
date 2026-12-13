@@ -28,6 +28,7 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
   const [history, setHistory] = useState<unknown[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [depth, setDepth] = useState<"normal" | "deep" | "max">("normal");
   const [status, setStatus] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -63,62 +64,80 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
     const appendText = (t: string) =>
       setShown((s) => {
         const copy = s.slice();
-        const last = copy[copy.length - 1]!;
+        const last = copy[copy.length - 1];
+        if (!last) return s; // the conversation was cleared meanwhile
         copy[copy.length - 1] = { ...last, text: last.text + t };
         return copy;
       });
     const fail = (message: string) =>
       setShown((s) => {
         const copy = s.slice();
-        const last = copy[copy.length - 1]!;
+        const last = copy[copy.length - 1];
+        if (!last) return s;
         copy[copy.length - 1] = { ...last, text: last.text ? `${last.text}\n\n${message}` : message, error: true };
         return copy;
       });
 
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    // Long analyses come back in parts (about 4 minutes each); the next part starts by itself
+    // until the answer is complete or the person presses Stop.
+    let hist = history;
+    let cont = false;
     try {
-      const res = await fetch("/api/assistant/chat", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ companyId, model, history, question: q }),
-        signal: ctrl.signal,
-      });
-      if (!res.ok || !res.body) {
-        const err = (await res.json().catch(() => null)) as { error?: string } | null;
-        fail(err?.error ?? "Something went wrong. Please try again.");
-        return;
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
-      let done = false;
-      while (!done) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        buf += decoder.decode(chunk.value, { stream: true });
-        let nl: number;
-        while ((nl = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, nl).trim();
-          buf = buf.slice(nl + 1);
-          if (!line) continue;
-          const ev = JSON.parse(line) as { type: string; text?: string; message?: string; appended?: unknown[] };
-          if (ev.type === "text" && ev.text) {
-            setStatus(null);
-            appendText(ev.text);
-          } else if (ev.type === "status" && ev.text) setStatus(ev.text);
-          else if (ev.type === "done" && ev.appended) {
-            const appended = ev.appended;
-            setHistory((h) => [...h, ...appended]);
-            done = true;
-          } else if (ev.type === "error") {
-            fail(ev.message ?? "Something went wrong. Please try again.");
-            done = true;
+      for (;;) {
+        const res = await fetch("/api/assistant/chat", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(cont ? { companyId, model, depth, history: hist, continue: true } : { companyId, model, depth, history: hist, question: q }),
+          signal: ctrl.signal,
+        });
+        if (!res.ok || !res.body) {
+          const err = (await res.json().catch(() => null)) as { error?: string } | null;
+          fail(err?.error ?? "Something went wrong. Please try again.");
+          return;
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = "";
+        let more = false;
+        let finished = false;
+        while (!finished) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          buf += decoder.decode(chunk.value, { stream: true });
+          let nl: number;
+          while ((nl = buf.indexOf("\n")) >= 0) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line) continue;
+            const ev = JSON.parse(line) as { type: string; text?: string; message?: string; appended?: unknown[]; more?: boolean };
+            if (ev.type === "text" && ev.text) {
+              setStatus(null);
+              appendText(ev.text);
+            } else if (ev.type === "status" && ev.text) setStatus(ev.text);
+            else if (ev.type === "done" && ev.appended) {
+              hist = [...hist, ...ev.appended];
+              setHistory(hist);
+              more = ev.more === true;
+              finished = true;
+            } else if (ev.type === "error") {
+              fail(ev.message ?? "Something went wrong. Please try again.");
+              return;
+            }
           }
         }
+        if (!finished) {
+          fail("The connection was interrupted. Please ask again.");
+          return;
+        }
+        if (!more) break;
+        cont = true;
+        setStatus("Continuing the analysis");
       }
     } catch (err) {
-      if (!(err instanceof DOMException && err.name === "AbortError")) fail("The connection was interrupted. Please ask again.");
+      if (err instanceof DOMException && err.name === "AbortError") fail("Stopped.");
+      else fail("The connection was interrupted. Please ask again.");
     } finally {
       setBusy(false);
       setStatus(null);
@@ -138,6 +157,17 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
           </select>
           {current && <span className="hidden text-xs text-gray-500 sm:inline">{current.note}</span>}
         </label>
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-gray-600">Depth</span>
+          <select value={depth} onChange={(e) => setDepth(e.target.value as "normal" | "deep" | "max")} className="rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="assistant-depth">
+            <option value="normal">Normal</option>
+            <option value="deep">Deep analysis</option>
+            <option value="max">Maximum (slowest)</option>
+          </select>
+        </label>
+        {busy && (
+          <button type="button" onClick={() => abortRef.current?.abort()} className="rounded-lg px-2.5 py-1 text-xs text-red-700 ring-1 ring-red-300 hover:bg-red-50" data-testid="assistant-stop">Stop</button>
+        )}
         {shown.length > 0 && (
           <button type="button" onClick={newChat} className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50">New conversation</button>
         )}
@@ -186,7 +216,7 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
             }
           }}
           rows={2}
-          maxLength={4000}
+          maxLength={20000}
           placeholder="Ask a question about your data…"
           className="flex-1 resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm"
           data-testid="assistant-input"

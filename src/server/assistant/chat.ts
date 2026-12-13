@@ -8,18 +8,26 @@ import type { ToolDef } from "./tools";
 export type ChatEvent =
   | { type: "text"; text: string }
   | { type: "status"; text: string }
-  | { type: "done"; appended: unknown[] }
+  | { type: "done"; appended: unknown[]; more?: boolean }
   | { type: "error"; message: string };
+
+/** How hard the AI thinks: normal for everyday questions, deep / max for whole-business analysis. */
+export type Depth = "normal" | "deep" | "max";
+export const DEPTHS: Depth[] = ["normal", "deep", "max"];
 
 export type ProviderChat = (args: {
   model: string;
   history: unknown[];
-  userContent: string;
+  /** The new question; null = continue the previous answer where it stopped. */
+  userContent: string | null;
+  depth: Depth;
+  /** Stop between steps after this time (ms since epoch) and report more: true; the page continues. */
+  deadline: number;
   tools: ToolDef[];
   runTool: (name: string, input: unknown) => Promise<string>;
   emit: (ev: ChatEvent) => void;
   signal?: AbortSignal;
-}) => Promise<{ appended: unknown[] }>;
+}) => Promise<{ appended: unknown[]; more: boolean }>;
 
 // Never changes between requests (it is part of what the AI's earlier reasoning is tied to,
 // and of the prompt cache). Per-conversation facts go into the first user message instead.
@@ -50,6 +58,6 @@ export function firstUserContent(company: { name: string; website: string | null
   return `${facts.join("\n")}\n\nQuestion: ${question}`;
 }
 
-export const MAX_QUESTION_CHARS = 4000;
-/** Above this the conversation is too long to send again: the page asks to start a new one. */
-export const MAX_HISTORY_BYTES = 2_500_000;
+export const MAX_QUESTION_CHARS = 20000;
+/** Above this the conversation is too long to send again (the hosting's request size limit is 4.5 MB). */
+export const MAX_HISTORY_BYTES = 4_000_000;
