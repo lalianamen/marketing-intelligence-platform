@@ -126,3 +126,59 @@ describe("Assistant data tools on real stored data", () => {
     expect(funnel.connected).toBe(false);
   });
 });
+
+describe("AI settings (kept on the platform, per person)", () => {
+  it("saves each person's own settings; defaults are all off", async () => {
+    const { getAiSettings, saveAiSettings } = await import("@/server/assistant/settings");
+    expect(await getAiSettings(pool, viewer.id)).toEqual({ instructions: "", webSearch: false, webFetch: false, codeExecution: false });
+    await saveAiSettings(pool, owner.id, { instructions: "Short answers.", webSearch: true, webFetch: false, codeExecution: true });
+    expect(await getAiSettings(pool, owner.id)).toEqual({ instructions: "Short answers.", webSearch: true, webFetch: false, codeExecution: true });
+    expect((await getAiSettings(pool, viewer.id)).webSearch).toBe(false);
+  });
+
+  it("stores connector tokens encrypted, only for their owner, and only turned-on connectors are used", async () => {
+    const { addConnector, connectorsForRun, deleteConnector, listConnectors, setConnectorEnabled, AiSettingsError } = await import("@/server/assistant/settings");
+    const token = "connector-token-" + "b".repeat(20);
+    await addConnector(pool, cfg.tokenEncryptionKey!, owner.id, { name: "my-crm", url: "https://crm.example.com/mcp", token });
+    await addConnector(pool, cfg.tokenEncryptionKey!, owner.id, { name: "open", url: "https://open.example.com/mcp", token: null });
+    await expect(addConnector(pool, cfg.tokenEncryptionKey!, owner.id, { name: "my-crm", url: "https://x.example.com", token: null })).rejects.toBeInstanceOf(AiSettingsError);
+    const raw = await pool.query<{ ciphertext: string | null }>(`select ciphertext from public.user_ai_connectors where user_id = $1 and name = 'my-crm'`, [owner.id]);
+    expect(raw.rows[0]!.ciphertext).not.toContain(token);
+    const list = await listConnectors(pool, owner.id);
+    expect(list.map((c) => [c.name, c.hasToken, c.enabled])).toEqual([["my-crm", true, true], ["open", false, true]]);
+    expect(await listConnectors(pool, viewer.id)).toEqual([]);
+    expect(await connectorsForRun(pool, cfg.tokenEncryptionKey!, owner.id)).toEqual([
+      { name: "my-crm", url: "https://crm.example.com/mcp", token },
+      { name: "open", url: "https://open.example.com/mcp", token: null },
+    ]);
+    // Someone else cannot switch off or remove it.
+    await setConnectorEnabled(pool, viewer.id, list[0]!.id, false);
+    await deleteConnector(pool, viewer.id, list[1]!.id);
+    expect((await listConnectors(pool, owner.id)).length).toBe(2);
+    await setConnectorEnabled(pool, owner.id, list[1]!.id, false);
+    expect((await connectorsForRun(pool, cfg.tokenEncryptionKey!, owner.id)).map((c) => c.name)).toEqual(["my-crm"]);
+    await deleteConnector(pool, owner.id, list[1]!.id);
+    expect((await listConnectors(pool, owner.id)).map((c) => c.name)).toEqual(["my-crm"]);
+  });
+
+  it("connectors are off for a company until someone who manages it allows them; viewers cannot", async () => {
+    const { companyAllowsConnectors, setCompanyAllowsConnectors } = await import("@/server/assistant/settings");
+    const { AccessDeniedError } = await import("@/server/auth/authz");
+    expect(await companyAllowsConnectors(pool, company)).toBe(false);
+    await expect(setCompanyAllowsConnectors(pool, viewer.id, company, true)).rejects.toBeInstanceOf(AccessDeniedError);
+    await expect(setCompanyAllowsConnectors(pool, stranger.id, company, true)).rejects.toBeInstanceOf(AccessDeniedError);
+    await setCompanyAllowsConnectors(pool, owner.id, company, true);
+    expect(await companyAllowsConnectors(pool, company)).toBe(true);
+    await setCompanyAllowsConnectors(pool, owner.id, company, false);
+    expect(await companyAllowsConnectors(pool, company)).toBe(false);
+  });
+
+  it("browser roles cannot read AI settings tables", async () => {
+    for (const t of ["user_ai_settings", "user_ai_connectors", "company_ai_policy"]) {
+      const r = await pool.query<{ a: boolean; b: boolean }>(
+        `select has_table_privilege('authenticated', 'public.${t}', 'select') as a, has_table_privilege('anon', 'public.${t}', 'select') as b`,
+      );
+      expect(r.rows[0]).toEqual({ a: false, b: false });
+    }
+  });
+});

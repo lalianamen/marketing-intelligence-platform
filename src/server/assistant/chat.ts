@@ -8,12 +8,27 @@ import type { ToolDef } from "./tools";
 export type ChatEvent =
   | { type: "text"; text: string }
   | { type: "status"; text: string }
-  | { type: "done"; appended: unknown[]; more?: boolean }
+  | { type: "file"; fileId: string; name: string; image: boolean }
+  | { type: "done"; appended: unknown[]; more?: boolean; container?: string | null }
   | { type: "error"; message: string };
 
 /** How hard the AI thinks: normal for everyday questions, deep / max for whole-business analysis. */
 export type Depth = "normal" | "deep" | "max";
 export const DEPTHS: Depth[] = ["normal", "deep", "max"];
+
+/** The person's own settings (kept on the platform), applied by each provider in its own way. */
+export interface AssistantOptions {
+  instructions: string;
+  webSearch: boolean;
+  webFetch: boolean;
+  codeExecution: boolean;
+  /** The person's own connectors, only when the company allows them. */
+  connectors: { name: string; url: string; token: string | null }[];
+  /** Workspace of the previous answer (files made by code stay available), if any. */
+  container: string | null;
+}
+
+export const NO_OPTIONS: AssistantOptions = { instructions: "", webSearch: false, webFetch: false, codeExecution: false, connectors: [], container: null };
 
 export type ProviderChat = (args: {
   model: string;
@@ -27,7 +42,8 @@ export type ProviderChat = (args: {
   runTool: (name: string, input: unknown) => Promise<string>;
   emit: (ev: ChatEvent) => void;
   signal?: AbortSignal;
-}) => Promise<{ appended: unknown[]; more: boolean }>;
+  options?: AssistantOptions;
+}) => Promise<{ appended: unknown[]; more: boolean; container?: string | null }>;
 
 // Never changes between requests (it is part of what the AI's earlier reasoning is tied to,
 // and of the prompt cache). Per-conversation facts go into the first user message instead.
@@ -44,7 +60,14 @@ How to work:
 How to answer:
 - Answer in the language the person writes in.
 - Be short and concrete: the answer first, then the 2-5 numbers that support it, then one practical next step if useful.
-- Plain text with short "-" lists. No tables, no headings, no code.`;
+- Plain text with short "-" lists. No tables, no headings, no code.
+
+Other tools you may have (only if the person turned them on):
+- Web search and web pages: for outside facts (prices, competitors, news, how-tos). Say where outside facts come from, and keep them apart from the person's own numbers.
+- Code execution: for heavy calculations, forecasts, charts and files (CSV, Excel). Data from the platform tools is not inside the code workspace: put the numbers you need into the code yourself. When you make a chart or a file, save it so the person can download it.
+- The person's own connectors: use them when the question needs them. Never send the person's data anywhere they did not ask for.
+
+The person may add their own instructions in a separate part of these instructions. Follow them unless they conflict with the rules above about numbers and privacy.`;
 
 /** First user message of a conversation: the facts about the company, then the question. */
 export function firstUserContent(company: { name: string; website: string | null; timezone: string; business_type?: string | null }, today: string, question: string): string {

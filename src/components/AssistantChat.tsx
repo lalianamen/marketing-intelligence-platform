@@ -11,6 +11,7 @@ interface Shown {
   role: "user" | "assistant";
   text: string;
   error?: boolean;
+  files?: { id: string; name: string; image: boolean }[];
 }
 
 const EXAMPLES = [
@@ -26,6 +27,8 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
   const [model, setModel] = useState(defaultModel);
   const [shown, setShown] = useState<Shown[]>([]);
   const [history, setHistory] = useState<unknown[]>([]);
+  // The AI's code workspace for this conversation, so files it made earlier stay available.
+  const [container, setContainer] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [depth, setDepth] = useState<"normal" | "deep" | "max">("normal");
@@ -50,6 +53,7 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
     abortRef.current?.abort();
     setShown([]);
     setHistory([]);
+    setContainer(null);
     setStatus(null);
     setBusy(false);
   }
@@ -69,6 +73,14 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
         copy[copy.length - 1] = { ...last, text: last.text + t };
         return copy;
       });
+    const addFile = (f: { id: string; name: string; image: boolean }) =>
+      setShown((s) => {
+        const copy = s.slice();
+        const last = copy[copy.length - 1];
+        if (!last) return s;
+        copy[copy.length - 1] = { ...last, files: [...(last.files ?? []), f] };
+        return copy;
+      });
     const fail = (message: string) =>
       setShown((s) => {
         const copy = s.slice();
@@ -83,13 +95,14 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
     // Long analyses come back in parts (about 4 minutes each); the next part starts by itself
     // until the answer is complete or the person presses Stop.
     let hist = history;
+    let box = container;
     let cont = false;
     try {
       for (;;) {
         const res = await fetch("/api/assistant/chat", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(cont ? { companyId, model, depth, history: hist, continue: true } : { companyId, model, depth, history: hist, question: q }),
+          body: JSON.stringify(cont ? { companyId, model, depth, history: hist, container: box, continue: true } : { companyId, model, depth, history: hist, container: box, question: q }),
           signal: ctrl.signal,
         });
         if (!res.ok || !res.body) {
@@ -111,14 +124,27 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
             const line = buf.slice(0, nl).trim();
             buf = buf.slice(nl + 1);
             if (!line) continue;
-            const ev = JSON.parse(line) as { type: string; text?: string; message?: string; appended?: unknown[]; more?: boolean };
+            const ev = JSON.parse(line) as {
+              type: string;
+              text?: string;
+              message?: string;
+              appended?: unknown[];
+              more?: boolean;
+              container?: string | null;
+              fileId?: string;
+              name?: string;
+              image?: boolean;
+            };
             if (ev.type === "text" && ev.text) {
               setStatus(null);
               appendText(ev.text);
             } else if (ev.type === "status" && ev.text) setStatus(ev.text);
+            else if (ev.type === "file" && ev.fileId) addFile({ id: ev.fileId, name: ev.name ?? "file", image: ev.image === true });
             else if (ev.type === "done" && ev.appended) {
               hist = [...hist, ...ev.appended];
               setHistory(hist);
+              box = ev.container ?? box;
+              setContainer(box);
               more = ev.more === true;
               finished = true;
             } else if (ev.type === "error") {
@@ -168,6 +194,7 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
         {busy && (
           <button type="button" onClick={() => abortRef.current?.abort()} className="rounded-lg px-2.5 py-1 text-xs text-red-700 ring-1 ring-red-300 hover:bg-red-50" data-testid="assistant-stop">Stop</button>
         )}
+        <a href="/app/assistant/settings" className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50" data-testid="assistant-settings-link">AI settings</a>
         {shown.length > 0 && (
           <button type="button" onClick={newChat} className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50">New conversation</button>
         )}
@@ -192,6 +219,22 @@ export function AssistantChat({ companyId, companyName, models, defaultModel }: 
               }`}
             >
               {m.text || (busy && i === shown.length - 1 ? "…" : "")}
+              {m.files && m.files.length > 0 && (
+                <div className="mt-3 space-y-2" data-testid="assistant-files">
+                  {m.files.map((f) => {
+                    const href = `/api/assistant/file?id=${encodeURIComponent(f.id)}`;
+                    return f.image ? (
+                      <a key={f.id} href={href} target="_blank" rel="noopener noreferrer" className="block">
+                        <img src={href} alt={f.name} className="max-h-96 rounded-lg border border-gray-200 bg-white" />
+                      </a>
+                    ) : (
+                      <a key={f.id} href={href} className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-brand-700 ring-1 ring-gray-200 hover:bg-brand-50">
+                        ⬇ {f.name}
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         ))}

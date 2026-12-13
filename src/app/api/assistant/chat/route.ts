@@ -6,6 +6,7 @@ import { getWarehouse } from "@/server/warehouse";
 import { AccessDeniedError, requireCompanyAccess } from "@/server/auth/authz";
 import { getAiKey } from "@/server/assistant/credentials";
 import { TOOLS, runTool } from "@/server/assistant/tools";
+import { companyAllowsConnectors, connectorsForRun, getAiSettings } from "@/server/assistant/settings";
 import { anthropicChatForKey, anthropicErrorText } from "@/server/assistant/anthropic";
 import { type ChatEvent, DEPTHS, type Depth, firstUserContent, MAX_HISTORY_BYTES, MAX_QUESTION_CHARS } from "@/server/assistant/chat";
 import { providerOfModel } from "@/lib/assistant/providers";
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
   if (raw.length > MAX_HISTORY_BYTES + MAX_QUESTION_CHARS * 4 + 10_000) {
     return NextResponse.json({ error: "This conversation is too long. Start a new one." }, { status: 413 });
   }
-  let body: { companyId?: unknown; model?: unknown; history?: unknown; question?: unknown; continue?: unknown; depth?: unknown };
+  let body: { companyId?: unknown; model?: unknown; history?: unknown; question?: unknown; continue?: unknown; depth?: unknown; container?: unknown };
   try {
     body = JSON.parse(raw);
   } catch {
@@ -63,6 +64,13 @@ export async function POST(request: NextRequest) {
   const apiKey = await getAiKey(db, cfg.tokenEncryptionKey, user.id, provider);
   if (!apiKey) return NextResponse.json({ error: "Connect your Claude key first." }, { status: 409 });
 
+  // The person's own settings, kept on the platform. Their connectors are used only when this
+  // company allows its data to go to people's own connectors.
+  const settings = await getAiSettings(db, user.id);
+  const connectors = (await companyAllowsConnectors(db, company.id)) ? await connectorsForRun(db, cfg.tokenEncryptionKey, user.id) : [];
+  const container = typeof body.container === "string" && /^[\w-]{1,200}$/.test(body.container) ? body.container : null;
+  const options = { ...settings, connectors, container };
+
   const chat = anthropicChatForKey(apiKey);
   const userContent = isContinue ? null : history.length === 0 ? firstUserContent(company, localDate(new Date(), company.timezone), question) : question;
   const deadline = Date.now() + 240_000;
@@ -73,7 +81,7 @@ export async function POST(request: NextRequest) {
     async start(controller) {
       const emit = (ev: ChatEvent) => controller.enqueue(encoder.encode(JSON.stringify(ev) + "\n"));
       try {
-        const { appended, more } = await chat({
+        const result = await chat({
           model,
           history,
           userContent,
@@ -83,8 +91,9 @@ export async function POST(request: NextRequest) {
           runTool: (name, input) => runTool(toolCtx, name, input),
           emit,
           signal: request.signal,
+          options,
         });
-        emit({ type: "done", appended, more });
+        emit({ type: "done", appended: result.appended, more: result.more, container: result.container ?? null });
       } catch (err) {
         if (!request.signal.aborted) emit({ type: "error", message: anthropicErrorText(err) });
       } finally {
