@@ -1,4 +1,5 @@
 import type { KpiValue } from "./kpi";
+import { tk } from "./i18n";
 
 export function fmtInt(n: number | null | undefined): string {
   return n === null || n === undefined ? "—" : Math.round(n).toLocaleString("en-US");
@@ -24,24 +25,24 @@ export function kpiText(k: KpiValue, kind: "percent" | "money" | "ratio", curren
     if (kind === "money") return fmtMoney(k.value, currency);
     return `${k.value.toFixed(2)}×`;
   }
-  return "Not available";
+  return tk("Not available");
 }
 
 export function kpiReason(k: KpiValue): string | undefined {
   switch (k.status) {
     case "not_available":
-      return "This source does not provide the data needed for this metric.";
+      return tk("This source does not provide the data needed for this metric.");
     case "zero_denominator":
-      return "Cannot be calculated: the denominator is zero for this period.";
+      return tk("Cannot be calculated: the denominator is zero for this period.");
     case "mixed_currency":
-      return "Cannot be calculated across different currencies (no conversion is applied).";
+      return tk("Cannot be calculated across different currencies (no conversion is applied).");
     default:
       return undefined;
   }
 }
 
 export function fmtDelta(pct: number | null): { text: string; tone: "up" | "down" | "flat" | "none" } {
-  if (pct === null) return { text: "no comparison", tone: "none" };
+  if (pct === null) return { text: tk("no comparison"), tone: "none" };
   if (Math.abs(pct) < 0.05) return { text: "0%", tone: "flat" };
   return { text: `${pct > 0 ? "+" : ""}${pct.toFixed(1)}%`, tone: pct > 0 ? "up" : "down" };
 }

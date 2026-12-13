@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { tk } from "@/lib/i18n";
+import { useT } from "./I18nProvider";
 
 const OPS = [
-  { op: "contains", label: "contains" },
-  { op: "eq", label: "equals" },
+  { op: tk("contains"), label: tk("contains") },
+  { op: "eq", label: tk("equals") },
   { op: "gt", label: ">" },
   { op: "lt", label: "<" },
 ];
@@ -26,6 +28,7 @@ export function RawFilterRow({
 }) {
   const [col, setCol] = useState(initial.col);
   const [op, setOp] = useState(initial.op || "eq");
+  const t = useT();
   const [value, setValue] = useState(initial.value);
   const [values, setValues] = useState<string[] | null>(initial.col ? initialValues : null);
   const [custom, setCustom] = useState(Boolean(initial.value) && !initialValues.includes(initial.value));
@@ -65,11 +68,11 @@ export function RawFilterRow({
         }}
         className="rounded border border-gray-300 px-1.5 py-1"
       >
-        <option value="">— column —</option>
+        <option value="">{t("— column —")}</option>
         {columns.map((c) => <option key={c} value={c}>{c}</option>)}
       </select>
       <select name={`f${n}o`} value={op} onChange={(e) => setOp(e.target.value)} className="rounded border border-gray-300 px-1.5 py-1">
-        {OPS.map((o) => <option key={o.op} value={o.op}>{o.label}</option>)}
+        {OPS.map((o) => <option key={o.op} value={o.op}>{t(o.label)}</option>)}
       </select>
       {useList ? (
         <select
@@ -82,11 +85,11 @@ export function RawFilterRow({
             } else setValue(e.target.value);
           }}
           className="max-w-xs rounded border border-gray-300 px-1.5 py-1"
-          aria-label="value"
+          aria-label={t("value")}
         >
-          <option value="">— any value —</option>
-          {values!.map((v) => <option key={v} value={v}>{v === "" ? "(empty)" : v}</option>)}
-          <option value={OTHER}>Other…</option>
+          <option value="">{t("— any value —")}</option>
+          {values!.map((v) => <option key={v} value={v}>{v === "" ? t("(empty)") : v}</option>)}
+          <option value={OTHER}>{t("Other…")}</option>
         </select>
       ) : (
         <input
@@ -94,9 +97,9 @@ export function RawFilterRow({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           inputMode={numeric ? "decimal" : undefined}
-          placeholder={loading ? "loading values…" : numeric ? "number" : "value"}
+          placeholder={loading ? t("loading values…") : numeric ? t("number") : t("value")}
           className="w-48 rounded border border-gray-300 px-1.5 py-1"
-          aria-label="value"
+          aria-label={t("value")}
         />
       )}
       {custom && !numeric && values && values.length > 0 && (

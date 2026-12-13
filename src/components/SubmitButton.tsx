@@ -2,10 +2,12 @@
 
 import type { ReactNode } from "react";
 import { useFormStatus } from "react-dom";
+import { useT } from "./I18nProvider";
 
 /** Submit button that disables itself while its form is being sent, so a double click cannot submit twice. */
 export function SubmitButton({ children, pendingText, variant = "primary", disabled = false }: { children: ReactNode; pendingText?: string; variant?: "primary" | "danger"; disabled?: boolean }) {
   const { pending } = useFormStatus();
+  const t = useT();
   return (
     <button
       type="submit"
@@ -15,7 +17,7 @@ export function SubmitButton({ children, pendingText, variant = "primary", disab
         variant === "danger" ? "bg-red-600 text-white hover:bg-red-700" : "bg-brand-600 text-white hover:bg-brand-700"
       }`}
     >
-      {pending ? (pendingText ?? "Working…") : children}
+      {pending ? (pendingText ?? t("Working…")) : children}
     </button>
   );
 }

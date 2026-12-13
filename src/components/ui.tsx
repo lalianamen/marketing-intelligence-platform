@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { T } from "./I18nProvider";
 
 // Small, dependency-free UI primitives (server-component friendly).
 
@@ -81,7 +82,7 @@ export function Field({ label, name, type = "text", required, placeholder, defau
   return (
     <label className="block">
       <span className="text-sm font-medium text-gray-800">
-        {label} {!required && <span className="font-normal text-gray-500">(optional)</span>}
+        {label} {!required && <span className="font-normal text-gray-500"><T>(optional)</T></span>}
       </span>
       <input
         name={name}
@@ -119,7 +120,7 @@ export function EmptyState({ title, children }: { title: string; children: React
 export function SimulatedBanner({ what }: { what: string }) {
   return (
     <Notice tone="amber">
-      <strong>SIMULATED — sample data.</strong> {what} These numbers are generated for demonstration and are <strong>not your real business results</strong>.
+      <strong><T>SIMULATED — sample data.</T></strong> {what} <T>These numbers are generated for demonstration and are not your real business results.</T>
     </Notice>
   );
 }

@@ -1,10 +1,12 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
+import { useT } from "./I18nProvider";
 
 /** Shows its content full screen on demand (button or Esc to leave). */
 export function Expandable({ title, children, storageKey = "raw-table-full" }: { title: string; children: ReactNode; storageKey?: string }) {
   const [full, setFullState] = useState(false);
+  const t = useT();
   // Filters, sorting and paging reload the page: keep full screen across those reloads in this tab.
   useEffect(() => {
     try {
@@ -49,7 +51,7 @@ export function Expandable({ title, children, storageKey = "raw-table-full" }: {
           className="rounded-md px-2.5 py-1 text-xs font-medium text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50"
           data-testid="toggle-fullscreen"
         >
-          {full ? "✕ Exit full screen (Esc)" : "⤢ Full screen"}
+          {full ? t("✕ Exit full screen (Esc)") : t("⤢ Full screen")}
         </button>
       </div>
       {children}

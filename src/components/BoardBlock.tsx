@@ -1,6 +1,8 @@
 import type { BlockResult, SeriesResult } from "@/server/analytics/engine";
 import type { MetricUnit } from "@/lib/metricCatalog";
 import { fmtDelta, fmtInt, fmtMoney, fmtNumber } from "@/lib/format";
+import { getT } from "@/server/i18n";
+import type { TFunction } from "@/lib/i18n";
 
 // One block of an analytics board, server-rendered. Charts follow the data-viz rules:
 // one y-axis only (series in different units are drawn as small multiples), colours in a
@@ -27,14 +29,14 @@ function bucketLabel(b: string, grain: string): string {
   return b.slice(5);
 }
 
-function NumberView({ s, compare }: { s: SeriesResult; compare: boolean }) {
+function NumberView({ s, compare, t }: { s: SeriesResult; compare: boolean; t: TFunction }) {
   const d = fmtDelta(change(s.total, s.previousTotal));
   return (
     <div>
       <p className="text-2xl font-semibold text-gray-900" data-testid="block-number">{fmtValue(s.total, s.unit, s.currency)}</p>
       {compare && (
         <p className={`text-xs ${d.tone === "up" ? "text-green-700" : d.tone === "down" ? "text-red-700" : "text-gray-500"}`}>
-          {d.tone === "none" ? "no comparison" : `${d.text} vs previous period`} {s.previousTotal !== null && <span className="text-gray-500">({fmtValue(s.previousTotal, s.unit, s.currency)})</span>}
+          {d.tone === "none" ? t("no comparison") : `${d.text} ${t("vs previous period")}`} {s.previousTotal !== null && <span className="text-gray-500">({fmtValue(s.previousTotal, s.unit, s.currency)})</span>}
         </p>
       )}
     </div>
@@ -55,10 +57,10 @@ function Legend({ series }: { series: SeriesResult[] }) {
   );
 }
 
-function Lines({ series, grain, offset = 0, wide = false }: { series: SeriesResult[]; grain: string; offset?: number; wide?: boolean }) {
+function Lines({ series, grain, offset = 0, wide = false, t }: { series: SeriesResult[]; grain: string; offset?: number; wide?: boolean; t: TFunction }) {
   const buckets = series[0]?.points.map((p) => p.bucket) ?? [];
   const vals = series.flatMap((s) => s.points.map((p) => p.value)).filter((v): v is number => v !== null);
-  if (!vals.length) return <p className="text-sm text-gray-500">No data in this period.</p>;
+  if (!vals.length) return <p className="text-sm text-gray-500">{t("No data in this period.")}</p>;
   // Full-width blocks get a wider canvas, so the chart keeps a sensible height.
   const W = wide ? 1280 : 640, H = 200, P = { l: 64, r: 12, t: 10, b: 26 };
   const max = Math.max(...vals, 0) || 1;
@@ -70,7 +72,7 @@ function Lines({ series, grain, offset = 0, wide = false }: { series: SeriesResu
   const cur = series[0]!.currency;
   const every = Math.max(1, Math.ceil(buckets.length / 6));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Line chart: ${series.map((s) => s.label).join(", ")}`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${t("Line chart:")} ${series.map((s) => s.label).join(", ")}`}>
       {[min, min + span / 2, max].map((t) => (
         <g key={t}>
           <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} style={{ stroke: "var(--color-gray-200)" }} />
@@ -90,7 +92,7 @@ function Lines({ series, grain, offset = 0, wide = false }: { series: SeriesResu
             {s.points.map((p, i) =>
               p.value === null ? null : (
                 <circle key={p.bucket} cx={x(i)} cy={y(p.value)} r={buckets.length <= 45 || p.partial ? 4 : 2} style={p.partial ? { fill: "var(--color-white)", stroke: color } : { fill: color, stroke: "var(--color-white)" }} strokeWidth="2">
-                  <title>{`${s.label} · ${p.bucket}: ${fmtValue(p.value, s.unit, s.currency)}${p.partial ? " (part of the week/month only)" : ""}`}</title>
+                  <title>{`${s.label} · ${p.bucket}: ${fmtValue(p.value, s.unit, s.currency)}${p.partial ? ` ${t("(part of the week/month only)")}` : ""}`}</title>
                 </circle>
               ),
             )}
@@ -119,7 +121,7 @@ function Bars({ series }: { series: SeriesResult[] }) {
   );
 }
 
-function BucketBars({ s, grain, wide = false }: { s: SeriesResult; grain: string; wide?: boolean }) {
+function BucketBars({ s, grain, wide = false, t }: { s: SeriesResult; grain: string; wide?: boolean; t: TFunction }) {
   // A single series over time as columns.
   const vals = s.points.map((p) => p.value ?? 0);
   const max = Math.max(...vals.map(Math.abs)) || 1;
@@ -127,7 +129,7 @@ function BucketBars({ s, grain, wide = false }: { s: SeriesResult; grain: string
   const bw = (W - P.l - P.r) / Math.max(1, s.points.length);
   const every = Math.max(1, Math.ceil(s.points.length / 6));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Column chart: ${s.label}`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${t("Column chart:")} ${s.label}`}>
       <line x1={P.l} x2={W - P.r} y1={H - P.b} y2={H - P.b} style={{ stroke: "var(--color-gray-300)" }} />
       <text x={P.l - 6} y={P.t + 8} textAnchor="end" fontSize="11" style={{ fill: "var(--color-gray-500)" }}>{fmtValue(max, s.unit, s.currency)}</text>
       {s.points.map((p, i) => {
@@ -135,7 +137,7 @@ function BucketBars({ s, grain, wide = false }: { s: SeriesResult; grain: string
         return (
           <g key={p.bucket}>
             <rect x={P.l + i * bw + 1} y={H - P.b - h} width={Math.max(1, bw - 2)} height={h} rx="2" style={p.partial ? { fill: "var(--color-white)", stroke: "var(--series-1)" } : { fill: "var(--series-1)" }} strokeWidth="2">
-              <title>{`${p.bucket}: ${fmtValue(p.value, s.unit, s.currency)}${p.partial ? " (part of the week/month only)" : ""}`}</title>
+              <title>{`${p.bucket}: ${fmtValue(p.value, s.unit, s.currency)}${p.partial ? ` ${t("(part of the week/month only)")}` : ""}`}</title>
             </rect>
             {i % every === 0 && <text x={P.l + i * bw + bw / 2} y={H - 8} textAnchor="middle" fontSize="11" style={{ fill: "var(--color-gray-500)" }}>{bucketLabel(p.bucket, grain)}</text>}
           </g>
@@ -145,14 +147,14 @@ function BucketBars({ s, grain, wide = false }: { s: SeriesResult; grain: string
   );
 }
 
-function Table({ series, grain }: { series: SeriesResult[]; grain: string }) {
+function Table({ series, grain, t }: { series: SeriesResult[]; grain: string; t: TFunction }) {
   const buckets = series[0]?.points.map((p) => p.bucket) ?? [];
   return (
     <div className="max-h-80 overflow-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs text-gray-500">
-            <th className="py-1 pr-3">{grain === "day" ? "Day" : grain === "week" ? "Week of" : "Month"}</th>
+            <th className="py-1 pr-3">{grain === "day" ? t("Day") : grain === "week" ? t("Week of") : t("Month")}</th>
             {series.map((s, i) => <th key={i} className="py-1 pr-3 text-right">{s.label}</th>)}
           </tr>
         </thead>
@@ -164,7 +166,7 @@ function Table({ series, grain }: { series: SeriesResult[]; grain: string }) {
             </tr>
           ))}
           <tr className="border-t border-gray-300 font-medium">
-            <td className="py-1 pr-3">Total</td>
+            <td className="py-1 pr-3">{t("Total")}</td>
             {series.map((s, i) => <td key={i} className="py-1 pr-3 text-right tabular-nums">{fmtValue(s.total, s.unit, s.currency)}</td>)}
           </tr>
         </tbody>
@@ -183,11 +185,14 @@ function byUnit(series: SeriesResult[]): SeriesResult[][] {
   return [...groups.values()];
 }
 
-export function BlockView({ r }: { r: BlockResult }) {
+export async function BlockView({ r }: { r: BlockResult }) {
+  const t = await getT();
   const b = r.block;
-  const ok = r.series.filter((s) => s.missing.length === 0);
+  // Metric names and notes in the interface language.
+  const series = r.series.map((s) => ({ ...s, label: t(s.label), notes: s.notes.map((n) => t(n)) }));
+  const ok = series.filter((s) => s.missing.length === 0);
   const notes = [...new Set(ok.flatMap((s) => s.notes))];
-  const missing = [...new Set(r.series.flatMap((s) => s.missing))];
+  const missing = [...new Set(series.flatMap((s) => s.missing))];
   return (
     <div data-testid="board-block" data-block-title={b.title}>
       {b.chart === "number" ? (
@@ -195,33 +200,33 @@ export function BlockView({ r }: { r: BlockResult }) {
           {ok.map((s, i) => (
             <div key={i}>
               {ok.length > 1 && <p className="text-xs text-gray-500">{s.label}</p>}
-              <NumberView s={s} compare={b.compare} />
+              <NumberView s={s} compare={b.compare} t={t} />
             </div>
           ))}
         </div>
       ) : b.chart === "table" ? (
-        <Table series={ok} grain={b.grain} />
+        <Table series={ok} grain={b.grain} t={t} />
       ) : b.chart === "bar" && ok.length === 1 ? (
-        <BucketBars s={ok[0]!} grain={b.grain} wide={b.width === "full"} />
+        <BucketBars s={ok[0]!} grain={b.grain} wide={b.width === "full"} t={t} />
       ) : b.chart === "bar" ? (
         byUnit(ok).map((g, gi) => <div key={gi} className={gi ? "mt-3" : ""}><Bars series={g} /></div>)
       ) : (
         byUnit(ok).map((g, gi) => (
           <div key={gi} className={gi ? "mt-3" : ""}>
             <Legend series={g} />
-            <Lines series={g} grain={b.grain} offset={ok.indexOf(g[0]!)} wide={b.width === "full"} />
+            <Lines series={g} grain={b.grain} offset={ok.indexOf(g[0]!)} wide={b.width === "full"} t={t} />
           </div>
         ))
       )}
       {b.compare && b.chart !== "number" && ok.length > 0 && (
         <p className="mt-2 text-xs text-gray-500">
-          Total: {ok.map((s) => `${s.label} ${fmtValue(s.total, s.unit, s.currency)} (${fmtDelta(change(s.total, s.previousTotal)).text})`).join(" · ")}
+          {t("Total:")} {ok.map((s) => `${s.label} ${fmtValue(s.total, s.unit, s.currency)} (${t(fmtDelta(change(s.total, s.previousTotal)).text)})`).join(" · ")}
         </p>
       )}
       {b.chart !== "number" && ok.some((s) => s.points.some((p) => p.partial)) && (
-        <p className="mt-1 text-xs text-gray-500">Hollow points: the {b.grain} is only partly inside the chosen period, so its value is lower.</p>
+        <p className="mt-1 text-xs text-gray-500">{b.grain === "week" ? t("Hollow points: the week is only partly inside the chosen period, so its value is lower.") : b.grain === "month" ? t("Hollow points: the month is only partly inside the chosen period, so its value is lower.") : t("Hollow points: the day is only partly inside the chosen period, so its value is lower.")}</p>
       )}
-      {missing.length > 0 && <p className="mt-2 text-xs text-amber-800">Not connected here: {missing.join(", ")}</p>}
+      {missing.length > 0 && <p className="mt-2 text-xs text-amber-800">{t("Not connected here:")} {missing.join(", ")}</p>}
       {notes.map((n) => <p key={n} className="mt-1 text-xs text-gray-500">{n}</p>)}
     </div>
   );

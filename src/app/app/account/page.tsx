@@ -6,9 +6,12 @@ import { inviteUserAction, removeMemberAction, renameWorkspaceAction, revokeInvi
 import { getPool } from "@/server/db";
 import { loadTeam, ROLE_LABEL } from "@/server/team/team";
 import { cookies } from "next/headers";
+import { getT } from "@/server/i18n";
+import { tk } from "@/lib/i18n";
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; invited?: string; users_error?: string; users_saved?: string }> }) {
   const sp = await searchParams;
+  const t = await getT();
   const ctx = await getAppContext();
   const { supabase } = await getUser();
   const cfg = loadConfig();
@@ -36,39 +39,39 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-6">
       <div>
-        <a href="/app/companies" className="text-sm text-brand-700 hover:underline">← All companies</a>
-        <h1 className="mt-1 text-2xl font-semibold">Account settings</h1>
+        <a href="/app/companies" className="text-sm text-brand-700 hover:underline">{t("← All companies")}</a>
+        <h1 className="mt-1 text-2xl font-semibold">{t("Account settings")}</h1>
       </div>
-      {sp.saved && <Notice tone="green">Saved.</Notice>}
-      {sp.error && <Notice tone="red">{sp.error}</Notice>}
+      {sp.saved && <Notice tone="green">{t("Saved.")}</Notice>}
+      {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       <div className="grid gap-4 md:grid-cols-2">
-        <Card title="Your account">
-          <p className="text-xs text-gray-500">Signed in as</p>
+        <Card title={t("Your account")}>
+          <p className="text-xs text-gray-500">{t("Signed in as")}</p>
           <p className="text-sm font-medium text-gray-900">{ctx.email}</p>
-          <p className="mt-1 text-xs text-gray-500">Role in this workspace: {ctx.workspace.role}</p>
-          <a className="mt-3 inline-block text-sm text-brand-700" href="/forgot-password">Change password</a>
+          <p className="mt-1 text-xs text-gray-500">{t("Role in this workspace:")} {t(ctx.workspace.role)}</p>
+          <a className="mt-3 inline-block text-sm text-brand-700" href="/forgot-password">{t("Change password")}</a>
         </Card>
-        <Card title="Workspace">
+        <Card title={t("Workspace")}>
           {isAdmin ? (
             <form action={renameWorkspaceAction} className="space-y-3">
               <input type="hidden" name="workspace_id" value={ctx.workspace.id} />
-              <Field label="Workspace name" name="name" required defaultValue={ctx.workspace.name} />
-              <Button variant="secondary">Save</Button>
+              <Field label={t("Workspace name")} name="name" required defaultValue={ctx.workspace.name} />
+              <Button variant="secondary">{t("Save")}</Button>
             </form>
           ) : <p className="text-sm">{ctx.workspace.name}</p>}
         </Card>
-        <Card title="Appearance">
+        <Card title={t("Appearance")}>
           <form action={setThemeAction} id="appearance" className="space-y-3 text-sm" data-testid="appearance">
             <fieldset className="flex flex-wrap gap-4">
-              <legend className="mb-2 text-xs text-gray-500">Theme</legend>
-              {([["light", "Light"], ["dark", "Dark"], ["system", "Same as my device"]] as const).map(([v, label]) => (
+              <legend className="mb-2 text-xs text-gray-500">{t("Theme")}</legend>
+              {([["light", tk("Light")], ["dark", tk("Dark")], ["system", tk("Same as my device")]] as const).map(([v, label]) => (
                 <label key={v} className="flex cursor-pointer items-center gap-2">
                   <input type="radio" name="theme" value={v} defaultChecked={theme === v} />
-                  {label}
+                  {t(label)}
                 </label>
               ))}
             </fieldset>
-            <Button variant="secondary">Save</Button>
+            <Button variant="secondary">{t("Save")}</Button>
           </form>
         </Card>
       </div>
@@ -77,37 +80,36 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       {team && (
         <section id="users" className="space-y-4 rounded-xl border border-gray-200 bg-white p-5" data-testid="users">
           <div>
-            <h2 className="text-base font-semibold">Users</h2>
-            <p className="text-sm text-gray-600">Give other people access to the companies you choose. They see nothing else.</p>
+            <h2 className="text-base font-semibold">{t("Users")}</h2>
+            <p className="text-sm text-gray-600">{t("Give other people access to the companies you choose. They see nothing else.")}</p>
           </div>
-          {sp.users_error && <Notice tone="red">{sp.users_error}</Notice>}
-          {sp.users_saved && <Notice tone="green">Saved.</Notice>}
+          {sp.users_error && <Notice tone="red">{t(sp.users_error)}</Notice>}
+          {sp.users_saved && <Notice tone="green">{t("Saved.")}</Notice>}
           {sp.invited && (
             <Notice tone="green">
-              Done. Tell <strong>{sp.invited}</strong> to open <strong>{cfg.appUrl}/signup</strong> (or log in, if they already have an account) with this email.
-              The chosen companies appear in their list right away.
+              {t("Done. Tell {who} to open {url} (or log in, if they already have an account) with this email. The chosen companies appear in their list right away.", { who: sp.invited, url: `${cfg.appUrl}/signup` })}
             </Notice>
           )}
 
           {ownCompanies.length === 0 ? (
-            <p className="text-sm text-gray-600">Add a company first.</p>
+            <p className="text-sm text-gray-600">{t("Add a company first.")}</p>
           ) : (
             <form action={inviteUserAction} className="space-y-4 rounded-lg border border-gray-200 p-4 text-sm" data-testid="invite-form">
-              <h3 className="font-semibold">Add a person</h3>
-              <Field label="Their email" name="email" type="email" required />
+              <h3 className="font-semibold">{t("Add a person")}</h3>
+              <Field label={t("Their email")} name="email" type="email" required />
               <fieldset className="space-y-2">
-                <legend className="mb-1 font-medium text-gray-800">What can they do?</legend>
+                <legend className="mb-1 font-medium text-gray-800">{t("What can they do?")}</legend>
                 <label className="flex cursor-pointer items-start gap-2">
                   <input type="radio" name="role" value="company_viewer" defaultChecked className="mt-1" />
-                  <span><strong>Viewer</strong> — sees the dashboard and data, cannot change anything.</span>
+                  <span><strong>{t("Viewer")}</strong> — {t("sees the dashboard and data, cannot change anything.")}</span>
                 </label>
                 <label className="flex cursor-pointer items-start gap-2">
                   <input type="radio" name="role" value="company_admin" className="mt-1" />
-                  <span><strong>Editor</strong> — also connects sources, uploads files and changes company settings. Cannot delete companies or add people.</span>
+                  <span><strong>{t("Editor")}</strong> — {t("also connects sources, uploads files and changes company settings. Cannot delete companies or add people.")}</span>
                 </label>
               </fieldset>
               <fieldset className="space-y-1.5">
-                <legend className="mb-1 font-medium text-gray-800">Which companies?</legend>
+                <legend className="mb-1 font-medium text-gray-800">{t("Which companies?")}</legend>
                 {ownCompanies.map((c) => (
                   <label key={c.id} className="flex cursor-pointer items-center gap-2">
                     <input type="checkbox" name="company" value={c.id} defaultChecked={ownCompanies.length === 1 || c.id === ctx.company?.id} />
@@ -115,20 +117,20 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                   </label>
                 ))}
               </fieldset>
-              <Button>Give access</Button>
+              <Button>{t("Give access")}</Button>
             </form>
           )}
 
           {team.members.length > 0 && (
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold">People with access</h3>
+              <h3 className="text-sm font-semibold">{t("People with access")}</h3>
               {team.members.map((m) => (
                 <div key={m.userId} className="rounded-lg border border-gray-200 p-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium text-gray-900">{m.email}</span>
                     <form action={removeMemberAction}>
                       <input type="hidden" name="user_id" value={m.userId} />
-                      <button className="text-xs text-red-700 hover:underline">Remove from all companies</button>
+                      <button className="text-xs text-red-700 hover:underline">{t("Remove from all companies")}</button>
                     </form>
                   </div>
                   <ul className="mt-2 divide-y divide-gray-100">
@@ -138,12 +140,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                         <form action={setMemberAccessAction} className="flex items-center gap-2">
                           <input type="hidden" name="user_id" value={m.userId} />
                           <input type="hidden" name="company_id" value={c.id} />
-                          <select name="role" defaultValue={c.role} className="rounded-lg border border-gray-300 px-2 py-1 text-xs" aria-label={`Role in ${c.name}`}>
-                            <option value="company_viewer">Viewer</option>
-                            <option value="company_admin">Editor</option>
-                            <option value="remove">No access</option>
+                          <select name="role" defaultValue={c.role} className="rounded-lg border border-gray-300 px-2 py-1 text-xs" aria-label={t("Role in {name}", { name: c.name })}>
+                            <option value="company_viewer">{t("Viewer")}</option>
+                            <option value="company_admin">{t("Editor")}</option>
+                            <option value="remove">{t("No access")}</option>
                           </select>
-                          <button className="rounded-lg border border-gray-300 px-2 py-1 text-xs hover:bg-gray-50">Save</button>
+                          <button className="rounded-lg border border-gray-300 px-2 py-1 text-xs hover:bg-gray-50">{t("Save")}</button>
                         </form>
                       </li>
                     ))}
@@ -155,17 +157,17 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
           {team.invitations.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-sm font-semibold">Waiting to sign up</h3>
+              <h3 className="text-sm font-semibold">{t("Waiting to sign up")}</h3>
               <ul className="divide-y divide-gray-100 text-sm">
                 {team.invitations.map((i) => (
                   <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                     <span>
-                      <span className="font-medium">{i.email}</span> · {ROLE_LABEL[i.role]} · {i.companies.map((c) => c.name).join(", ")}
-                      <span className="block text-xs text-gray-500">Valid until {i.expiresAt}. Access starts when they sign up with this email.</span>
+                      <span className="font-medium">{i.email}</span> · {t(ROLE_LABEL[i.role])} · {i.companies.map((c) => c.name).join(", ")}
+                      <span className="block text-xs text-gray-500">{t("Valid until {date}. Access starts when they sign up with this email.", { date: i.expiresAt })}</span>
                     </span>
                     <form action={revokeInvitationAction}>
                       <input type="hidden" name="invitation_id" value={i.id} />
-                      <button className="text-xs text-red-700 hover:underline">Cancel</button>
+                      <button className="text-xs text-red-700 hover:underline">{t("Cancel")}</button>
                     </form>
                   </li>
                 ))}
@@ -176,7 +178,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       )}
 
       <details className="rounded-xl border border-gray-200 bg-white p-5" data-testid="advanced">
-        <summary className="cursor-pointer text-base font-semibold">Advanced (administrator / developer)</summary>
+        <summary className="cursor-pointer text-base font-semibold">{t("Advanced (administrator / developer)")}</summary>
         <div className="mt-4 space-y-6 text-sm">
           <div className="flex flex-wrap gap-2">
             <Badge tone={cfg.warehouseMode === "bigquery" ? "green" : "amber"}>Warehouse: {cfg.warehouseMode === "bigquery" ? "BigQuery (real)" : "local simulated (not BigQuery)"}</Badge>

@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getPool } from "@/server/db";
 import { supabaseServer } from "@/server/supabase/server";
 import { loadConfig } from "@/server/config";
+import { isLocale, LOCALE_COOKIE } from "@/lib/i18n";
 
 async function clientIp(): Promise<string> {
   const h = await headers();
@@ -69,6 +70,11 @@ export async function signInAction(form: FormData): Promise<void> {
   const theme = data.user?.user_metadata?.theme;
   if (theme === "light" || theme === "dark" || theme === "system") {
     (await cookies()).set("theme", theme, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production" });
+  }
+  // So does the interface language.
+  const lang = data.user?.user_metadata?.lang;
+  if (isLocale(lang)) {
+    (await cookies()).set(LOCALE_COOKIE, lang, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
   }
   redirect("/app/companies");
 }

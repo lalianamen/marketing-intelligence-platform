@@ -1,3 +1,4 @@
+import { tk } from "@/lib/i18n";
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -85,7 +86,7 @@ export async function loadConnections(supabase: SupabaseClient, companyId: strin
 }
 
 export const PROVIDER_LABEL: Record<string, string> = {
-  csv: "CSV import",
+  csv: tk("CSV import"),
   ga4: "Google Analytics 4",
   google_ads: "Google Ads",
   google_search_console: "Google Search Console",
@@ -97,7 +98,7 @@ export const PROVIDER_LABEL: Record<string, string> = {
 };
 
 export function modeBadge(mode: string): { tone: "green" | "amber" | "blue"; text: string } {
-  if (mode === "live") return { tone: "green", text: "LIVE" };
-  if (mode === "simulated") return { tone: "amber", text: "SIMULATED" };
-  return { tone: "blue", text: "MANUAL UPLOAD" };
+  if (mode === "live") return { tone: "green", text: tk("LIVE") };
+  if (mode === "simulated") return { tone: "amber", text: tk("SIMULATED") };
+  return { tone: "blue", text: tk("MANUAL UPLOAD") };
 }

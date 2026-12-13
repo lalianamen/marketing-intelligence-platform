@@ -7,6 +7,9 @@ import { addDays, localDate } from "@/lib/dates";
 import { MAX_STAGES, PAGE_VIEW, sanitizeStages } from "@/lib/funnel";
 import { Button, Card, EmptyState, LinkButton, Notice } from "@/components/ui";
 import { saveFunnelStagesAction } from "../actions";
+import { getT } from "@/server/i18n";
+import { Rich } from "@/components/Rich";
+import type { TFunction } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +20,7 @@ const PERIODS: Record<string, number | null> = { "30": 30, "90": 90, "180": 180,
 // stored by the platform. People are shown by an anonymous label only.
 export default async function FunnelPage({ searchParams }: { searchParams: Promise<{ period?: string; testers?: string; error?: string; saved?: string; connected?: string; person?: string }> }) {
   const sp = await searchParams;
+  const t = await getT();
   const ctx = await getCompanyContext();
   const cfg = loadConfig();
   const conn = (
@@ -31,10 +35,10 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
   if (!conn || !cfg.tokenEncryptionKey) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-semibold">Funnel</h1>
-        <EmptyState title="See every step from first visit to payment">
-          Connect your Supabase project once. The platform then shows where people came from, which steps they took and who paid.
-          {ctx.access === "manage" && <div className="mt-4"><LinkButton href="/app/connections/app-database">Connect Supabase</LinkButton></div>}
+        <h1 className="text-2xl font-semibold">{t("Funnel")}</h1>
+        <EmptyState title={t("See every step from first visit to payment")}>
+          {t("Connect your Supabase project once. The platform then shows where people came from, which steps they took and who paid.")}
+          {ctx.access === "manage" && <div className="mt-4"><LinkButton href="/app/connections/app-database">{t("Connect Supabase")}</LinkButton></div>}
         </EmptyState>
       </div>
     );
@@ -68,42 +72,41 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
   const qs = (extra: Record<string, string>) => new URLSearchParams({ period: periodKey, ...(excludeTesters ? {} : { testers: "1" }), ...extra }).toString();
   const fmtTime = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
-  const fmtDuration = (min: number | null) => (min === null ? "—" : min < 1 ? "under a minute" : min < 90 ? `${min} min` : min < 60 * 48 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} days`);
+  const fmtDuration = (min: number | null) => (min === null ? "—" : min < 1 ? t("under a minute") : min < 90 ? t("{n} min", { n: min }) : min < 60 * 48 ? t("{n} h", { n: Math.round(min / 60) }) : t("{n} days", { n: Math.round(min / 1440) }));
   const fmtDay = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(new Date(iso)) : "");
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Funnel</h1>
+          <h1 className="text-2xl font-semibold">{t("Funnel")}</h1>
           <p className="text-sm text-gray-600">
-            People who first came in this period, by where they came from, and how far they got. Live from your Supabase project.
+            {t("People who first came in this period, by where they came from, and how far they got. Live from your Supabase project.")}
           </p>
         </div>
         <form className="flex flex-wrap items-center gap-2 text-sm" data-testid="funnel-filters">
           {Object.keys(PERIODS).map((k) => (
             <button key={k} name="period" value={k} className={`rounded-lg border px-3 py-1.5 ${k === periodKey ? "border-brand-300 bg-brand-50 text-brand-700" : "border-gray-300"}`}>
-              {k === "all" ? "All time" : `${k} days`}
+              {k === "all" ? t("All time") : t("{n} days", { n: k })}
             </button>
           ))}
           <label className="ml-2 flex items-center gap-1 text-xs text-gray-600">
-            <input type="checkbox" name="testers" value="1" defaultChecked={!excludeTesters} /> include test accounts
+            <input type="checkbox" name="testers" value="1" defaultChecked={!excludeTesters} /> {t("include test accounts")}
           </label>
         </form>
       </div>
       {sp.connected && (
         <Notice tone="green">
-          Connected. This is your funnel — change the steps at the bottom of the page if they do not fit. To also see daily sign-ups and purchases on the dashboard,{" "}
-          <a className="underline" href={`/app/connections/${conn.id}?setup=1`}>turn on daily updates</a>.
+          <Rich linkClassName="underline" text={t("Connected. This is your funnel — change the steps at the bottom of the page if they do not fit. To also see daily sign-ups and purchases on the dashboard, [turn on daily updates]({href}).", { href: `/app/connections/${conn.id}?setup=1` })} />
         </Notice>
       )}
-      {sp.saved && <Notice tone="green">Steps saved.</Notice>}
-      {sp.error && <Notice tone="red">{sp.error}</Notice>}
-      {problem && <Notice tone="red">Could not read your Supabase project: {problem}</Notice>}
+      {sp.saved && <Notice tone="green">{t("Steps saved.")}</Notice>}
+      {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
+      {problem && <Notice tone="red">{t("Could not read your Supabase project:")} {problem}</Notice>}
 
       {person && timeline && (
-        <Card title={`Path of ${person}`}>
-          <PersonTimeline items={timeline} stages={stages} fmtTime={fmtTime} money={money} back={`/app/funnel?${qs({})}`} />
+        <Card title={t("Path of {person}", { person })}>
+          <PersonTimeline items={timeline} stages={stages} fmtTime={fmtTime} money={money} back={`/app/funnel?${qs({})}`} t={t} />
         </Card>
       )}
 
@@ -114,15 +117,14 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
             return (
               <Notice tone="amber">
                 <span data-testid="biggest-drop">
-                  Most people are lost between <strong>{d.from}</strong> and <strong>{d.to}</strong>: {d.lost.toLocaleString("en-US")} of{" "}
-                  {d.reached.toLocaleString("en-US")} ({pct(d.lost, d.reached)}) did not continue.
-                  {d.lastActions[0] && <> Their most common last action: <strong>{d.lastActions[0].label}</strong>.</>}{" "}
-                  <a className="underline" href="#where-people-stop">See where people stop</a>
+                  <Rich text={t("Most people are lost between **{from}** and **{to}**: {lost} of {reached} ({pct}) did not continue.", { from: d.from, to: d.to, lost: d.lost.toLocaleString("en-US"), reached: d.reached.toLocaleString("en-US"), pct: pct(d.lost, d.reached) })} />
+                  {d.lastActions[0] && <> <Rich text={t("Their most common last action: **{action}**.", { action: d.lastActions[0].label })} /></>}{" "}
+                  <a className="underline" href="#where-people-stop">{t("See where people stop")}</a>
                 </span>
               </Notice>
             );
           })()}
-          <Card title="Steps">
+          <Card title={t("Steps")}>
             <ol className="space-y-2" data-testid="funnel-steps">
               {result.stages.map((label, i) => {
                 const n = result!.totals[i]!;
@@ -135,36 +137,35 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
                     </span>
                     <span className="text-right tabular-nums">
                       <strong>{n.toLocaleString("en-US")}</strong>
-                      {i > 0 && <span className="ml-1 text-xs text-gray-500">{pct(n, result!.totals[i - 1]!)} of previous</span>}
+                      {i > 0 && <span className="ml-1 text-xs text-gray-500">{t("{pct} of previous", { pct: pct(n, result!.totals[i - 1]!) })}</span>}
                     </span>
                   </li>
                 );
               })}
             </ol>
             <p className="mt-3 text-xs text-gray-500">
-              Revenue from these people: <strong>{money(result.byChannel.reduce((a, c) => a + c.revenue, 0))}</strong>
-              {result.medianDaysToLast !== null && <> · typical time from first visit to “{result.stages.at(-1)}”: <strong>{result.medianDaysToLast} days</strong></>}
-              . A step counts only if the earlier steps were reached too.
+              <Rich text={t("Revenue from these people: **{money}**", { money: money(result.byChannel.reduce((a, c) => a + c.revenue, 0)) })} />
+              {result.medianDaysToLast !== null && <> · <Rich text={t("typical time from first visit to “{step}”: **{n} days**", { step: result.stages.at(-1) ?? "", n: result.medianDaysToLast })} /></>}
+              . {t("A step counts only if the earlier steps were reached too.")}
             </p>
           </Card>
 
           <section id="where-people-stop">
-            <Card title="Where people stop">
+            <Card title={t("Where people stop")}>
               <p className="mb-3 text-xs text-gray-500">
-                For each step: people who reached it but not the next one — what they did last before leaving, which page they had come in on, and how long they
-                stayed. Look for one action or page that stands out: that is the bottleneck.
+                {t("For each step: people who reached it but not the next one — what they did last before leaving, which page they had come in on, and how long they stayed. Look for one action or page that stands out: that is the bottleneck.")}
               </p>
               <div className="space-y-4" data-testid="dropoffs">
                 {result.dropoffs.map((d, i) => (
                   <details key={i} open={i === result!.biggestDrop} className={`rounded-lg border p-3 ${i === result!.biggestDrop ? "border-amber-300 bg-amber-50/40" : "border-gray-200"}`}>
                     <summary className="cursor-pointer text-sm">
-                      <strong>{d.from} → {d.to}</strong>: lost {d.lost.toLocaleString("en-US")} of {d.reached.toLocaleString("en-US")} ({pct(d.lost, d.reached)})
-                      {d.medianMinutes !== null && <span className="text-gray-500"> · typically left {fmtDuration(d.medianMinutes)} after their first visit</span>}
+                      <strong>{d.from} → {d.to}</strong>: {t("lost {lost} of {reached} ({pct})", { lost: d.lost.toLocaleString("en-US"), reached: d.reached.toLocaleString("en-US"), pct: pct(d.lost, d.reached) })}
+                      {d.medianMinutes !== null && <span className="text-gray-500"> · {t("typically left {time} after their first visit", { time: fmtDuration(d.medianMinutes) })}</span>}
                     </summary>
                     {d.lost > 0 && (
                       <div className="mt-3 grid gap-4 md:grid-cols-2">
-                        <TopList title="Last action before leaving" items={d.lastActions} total={d.lost} />
-                        <TopList title="First page they opened" items={d.landings} total={d.lost} />
+                        <TopList title={t("Last action before leaving")} items={d.lastActions} total={d.lost} />
+                        <TopList title={t("First page they opened")} items={d.landings} total={d.lost} />
                       </div>
                     )}
                   </details>
@@ -173,22 +174,22 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
             </Card>
           </section>
 
-          <FunnelTable title="By first page (where they came in)" rows={result.byLanding.map((r) => ({ name: r.landing, counts: r.counts, revenue: r.revenue }))} stages={result.stages} money={money} pct={pct} />
-          <FunnelTable title="By channel" rows={result.byChannel.map((r) => ({ name: r.channel, counts: r.counts, revenue: r.revenue }))} stages={result.stages} money={money} pct={pct} />
-          <FunnelTable title="By source (first site they came from)" rows={result.bySource.map((r) => ({ name: r.source, sub: r.channel, counts: r.counts, revenue: r.revenue }))} stages={result.stages} money={money} pct={pct} />
+          <FunnelTable title={t("By first page (where they came in)")} rows={result.byLanding.map((r) => ({ name: r.landing, counts: r.counts, revenue: r.revenue }))} stages={result.stages} money={money} pct={pct} t={t} />
+          <FunnelTable title={t("By channel")} rows={result.byChannel.map((r) => ({ name: r.channel, counts: r.counts, revenue: r.revenue }))} stages={result.stages} money={money} pct={pct} t={t} />
+          <FunnelTable title={t("By source (first site they came from)")} rows={result.bySource.map((r) => ({ name: r.source, sub: r.channel, counts: r.counts, revenue: r.revenue }))} stages={result.stages} money={money} pct={pct} t={t} />
 
-          <Card title={`People (${Math.min(result.people.length, 200)} who got furthest)`}>
-            <p className="mb-2 text-xs text-gray-500">Anonymous labels — no names or emails leave your database. Click a label to see that person&apos;s whole path.</p>
+          <Card title={t("People ({n} who got furthest)", { n: Math.min(result.people.length, 200) })}>
+            <p className="mb-2 text-xs text-gray-500">{t("Anonymous labels — no names or emails leave your database. Click a label to see that person's whole path.")}</p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs" data-testid="funnel-people">
                 <thead className="text-gray-500">
                   <tr>
-                    <th className="py-1 pr-3">Person</th>
-                    <th className="pr-3">Came from</th>
-                    <th className="pr-3">First page</th>
+                    <th className="py-1 pr-3">{t("Person")}</th>
+                    <th className="pr-3">{t("Came from")}</th>
+                    <th className="pr-3">{t("First page")}</th>
                     {result.stages.map((s) => <th key={s} className="pr-3">{s}</th>)}
-                    <th className="pr-3">Last action</th>
-                    <th className="text-right">Paid</th>
+                    <th className="pr-3">{t("Last action")}</th>
+                    <th className="text-right">{t("Paid")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -211,21 +212,21 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
 
       {ctx.access === "manage" && (
         <details id="stages" className="rounded-xl border border-gray-200 bg-white p-5 text-sm">
-          <summary className="cursor-pointer font-semibold">Change the steps</summary>
+          <summary className="cursor-pointer font-semibold">{t("Change the steps")}</summary>
           <form action={saveFunnelStagesAction} className="mt-3 space-y-2">
             <input type="hidden" name="connection_id" value={conn.id} />
             <p className="text-xs text-gray-500">
-              Each step is reached by any of its events (separate with commas). <code>{PAGE_VIEW}</code> = opened any page. Events in your app: {events.slice(0, 60).join(", ") || "—"}
+              <Rich text={t("Each step is reached by any of its events (separate with commas). `{pv}` = opened any page. Events in your app: {events}", { pv: PAGE_VIEW, events: events.slice(0, 60).join(", ") || "—" })} />
             </p>
             {Array.from({ length: MAX_STAGES }, (_, i) => (
               <div key={i} className="grid grid-cols-[2rem_10rem_1fr] items-center gap-2">
                 <span className="text-xs text-gray-500">{i + 1}.</span>
-                <input name={`label_${i}`} defaultValue={stages[i]?.label ?? ""} placeholder="Step name" maxLength={40} className="rounded-lg border border-gray-300 px-2 py-1" />
-                <input name={`events_${i}`} defaultValue={stages[i]?.events.join(", ") ?? ""} placeholder="event names" className="rounded-lg border border-gray-300 px-2 py-1 font-mono text-xs" list="app-events" />
+                <input name={`label_${i}`} defaultValue={stages[i]?.label ?? ""} placeholder={t("Step name")} maxLength={40} className="rounded-lg border border-gray-300 px-2 py-1" />
+                <input name={`events_${i}`} defaultValue={stages[i]?.events.join(", ") ?? ""} placeholder={t("event names")} className="rounded-lg border border-gray-300 px-2 py-1 font-mono text-xs" list="app-events" />
               </div>
             ))}
             <datalist id="app-events">{[PAGE_VIEW, ...events].map((e) => <option key={e} value={e} />)}</datalist>
-            <Button variant="secondary">Save steps</Button>
+            <Button variant="secondary">{t("Save steps")}</Button>
           </form>
         </details>
       )}
@@ -233,7 +234,8 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
   );
 }
 
-function FunnelTable({ title, rows, stages, money, pct }: {
+function FunnelTable({ title, rows, stages, money, pct, t }: {
+  t: TFunction;
   title: string;
   rows: { name: string; sub?: string; counts: number[]; revenue: number }[];
   stages: string[];
@@ -248,8 +250,8 @@ function FunnelTable({ title, rows, stages, money, pct }: {
             <tr>
               <th className="py-1 pr-3" />
               {stages.map((s) => <th key={s} className="pr-3 text-right">{s}</th>)}
-              <th className="pr-3 text-right">Overall</th>
-              <th className="text-right">Revenue</th>
+              <th className="pr-3 text-right">{t("Overall")}</th>
+              <th className="text-right">{t("Revenue")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -293,21 +295,22 @@ function TopList({ title, items, total }: { title: string; items: { label: strin
   );
 }
 
-function PersonTimeline({ items, stages, fmtTime, money, back }: {
+function PersonTimeline({ items, stages, fmtTime, money, back, t }: {
+  t: TFunction;
   items: TimelineItem[];
   stages: { label: string; events: string[] }[];
   fmtTime: (iso: string) => string;
   money: (v: number) => string;
   back: string;
 }) {
-  if (items.length === 0) return <p className="text-sm text-gray-500">Nothing found for this person. <a className="underline" href={back}>Back</a></p>;
+  if (items.length === 0) return <p className="text-sm text-gray-500">{t("Nothing found for this person.")} <a className="underline" href={back}>{t("Back")}</a></p>;
   const stageOf = (kind: string) => stages.find((s) => s.events.includes(kind === "page" ? PAGE_VIEW : kind))?.label;
   const seen = new Set<string>();
   const first = Date.parse(items[0]!.at);
   return (
     <div data-testid="person-timeline">
       <p className="mb-3 text-xs text-gray-500">
-        {items.length} actions · first {fmtTime(items[0]!.at)} · last {fmtTime(items.at(-1)!.at)} · <a className="underline" href={back}>close</a>
+        {t("{n} actions · first {first} · last {last}", { n: items.length, first: fmtTime(items[0]!.at), last: fmtTime(items.at(-1)!.at) })} · <a className="underline" href={back}>{t("close")}</a>
       </p>
       <ol className="space-y-1 border-l-2 border-gray-200 pl-4 text-sm">
         {items.map((it, i) => {
@@ -317,13 +320,13 @@ function PersonTimeline({ items, stages, fmtTime, money, back }: {
           const gapH = (Date.parse(it.at) - prev) / 3_600_000;
           return (
             <li key={i}>
-              {gapH >= 6 && <p className="my-1 text-xs text-gray-400">— {gapH >= 48 ? `${Math.round(gapH / 24)} days` : `${Math.round(gapH)} h`} later —</p>}
+              {gapH >= 6 && <p className="my-1 text-xs text-gray-400">— {gapH >= 48 ? t("{n} days later", { n: Math.round(gapH / 24) }) : t("{n} h later", { n: Math.round(gapH) })} —</p>}
               <span className="mr-2 text-xs tabular-nums text-gray-500">{fmtTime(it.at)}</span>
-              {it.kind === "page" ? <>opened <span className="font-mono">{it.path ?? "?"}</span></> : <span className="font-medium">{it.kind}</span>}
-              {it.refHost && <span className="text-xs text-gray-500"> · from {it.refHost}</span>}
-              {it.src && <span className="text-xs text-gray-500"> · label {it.src}</span>}
+              {it.kind === "page" ? <>{t("opened")} <span className="font-mono">{it.path ?? "?"}</span></> : <span className="font-medium">{it.kind}</span>}
+              {it.refHost && <span className="text-xs text-gray-500"> · {t("from")} {it.refHost}</span>}
+              {it.src && <span className="text-xs text-gray-500"> · {t("label")} {it.src}</span>}
               {it.amount !== null && it.amount !== 0 && <span className="text-xs text-gray-700"> · {money(it.amount)}</span>}
-              {newStage && <span className="ml-2 rounded bg-brand-50 px-1.5 py-0.5 text-xs text-brand-700">step: {newStage}</span>}
+              {newStage && <span className="ml-2 rounded bg-brand-50 px-1.5 py-0.5 text-xs text-brand-700">{t("step:")} {newStage}</span>}
             </li>
           );
         })}

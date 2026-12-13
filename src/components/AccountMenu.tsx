@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useT } from "./I18nProvider";
 
 /** Header account menu: shows who is signed in, with account settings and log out. Closes on outside click or Escape. */
 export function AccountMenu({ email, workspace }: { email: string; workspace: string }) {
   const initial = (email[0] ?? "?").toUpperCase();
   const ref = useRef<HTMLDetailsElement>(null);
+  const t = useT();
   useEffect(() => {
     const close = (e: Event) => {
       const el = ref.current;
@@ -28,15 +30,15 @@ export function AccountMenu({ email, workspace }: { email: string; workspace: st
       </summary>
       <div className="absolute right-0 z-20 mt-2 w-64 rounded-xl border border-gray-200 bg-white p-2 shadow-lg">
         <div className="border-b border-gray-100 px-3 pb-2 pt-1">
-          <p className="text-xs text-gray-500">Signed in as</p>
+          <p className="text-xs text-gray-500">{t("Signed in as")}</p>
           <p className="truncate text-sm font-medium text-gray-900">{email}</p>
-          <p className="truncate text-xs text-gray-500">Workspace: {workspace}</p>
+          <p className="truncate text-xs text-gray-500">{t("Workspace:")} {workspace}</p>
         </div>
-        <a href="/app/account" className="mt-1 block rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-100">Account settings</a>
-        <a href="/app/account#users" className="block rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-100">Users and access</a>
-        <a href="/app/companies" className="block rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-100">All companies</a>
+        <a href="/app/account" className="mt-1 block rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-100">{t("Account settings")}</a>
+        <a href="/app/account#users" className="block rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-100">{t("Users and access")}</a>
+        <a href="/app/companies" className="block rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-100">{t("All companies")}</a>
         <form action="/auth/signout" method="post">
-          <button className="block w-full rounded-lg px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100">Log out</button>
+          <button className="block w-full rounded-lg px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100">{t("Log out")}</button>
         </form>
       </div>
     </details>
