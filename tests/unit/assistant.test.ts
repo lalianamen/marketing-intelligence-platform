@@ -42,6 +42,9 @@ describe("Assistant providers", () => {
     expect(looksLikeKey("gemini", "AQ.Ab8RN6" + "x".repeat(40))).toBe(true);
     expect(looksLikeKey("gemini", "short")).toBe(false);
     expect(looksLikeKey("gemini", "AQ.Ab8 RN6" + "x".repeat(40))).toBe(false);
+    expect(looksLikeKey("deepseek", "sk-" + "a1".repeat(16))).toBe(true);
+    expect(looksLikeKey("xai", "xai-" + "x".repeat(60))).toBe(true);
+    expect(looksLikeKey("qwen", "sk-" + "e".repeat(32))).toBe(true);
     expect(looksLikeKey("vercel", "x".repeat(30))).toBe(true);
   });
 });
@@ -349,6 +352,29 @@ const chunk = (delta: Record<string, unknown>, finish: string | null = null) => 
 describe("ChatGPT / Gemini / OpenRouter / Vercel AI Gateway chat loop", () => {
   const base = { history: [], tools: TOOLS, depth: "normal" as const, emit: () => {} };
 
+  it("DeepSeek, Grok and Qwen: own addresses and thinking fields; DeepSeek reasoning_content goes back with its tool call", async () => {
+    const run = async (provider: "deepseek" | "xai" | "qwen", depth: "normal" | "max", script: Parameters<typeof fakeFetch>[0]) => {
+      const { fn, calls } = fakeFetch(script);
+      const r = await makeCompatChat(provider, "k", fn)({ ...base, depth, model: "m", userContent: "Q", deadline: Date.now() + 60_000, runTool: vi.fn(async () => "{}"), options: NO_OPTIONS });
+      return { calls, r };
+    };
+    const ds = await run("deepseek", "max", [
+      [chunk({ role: "assistant", reasoning_content: "Check data." }), chunk({ tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "list_metrics", arguments: "{}" } }] }, "tool_calls")],
+      [chunk({ content: "Done." }, "stop")],
+    ]);
+    expect(ds.calls[0]!.url).toBe("https://api.deepseek.com/chat/completions");
+    expect(ds.calls[0]!.body.thinking).toEqual({ type: "enabled" });
+    expect(ds.calls[0]!.body.reasoning_effort).toBe("max");
+    expect((ds.calls[1]!.body.messages as { reasoning_content?: string }[])[2]!.reasoning_content).toBe("Check data.");
+    const x = await run("xai", "max", [[chunk({ content: "ok" }, "stop")]]);
+    expect(x.calls[0]!.url).toBe("https://api.x.ai/v1/chat/completions");
+    expect(x.calls[0]!.body.reasoning_effort).toBe("xhigh");
+    const q = await run("qwen", "normal", [{ status: 400, error: "enable_thinking is not supported by this model" }, [chunk({ content: "ok" }, "stop")]]);
+    expect(q.calls[0]!.url).toBe("https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions");
+    expect(q.calls[0]!.body.enable_thinking).toBe(true);
+    expect(q.calls[1]!.body.enable_thinking).toBeUndefined();
+  });
+
   it("joins streamed tool calls, keeps provider fields (Gemini signatures, reasoning), runs tools, and returns the turn append-only", async () => {
     const { fn, calls } = fakeFetch([
       [
@@ -458,11 +484,28 @@ describe("Keys and model lists", () => {
     expect(await verifyKey("gemini", "k", json({}, 500))).toBe("unreachable");
   });
 
+  it("checks a key with a tiny answer where the provider has no model list", async () => {
+    const seen: { url: string; body?: string }[] = [];
+    const f = (status: number) =>
+      (async (url: string, init?: RequestInit) => {
+        seen.push({ url, body: init?.body as string | undefined });
+        return new Response("{}", { status: url.endsWith("/models") ? 404 : status });
+      }) as unknown as typeof fetch;
+    expect(await verifyKey("qwen", "k", f(200))).toBe("ok");
+    expect(seen[1]!.url).toBe("https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions");
+    expect(JSON.parse(seen[1]!.body!)).toMatchObject({ model: "qwen3.8-flash", max_tokens: 1, enable_thinking: false });
+    expect(await verifyKey("qwen", "k", f(401))).toBe("invalid");
+    expect(await verifyKey("qwen", "k", f(429))).toBe("ok");
+    expect((await listModels("qwen", "k", json({}, 404))).map((m) => m.id)).toEqual(["qwen3.8-max", "qwen3.7-plus", "qwen3.8-flash"]);
+  });
+
   it("lists only chat models that can use tools, suggested ones first", async () => {
     const openai = await listModels("openai", "k", json({ data: [{ id: "gpt-6.2-sol" }, { id: "text-embedding-4" }, { id: "gpt-6-realtime" }, { id: "gpt-6.2-astra" }, { id: "gpt-5.5" }] }));
     expect(openai.map((m) => m.id)).toEqual(["gpt-6.2-astra", "gpt-6.2-sol", "gpt-5.5"]);
     const gemini = await listModels("gemini", "k", json({ data: [{ id: "models/gemini-4-hydrogen" }, { id: "models/gemini-3.8-flash" }, { id: "models/gemini-embedding-2" }] }));
     expect(gemini.map((m) => m.id)).toEqual(["gemini-3.8-flash", "gemini-4-hydrogen"]);
+    const grok = await listModels("xai", "k", json({ data: [{ id: "grok-imagine-image" }, { id: "grok-4.1-fast" }, { id: "grok-4.7" }] }));
+    expect(grok.map((m) => m.id)).toEqual(["grok-4.7", "grok-4.1-fast"]);
     const or = await listModels(
       "openrouter",
       "k",

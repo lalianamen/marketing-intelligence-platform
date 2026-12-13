@@ -199,6 +199,14 @@ describe("Several AIs per person", () => {
     await deleteAiKey(pool, viewer.id, "gemini");
   });
 
+  it("takes the newer direct AIs (DeepSeek, Grok, Qwen)", async () => {
+    for (const p of ["deepseek", "xai", "qwen"] as const) {
+      await saveAiKey(pool, cfg.tokenEncryptionKey!, viewer.id, p, `fixture-${p}-` + "k".repeat(30)); // secret-scan:allow-fixture
+      expect(await getAiKey(pool, cfg.tokenEncryptionKey!, viewer.id, p)).toBe(`fixture-${p}-` + "k".repeat(30));
+      await deleteAiKey(pool, viewer.id, p);
+    }
+  });
+
   it("refuses unknown providers in the database too", async () => {
     await expect(pool.query(`insert into public.user_ai_credentials (user_id, provider, ciphertext, key_hint) values ($1, 'nope', 'x', 'x')`, [viewer.id])).rejects.toThrow();
   });

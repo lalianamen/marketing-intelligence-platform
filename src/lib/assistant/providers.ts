@@ -5,7 +5,7 @@
 //                 to pay, small markup, and some special features of each AI are not available.
 // The page, the key storage, the settings and the data tools are the same for all of them.
 
-export type ProviderId = "anthropic" | "openai" | "gemini" | "openrouter" | "vercel";
+export type ProviderId = "anthropic" | "openai" | "gemini" | "deepseek" | "xai" | "qwen" | "openrouter" | "vercel";
 
 export interface ModelOption {
   id: string;
@@ -82,6 +82,55 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
       { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite", note: "Cheapest." },
     ],
     defaultModel: "gemini-3.8-flash",
+    extras: "Platform data and your instructions. Web search, code and connectors: not yet (use Claude for those).",
+  },
+  deepseek: {
+    id: "deepseek",
+    label: "DeepSeek",
+    company: "DeepSeek",
+    kind: "direct",
+    blurb: "DeepSeek directly. Strong step-by-step reasoning for little money.",
+    keyUrl: "https://platform.deepseek.com/api_keys",
+    keyPlaceholder: "sk-…",
+    steps: ["Sign in to the DeepSeek Platform.", "Top up your balance.", "Create new API key → Copy."],
+    models: [
+      { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", note: "DeepSeek's smartest." },
+      { id: "deepseek-flash", label: "DeepSeek Flash", note: "Fast and very cheap." },
+    ],
+    defaultModel: "deepseek-v4-pro",
+    extras: "Platform data and your instructions. Web search, code and connectors: not yet (use Claude for those).",
+  },
+  xai: {
+    id: "xai",
+    label: "Grok",
+    company: "xAI",
+    kind: "direct",
+    blurb: "xAI's Grok directly, billed by xAI.",
+    keyUrl: "https://console.x.ai/team/default/api-keys",
+    keyPlaceholder: "xai-…",
+    steps: ["Sign in to the xAI Console.", "Add credits under Billing.", "API Keys → Create API key → Copy."],
+    models: [
+      { id: "grok-4.7", label: "Grok 4.7", note: "xAI's smartest." },
+      { id: "grok-4.1-fast", label: "Grok 4.1 Fast", note: "Cheapest." },
+    ],
+    defaultModel: "grok-4.7",
+    extras: "Platform data and your instructions. Web search, code and connectors: not yet (use Claude for those).",
+  },
+  qwen: {
+    id: "qwen",
+    label: "Qwen",
+    company: "Alibaba Cloud",
+    kind: "direct",
+    blurb: "Alibaba's Qwen directly (Model Studio, international).",
+    keyUrl: "https://modelstudio.console.alibabacloud.com/?tab=playground#/api-key",
+    keyPlaceholder: "sk-…",
+    steps: ["Sign in to Alibaba Cloud Model Studio and accept its terms.", "Pick the Singapore (international) region.", "API Key → Create API key → Copy."],
+    models: [
+      { id: "qwen3.8-max", label: "Qwen 3.8 Max", note: "Qwen's smartest." },
+      { id: "qwen3.7-plus", label: "Qwen 3.7 Plus", note: "Good balance of quality and price." },
+      { id: "qwen3.8-flash", label: "Qwen 3.8 Flash", note: "Fast and cheap." },
+    ],
+    defaultModel: "qwen3.8-max",
     extras: "Platform data and your instructions. Web search, code and connectors: not yet (use Claude for those).",
   },
   openrouter: {
