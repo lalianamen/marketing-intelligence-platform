@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { defaultVoiceLanguage, joinDictation, VOICE_LANGUAGES } from "@/lib/assistant/voice";
+import { tk } from "@/lib/i18n";
+import { useLocale, useT } from "./I18nProvider";
 
 // Microphone button for the Assistant: speech becomes text in the question box (the person
 // checks it and presses Ask). Uses the browser's speech recognition; hidden where there is none
@@ -35,16 +37,18 @@ function recognitionCtor(): RecognitionCtor | null {
 }
 
 const ERRORS: Record<string, string> = {
-  "not-allowed": "Allow the microphone for this site in the browser to use voice input.",
-  "service-not-allowed": "Allow the microphone for this site in the browser to use voice input.",
-  "audio-capture": "No microphone found.",
-  network: "Voice input needs an internet connection.",
-  "language-not-supported": "This browser cannot recognize this language. Try Chrome.",
+  "not-allowed": tk("Allow the microphone for this site in the browser to use voice input."),
+  "service-not-allowed": tk("Allow the microphone for this site in the browser to use voice input."),
+  "audio-capture": tk("No microphone found."),
+  network: tk("Voice input needs an internet connection."),
+  "language-not-supported": tk("This browser cannot recognize this language. Try Chrome."),
 };
 
 export function VoiceInput({ value, onChange, disabled }: { value: string; onChange: (text: string) => void; disabled?: boolean }) {
   const [supported, setSupported] = useState(false);
   const [lang, setLang] = useState("en-US");
+  const t = useT();
+  const locale = useLocale();
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const recRef = useRef<Recognition | null>(null);
@@ -54,7 +58,7 @@ export function VoiceInput({ value, onChange, disabled }: { value: string; onCha
   useEffect(() => {
     setSupported(recognitionCtor() !== null);
     const saved = window.localStorage.getItem(LANG_STORE);
-    setLang(saved && VOICE_LANGUAGES.some((l) => l.code === saved) ? saved : defaultVoiceLanguage(navigator.languages ?? [navigator.language]));
+    setLang(saved && VOICE_LANGUAGES.some((l) => l.code === saved) ? saved : defaultVoiceLanguage([...(locale !== "en" ? [locale] : []), ...(navigator.languages ?? [navigator.language])]));
     return () => recRef.current?.stop();
   }, []);
 
@@ -84,7 +88,7 @@ export function VoiceInput({ value, onChange, disabled }: { value: string; onCha
       onChange(joinDictation(baseRef.current, finalRef.current, interim));
     };
     rec.onerror = (e) => {
-      if (e.error !== "no-speech" && e.error !== "aborted") setError(ERRORS[e.error] ?? "Voice input stopped. Please try again.");
+      if (e.error !== "no-speech" && e.error !== "aborted") setError(ERRORS[e.error] ?? tk("Voice input stopped. Please try again."));
     };
     rec.onend = () => {
       setListening(false);
@@ -95,7 +99,7 @@ export function VoiceInput({ value, onChange, disabled }: { value: string; onCha
       rec.start();
       setListening(true);
     } catch {
-      setError("Voice input could not start. Please try again.");
+      setError(tk("Voice input could not start. Please try again."));
     }
   }
 
@@ -110,7 +114,7 @@ export function VoiceInput({ value, onChange, disabled }: { value: string; onCha
         <select
           value={lang}
           onChange={(e) => pickLang(e.target.value)}
-          aria-label="Voice language"
+          aria-label={t("Voice language")}
           className="rounded-lg border border-gray-300 px-1.5 py-2 text-xs"
           data-testid="voice-lang"
         >
@@ -123,7 +127,7 @@ export function VoiceInput({ value, onChange, disabled }: { value: string; onCha
           onClick={listening ? stop : start}
           disabled={disabled && !listening}
           aria-pressed={listening}
-          title={listening ? "Stop" : "Speak your question"}
+          title={listening ? t("Stop") : t("Speak your question")}
           data-testid="voice-button"
           className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ring-1 disabled:opacity-50 ${
             listening ? "animate-pulse bg-red-600 text-white ring-red-600" : "bg-white text-gray-700 ring-gray-300 hover:bg-gray-50"
@@ -133,11 +137,11 @@ export function VoiceInput({ value, onChange, disabled }: { value: string; onCha
             <rect x="9" y="3" width="6" height="11" rx="3" />
             <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
           </svg>
-          <span className="sr-only">{listening ? "Stop voice input" : "Voice input"}</span>
+          <span className="sr-only">{listening ? t("Stop voice input") : t("Voice input")}</span>
         </button>
       </div>
-      {listening && <span className="text-xs text-red-700">Listening… press again to stop</span>}
-      {error && <span className="max-w-xs text-right text-xs text-red-700">{error}</span>}
+      {listening && <span className="text-xs text-red-700">{t("Listening… press again to stop")}</span>}
+      {error && <span className="max-w-xs text-right text-xs text-red-700">{t(error)}</span>}
     </div>
   );
 }

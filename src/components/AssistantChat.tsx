@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { ModelOption, ProviderId } from "@/lib/assistant/providers";
 import { VoiceInput } from "./VoiceInput";
+import { tk } from "@/lib/i18n";
+import { useT } from "./I18nProvider";
 
 // The Assistant's chat window. One shared conversation for every AI the person connected:
-// switching AI keeps it, and in "Discussion" mode several AIs answer in turn, question each
+// switching AI keeps it, and in t("Discussion") mode several AIs answer in turn, question each
 // other and the person can step in at any time. The conversation lives in this browser tab
 // only; nothing is stored on the platform.
 
@@ -43,21 +45,21 @@ export interface ChatProvider {
 }
 
 const EXAMPLES = [
-  "What changed in the last 28 days compared to the 28 days before?",
-  "Which traffic source brings the most sales?",
-  "Where do people drop off before paying?",
-  "Is all my data up to date?",
+  tk("What changed in the last 28 days compared to the 28 days before?"),
+  tk("Which traffic source brings the most sales?"),
+  tk("Where do people drop off before paying?"),
+  tk("Is all my data up to date?"),
 ];
 
 const PROVIDER_STORE = "mip_assistant_provider";
 const MODEL_STORE = "mip_assistant_model";
 const DONE = "[[DONE]]";
 const STEP_NAMES: Record<string, string> = {
-  list_metrics: "Looked up which numbers exist",
-  get_metrics: "Calculated numbers",
-  get_campaigns: "Read campaigns",
-  get_funnel: "Read the funnel",
-  get_data_status: "Checked data freshness",
+  list_metrics: tk("Looked up which numbers exist"),
+  get_metrics: tk("Calculated numbers"),
+  get_campaigns: tk("Read campaigns"),
+  get_funnel: tk("Read the funnel"),
+  get_data_status: tk("Checked data freshness"),
 };
 
 let nextId = 1;
@@ -68,6 +70,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
   );
   const [primary, setPrimary] = useState<Slot>({ provider: providers[0]!.id, model: providers[0]!.defaultModel });
   const [mode, setMode] = useState<"single" | "discussion">("single");
+  const t = useT();
   const [partners, setPartners] = useState<Slot[]>([]);
   const [rounds, setRounds] = useState(3);
   const [messages, setMessagesState] = useState<Msg[]>([]);
@@ -218,7 +221,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
         });
         if (!res.ok || !res.body) {
           const err = (await res.json().catch(() => null)) as { error?: string } | null;
-          fail(err?.error ?? "Something went wrong. Please try again.");
+          fail(t(err?.error ?? "Something went wrong. Please try again."));
           return { ok: false, text };
         }
         const reader = res.body.getReader();
@@ -248,17 +251,18 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
               image?: boolean;
             };
             if (ev.type === "text" && ev.text) {
-              const t = ev.text;
-              text += t;
+              const chunk = ev.text;
+              text += chunk;
               setStatus(null);
-              patch(id, (m) => ({ ...m, text: m.text + t }));
+              patch(id, (m) => ({ ...m, text: m.text + chunk }));
             } else if (ev.type === "thinking" && ev.text) {
-              const t = ev.text;
-              patch(id, (m) => ({ ...m, thinking: (m.thinking ?? "") + t }));
+              const chunk = ev.text;
+              patch(id, (m) => ({ ...m, thinking: (m.thinking ?? "") + chunk }));
             } else if (ev.type === "tool" && ev.name) {
-              const step = STEP_NAMES[ev.name] ?? ev.name;
+              const known = STEP_NAMES[ev.name];
+              const step = known ? t(known) : ev.name;
               patch(id, (m) => ({ ...m, steps: [...(m.steps ?? []), step] }));
-            } else if (ev.type === "status" && ev.text) setStatus(`${label}: ${ev.text}`);
+            } else if (ev.type === "status" && ev.text) setStatus(`${label}: ${t(ev.text)}`);
             else if (ev.type === "file" && ev.fileId) {
               const f = { id: ev.fileId, name: ev.name ?? "file", image: ev.image === true };
               patch(id, (m) => ({ ...m, files: [...(m.files ?? []), f] }));
@@ -270,21 +274,21 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
               more = ev.more === true;
               finished = true;
             } else if (ev.type === "error") {
-              fail(ev.message ?? "Something went wrong. Please try again.");
+              fail(t(ev.message ?? "Something went wrong. Please try again."));
               return { ok: false, text };
             }
           }
         }
         if (!finished) {
-          fail("The connection was interrupted. Please ask again.");
+          fail(t("The connection was interrupted. Please ask again."));
           return { ok: false, text };
         }
         if (!more) return { ok: true, text };
-        setStatus(`${label}: Continuing the analysis`);
+        setStatus(`${label}: ${t("Continuing the analysis")}`);
       }
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") fail("Stopped.");
-      else fail("The connection was interrupted. Please ask again.");
+      if (err instanceof DOMException && err.name === "AbortError") fail(t("Stopped."));
+      else fail(t("The connection was interrupted. Please ask again."));
       return { ok: false, text };
     }
   }
@@ -301,7 +305,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
       for (let i = 0; i < team.length; i++) {
         if (stopRef.current) break outer;
         if (failed.has(i)) continue;
-        setStatus(`Round ${r + 1} of ${roundCount} · ${labels[i]}`);
+        setStatus(`${t("Round {n} of {total}", { n: r + 1, total: roundCount })} · ${labels[i]}`);
         const res = await runTurn(team[i]!, labels[i]!, labels.filter((_, j) => j !== i && !failed.has(j)));
         if (stopRef.current) break outer;
         if (!res.ok) {
@@ -332,7 +336,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
   async function run(fn: () => Promise<void>) {
     stopRef.current = false;
     setBusy(true);
-    setStatus("Starting");
+    setStatus(t("Starting"));
     try {
       await fn();
     } finally {
@@ -376,46 +380,46 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="inline-flex overflow-hidden rounded-lg ring-1 ring-gray-300" role="group">
-            <button type="button" onClick={() => setMode("single")} disabled={busy} className={`px-2.5 py-1 text-xs ${mode === "single" ? "bg-brand-600 text-white" : "text-gray-700 hover:bg-gray-50"}`} data-testid="mode-single">One AI</button>
-            <button type="button" onClick={startDiscussionMode} disabled={busy} className={`px-2.5 py-1 text-xs ${mode === "discussion" ? "bg-brand-600 text-white" : "text-gray-700 hover:bg-gray-50"}`} data-testid="mode-discussion">Discussion</button>
+            <button type="button" onClick={() => setMode("single")} disabled={busy} className={`px-2.5 py-1 text-xs ${mode === "single" ? "bg-brand-600 text-white" : "text-gray-700 hover:bg-gray-50"}`} data-testid="mode-single">{t("One AI")}</button>
+            <button type="button" onClick={startDiscussionMode} disabled={busy} className={`px-2.5 py-1 text-xs ${mode === "discussion" ? "bg-brand-600 text-white" : "text-gray-700 hover:bg-gray-50"}`} data-testid="mode-discussion">{t("Discussion")}</button>
           </span>
           <span className="text-gray-600">AI</span>
           <SlotPicker slot={primary} onChange={pickPrimary} testid="assistant" />
-          {current?.note && mode === "single" && <span className="hidden text-xs text-gray-500 xl:inline">{current.note}</span>}
+          {current?.note && mode === "single" && <span className="hidden text-xs text-gray-500 xl:inline">{t(current.note)}</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-sm">
-            <span className="text-gray-600">Depth</span>
+            <span className="text-gray-600">{t("Depth")}</span>
             <select value={depth} onChange={(e) => setDepth(e.target.value as "normal" | "deep" | "max")} className="rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="assistant-depth">
-              <option value="normal">Normal</option>
-              <option value="deep">Deep analysis</option>
-              <option value="max">Maximum (slowest)</option>
+              <option value="normal">{t("Normal")}</option>
+              <option value="deep">{t("Deep analysis")}</option>
+              <option value="max">{t("Maximum (slowest)")}</option>
             </select>
           </label>
           {busy && (
-            <button type="button" onClick={stop} className="rounded-lg px-2.5 py-1 text-xs text-red-700 ring-1 ring-red-300 hover:bg-red-50" data-testid="assistant-stop">Stop</button>
+            <button type="button" onClick={stop} className="rounded-lg px-2.5 py-1 text-xs text-red-700 ring-1 ring-red-300 hover:bg-red-50" data-testid="assistant-stop">{t("Stop")}</button>
           )}
-          <a href="/app/assistant/settings" className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50" data-testid="assistant-settings-link">AI settings</a>
+          <a href="/app/assistant/settings" className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50" data-testid="assistant-settings-link">{t("AI settings")}</a>
           {messages.length > 0 && (
-            <button type="button" onClick={newChat} className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50">New conversation</button>
+            <button type="button" onClick={newChat} className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50">{t("New conversation")}</button>
           )}
         </div>
       </div>
 
       {mode === "discussion" && (
         <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2 text-sm" data-testid="discussion-setup">
-          <span className="text-gray-600">With</span>
+          <span className="text-gray-600">{t("With")}</span>
           {partners.map((p, i) => (
             <span key={i} className="inline-flex items-center gap-1">
               <SlotPicker slot={p} onChange={(s) => setPartners((ps) => ps.map((x, j) => (j === i ? s : x)))} testid={`partner-${i}`} />
               {partners.length > 1 && (
-                <button type="button" disabled={busy} onClick={() => setPartners((ps) => ps.filter((_, j) => j !== i))} className="px-1 text-gray-400 hover:text-red-600" aria-label="Remove">×</button>
+                <button type="button" disabled={busy} onClick={() => setPartners((ps) => ps.filter((_, j) => j !== i))} className="px-1 text-gray-400 hover:text-red-600" aria-label={t("Remove")}>×</button>
               )}
             </span>
           ))}
           <button type="button" disabled={busy} onClick={() => setPartners((ps) => [...ps, nextPartner()])} className="rounded-lg px-2 py-1 text-xs text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50" data-testid="add-partner">+ AI</button>
           <label className="ml-auto flex items-center gap-2">
-            <span className="text-gray-600">Rounds</span>
+            <span className="text-gray-600">{t("Rounds")}</span>
             <select value={rounds} onChange={(e) => setRounds(Number(e.target.value))} disabled={busy} className="rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="discussion-rounds">
               {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
                 <option key={n} value={n}>{n}</option>
@@ -423,26 +427,26 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
             </select>
           </label>
           <span className="w-full text-xs text-gray-500">
-            The AIs answer in turn, check each other and ask each other questions. Write at any time to step in. They stop after the rounds, or earlier when they agree.{" "}
+            {t("The AIs answer in turn, check each other and ask each other questions. Write at any time to step in. They stop after the rounds, or earlier when they agree.")}{" "}
             <span className="font-medium text-gray-700" data-testid="discussion-cost">
-              {partners.length + 1} AIs × {rounds} {rounds === 1 ? "round" : "rounds"} = up to {(partners.length + 1) * rounds} paid answers, each billed to that AI&apos;s own key.
+              {t("{n} AIs × {r} round(s) = up to {total} paid answers, each billed to that AI's own key.", { n: partners.length + 1, r: rounds, total: (partners.length + 1) * rounds })}
             </span>
           </span>
         </div>
       )}
 
       <p className="border-b border-gray-100 px-4 py-1.5 text-xs text-gray-500" data-testid="assistant-extras">
-        {info.label}: {info.extras}
-        {lists[primary.provider]?.warning ? ` ${lists[primary.provider]!.warning}` : ""}
+        {info.label}: {t(info.extras)}
+        {lists[primary.provider]?.warning ? ` ${t(lists[primary.provider]!.warning!)}` : ""}
       </p>
 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
         {messages.length === 0 && (
           <div className="space-y-3">
-            <p className="text-sm text-gray-600">Ask anything about {companyName}&apos;s visits, search, sales, ads or funnel. For example:</p>
+            <p className="text-sm text-gray-600">{t("Ask anything about the visits, search, sales, ads or funnel of {name}. For example:", { name: companyName })}</p>
             <div className="flex flex-wrap gap-2">
               {EXAMPLES.map((e) => (
-                <button key={e} type="button" onClick={() => ask(e)} className="rounded-full bg-brand-50 px-3 py-1.5 text-left text-sm text-brand-700 hover:bg-brand-100">{e}</button>
+                <button key={e} type="button" onClick={() => ask(t(e))} className="rounded-full bg-brand-50 px-3 py-1.5 text-left text-sm text-brand-700 hover:bg-brand-100">{t(e)}</button>
               ))}
             </div>
           </div>
@@ -457,7 +461,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
               {m.role === "ai" && <div className="mb-1 text-xs font-semibold text-brand-700" data-testid="ai-label">{m.label}</div>}
               {m.thinking && (
                 <details className="mb-2 rounded-lg bg-white/70 px-3 py-1.5 text-xs text-gray-600" data-testid="ai-thinking">
-                  <summary className="cursor-pointer select-none">Reasoning</summary>
+                  <summary className="cursor-pointer select-none">{t("Reasoning")}</summary>
                   <div className="mt-1 whitespace-pre-wrap">{m.thinking}</div>
                 </details>
               )}
@@ -470,7 +474,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
               )}
               {(m.text.trim() || !m.errorText) && <div className="whitespace-pre-wrap">{m.text.replace(DONE, "").trim() || (busy && m.role === "ai" ? "…" : "")}</div>}
               {m.errorText && <div className="mt-1 whitespace-pre-wrap text-red-800" data-testid="ai-error">{m.errorText}</div>}
-              {m.text.includes(DONE) && <div className="mt-1 text-xs text-green-700">Agrees with the final answer</div>}
+              {m.text.includes(DONE) && <div className="mt-1 text-xs text-green-700">{t("Agrees with the final answer")}</div>}
               {m.files && m.files.length > 0 && (
                 <div className="mt-3 space-y-2" data-testid="assistant-files">
                   {m.files.map((f) => {
@@ -493,7 +497,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
         {status && <p className="text-xs text-gray-500" data-testid="assistant-status">{status}…</p>}
         {!busy && canContinueTalk && mode === "discussion" && messages.length > 0 && (
           <button type="button" onClick={() => void run(() => discuss(rounds))} className="rounded-lg px-3 py-1.5 text-xs text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50" data-testid="continue-discussion">
-            Continue the discussion
+            {t("Continue the discussion")}
           </button>
         )}
         <div ref={endRef} />
@@ -517,7 +521,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
           }}
           rows={2}
           maxLength={20000}
-          placeholder={busy && mode === "discussion" ? "Step in: the next AI will read this first…" : "Ask a question about your data…"}
+          placeholder={busy && mode === "discussion" ? t("Step in: the next AI will read this first…") : t("Ask a question about your data…")}
           className="flex-1 resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm"
           data-testid="assistant-input"
         />
@@ -527,7 +531,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
           disabled={!input.trim() || !primary.model || (busy && mode !== "discussion")}
           className="self-end rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
         >
-          {busy ? (mode === "discussion" ? "Step in" : "Working…") : "Ask"}
+          {busy ? (mode === "discussion" ? t("Step in") : t("Working…")) : t("Ask")}
         </button>
       </form>
     </div>
