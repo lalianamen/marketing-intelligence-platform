@@ -1,0 +1,199 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { ModelOption } from "@/lib/assistant/providers";
+
+// The Assistant's chat window. The conversation the AI needs (its own format, kept exactly as
+// returned) lives in this browser tab only; nothing is stored on the platform.
+
+interface Shown {
+  role: "user" | "assistant";
+  text: string;
+  error?: boolean;
+}
+
+const EXAMPLES = [
+  "What changed in the last 28 days compared to the 28 days before?",
+  "Which traffic source brings the most sales?",
+  "Where do people drop off before paying?",
+  "Is all my data up to date?",
+];
+
+const MODEL_STORE = "mip_assistant_model";
+
+export function AssistantChat({ companyId, companyName, models, defaultModel }: { companyId: string; companyName: string; models: ModelOption[]; defaultModel: string }) {
+  const [model, setModel] = useState(defaultModel);
+  const [shown, setShown] = useState<Shown[]>([]);
+  const [history, setHistory] = useState<unknown[]>([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem(MODEL_STORE);
+    if (saved && models.some((m) => m.id === saved)) setModel(saved);
+  }, [models]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [shown, status]);
+
+  function pickModel(id: string) {
+    setModel(id);
+    window.localStorage.setItem(MODEL_STORE, id);
+  }
+
+  function newChat() {
+    abortRef.current?.abort();
+    setShown([]);
+    setHistory([]);
+    setStatus(null);
+    setBusy(false);
+  }
+
+  async function ask(question: string) {
+    const q = question.trim();
+    if (!q || busy) return;
+    setInput("");
+    setBusy(true);
+    setStatus("Starting");
+    setShown((s) => [...s, { role: "user", text: q }, { role: "assistant", text: "" }]);
+    const appendText = (t: string) =>
+      setShown((s) => {
+        const copy = s.slice();
+        const last = copy[copy.length - 1]!;
+        copy[copy.length - 1] = { ...last, text: last.text + t };
+        return copy;
+      });
+    const fail = (message: string) =>
+      setShown((s) => {
+        const copy = s.slice();
+        const last = copy[copy.length - 1]!;
+        copy[copy.length - 1] = { ...last, text: last.text ? `${last.text}\n\n${message}` : message, error: true };
+        return copy;
+      });
+
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    try {
+      const res = await fetch("/api/assistant/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ companyId, model, history, question: q }),
+        signal: ctrl.signal,
+      });
+      if (!res.ok || !res.body) {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        fail(err?.error ?? "Something went wrong. Please try again.");
+        return;
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      let done = false;
+      while (!done) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        buf += decoder.decode(chunk.value, { stream: true });
+        let nl: number;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line) continue;
+          const ev = JSON.parse(line) as { type: string; text?: string; message?: string; appended?: unknown[] };
+          if (ev.type === "text" && ev.text) {
+            setStatus(null);
+            appendText(ev.text);
+          } else if (ev.type === "status" && ev.text) setStatus(ev.text);
+          else if (ev.type === "done" && ev.appended) {
+            const appended = ev.appended;
+            setHistory((h) => [...h, ...appended]);
+            done = true;
+          } else if (ev.type === "error") {
+            fail(ev.message ?? "Something went wrong. Please try again.");
+            done = true;
+          }
+        }
+      }
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === "AbortError")) fail("The connection was interrupted. Please ask again.");
+    } finally {
+      setBusy(false);
+      setStatus(null);
+    }
+  }
+
+  const current = models.find((m) => m.id === model);
+  return (
+    <div className="flex min-h-[60vh] flex-col rounded-xl border border-gray-200 bg-white" data-testid="assistant-chat">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-gray-600">AI model</span>
+          <select value={model} onChange={(e) => pickModel(e.target.value)} className="rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="assistant-model">
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>{m.label}</option>
+            ))}
+          </select>
+          {current && <span className="hidden text-xs text-gray-500 sm:inline">{current.note}</span>}
+        </label>
+        {shown.length > 0 && (
+          <button type="button" onClick={newChat} className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50">New conversation</button>
+        )}
+      </div>
+
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        {shown.length === 0 && (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-600">Ask anything about {companyName}&apos;s visits, search, sales, ads or funnel. For example:</p>
+            <div className="flex flex-wrap gap-2">
+              {EXAMPLES.map((e) => (
+                <button key={e} type="button" onClick={() => ask(e)} className="rounded-full bg-brand-50 px-3 py-1.5 text-left text-sm text-brand-700 hover:bg-brand-100">{e}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        {shown.map((m, i) => (
+          <div key={i} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
+            <div
+              className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm ${
+                m.role === "user" ? "bg-brand-600 text-white" : m.error ? "bg-red-50 text-red-900" : "bg-gray-100 text-gray-900"
+              }`}
+            >
+              {m.text || (busy && i === shown.length - 1 ? "…" : "")}
+            </div>
+          </div>
+        ))}
+        {status && <p className="text-xs text-gray-500" data-testid="assistant-status">{status}…</p>}
+        <div ref={endRef} />
+      </div>
+
+      <form
+        className="flex gap-2 border-t border-gray-100 p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void ask(input);
+        }}
+      >
+        <textarea
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              void ask(input);
+            }
+          }}
+          rows={2}
+          maxLength={4000}
+          placeholder="Ask a question about your data…"
+          className="flex-1 resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm"
+          data-testid="assistant-input"
+        />
+        <button type="submit" disabled={busy || !input.trim()} className="self-end rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
+          {busy ? "Working…" : "Ask"}
+        </button>
+      </form>
+    </div>
+  );
+}

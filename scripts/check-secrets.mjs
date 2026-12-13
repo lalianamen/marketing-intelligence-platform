@@ -18,6 +18,7 @@ const PATTERNS = [
   ["Stripe live key", /\b(sk|rk)_live_[0-9A-Za-z]{20,}/],
   ["AWS access key", /\bAKIA[0-9A-Z]{16}\b/],
   ["GitHub token", /\bgh[pousr]_[A-Za-z0-9]{36,}\b/],
+  ["Anthropic API key", /\bsk-ant-[a-z]+\d*-[A-Za-z0-9_-]{30,}/],
   ["assigned secret", /^(?:SUPABASE_SERVICE_ROLE_KEY|TOKEN_ENCRYPTION_KEY|GOOGLE_OAUTH_CLIENT_SECRET|GOOGLE_ADS_DEVELOPER_TOKEN|BING_OAUTH_CLIENT_SECRET|META_APP_SECRET)=\S+/m],
 ];
 // Lines may opt out only with an explicit marker (used for synthetic test fixtures).
