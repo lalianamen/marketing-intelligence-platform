@@ -61,7 +61,10 @@ export function compatErrorText(label: string, err: unknown): string {
     if (err.status === 402) return `${label} says your balance is empty or a spending limit was reached. Add credit in your ${label} account.`;
     if (err.status === 403) return `Your ${label} key is not allowed to use this model. Pick another model or check your account.`;
     if (err.status === 404) return `${label} does not have this model (or it was renamed). Pick another model.`;
-    if (err.status === 429) return `${label} says too many requests right now (or your free limit is used up). Wait a minute and ask again.`;
+    if (err.status === 429 && /quota|billing|credit|balance|insufficient/i.test(err.message)) {
+      return `${label}: your account has no credit left or reached its spending limit. Add credit or raise the limit in your ${label} account (billing page), then ask again.`;
+    }
+    if (err.status === 429) return `${label} says too many requests right now. Wait a minute and ask again. (On a free plan the daily limit may be used up.)`;
     if (err.status === 400) return `${label} could not take this request: ${err.message.slice(0, 300)}`;
     return `${label} returned an error (${err.status}). Please try again.`;
   }
@@ -278,6 +281,115 @@ export function makeCompatChat(provider: CompatProvider, apiKey: string, fetchIm
       );
       for (const r of results) {
         messages.push(r);
+        appended.push(r);
+      }
+      if (round === MAX_ROUNDS - 1) return { appended, more: true };
+    }
+    return { appended, more: false };
+  };
+}
+
+/**
+ * ChatGPT through OpenAI's Responses API: its newest models take tools together with a thinking
+ * depth only there. Stateless: every item OpenAI returns (reasoning included, encrypted) goes
+ * back as is, so the model keeps its earlier reasoning within a turn.
+ */
+export function makeOpenAIResponsesChat(apiKey: string, fetchImpl: typeof fetch = fetch): ProviderChat {
+  return async ({ model, history, userContent, depth, deadline, tools, runTool, emit, signal, options }) => {
+    const o = options ?? NO_OPTIONS;
+    const input: Json[] = [...(history as Json[])];
+    const appended: Json[] = [];
+    if (userContent !== null) {
+      input.push({ role: "user", content: userContent });
+      appended.push(input[input.length - 1]!);
+    } else {
+      const last = input[input.length - 1] as { role?: string; type?: string } | undefined;
+      if (!last || !(last.role === "user" || last.type === "function_call_output")) return { appended, more: false };
+    }
+    let instructions = o.instructions.trim() ? `${ASSISTANT_SYSTEM_PROMPT}\n\nThe person's own instructions:\n${o.instructions.trim()}` : ASSISTANT_SYSTEM_PROMPT;
+    if (o.discussion) instructions += `\n\n${o.discussion}`;
+    const toolDefs = tools.map((t) => ({ type: "function", name: t.name, description: t.description, parameters: t.input_schema, strict: false }));
+    // Dropped one by one if a model refuses them.
+    let reasoning: Json | null = { effort: EFFORT.openai[depth], summary: "auto" };
+
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      if (round > 0 && Date.now() > deadline) {
+        emit({ type: "status", text: "Continuing the analysis" });
+        return { appended, more: true };
+      }
+      const send = async () => {
+        const body: Json = { model, instructions, input, tools: toolDefs, stream: true, store: false, include: ["reasoning.encrypted_content"], max_output_tokens: 32000 };
+        if (reasoning) body.reasoning = reasoning;
+        const res = await fetchImpl(`${COMPAT_BASE_URL.openai}/responses`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+          body: JSON.stringify(body),
+          signal,
+        });
+        if (!res.ok || !res.body) {
+          const j = (await res.json().catch(() => null)) as { error?: { message?: string; code?: string } } | null;
+          throw new CompatError(res.status, `${j?.error?.message ?? res.statusText}${j?.error?.code ? ` (${j.error.code})` : ""}`);
+        }
+        return res.body;
+      };
+      let body: ReadableStream<Uint8Array> | null = null;
+      for (let attempt = 0; !body; attempt++) {
+        try {
+          body = await send();
+        } catch (err) {
+          if (attempt < 2 && reasoning && err instanceof CompatError && err.status === 400 && /summary|reasoning|effort/i.test(err.message)) {
+            reasoning = reasoning.summary ? { effort: reasoning.effort } : null;
+          } else throw err;
+        }
+      }
+
+      let response: Json | null = null;
+      let saidThinking = false;
+      for await (const ev of sseChunks(body)) {
+        const type = String(ev.type ?? "");
+        if (type === "response.output_text.delta" && typeof ev.delta === "string") emit({ type: "text", text: ev.delta });
+        else if (/reasoning.*\.delta$/.test(type) && typeof ev.delta === "string") {
+          if (!saidThinking) {
+            saidThinking = true;
+            emit({ type: "status", text: "Thinking" });
+          }
+          emit({ type: "thinking", text: ev.delta });
+        } else if (type === "response.completed" || type === "response.incomplete" || type === "response.failed") response = ev.response as Json;
+        else if (type === "error") throw new CompatError(502, String(ev.message ?? (ev.error as Json | undefined)?.message ?? "error"));
+      }
+      if (!response) throw new CompatError(502, "The answer was cut off.");
+      if (response.status === "failed") throw new CompatError(502, String((response.error as Json | undefined)?.message ?? "failed"));
+      const output = (response.output as Json[] | undefined) ?? [];
+      for (const item of output) {
+        input.push(item);
+        appended.push(item);
+      }
+      if (response.status === "incomplete") {
+        const reason = String((response.incomplete_details as Json | undefined)?.reason ?? "");
+        emit({ type: "text", text: reason === "content_filter" ? "\n\nThe AI declined to answer this. Try asking it differently." : "\n\n(This part of the answer reached its length limit. Ask \"continue\" to get the rest.)" });
+        break;
+      }
+      const calls = output.filter((i) => i.type === "function_call") as { call_id: string; name: string; arguments?: string }[];
+      if (calls.length === 0) break;
+      const results = await Promise.all(
+        calls.map(async (c): Promise<Json> => {
+          const def = tools.find((t) => t.name === c.name);
+          emit({ type: "status", text: def?.status ?? "Working" });
+          let args: unknown = {};
+          try {
+            args = c.arguments ? JSON.parse(c.arguments) : {};
+          } catch {
+            return { type: "function_call_output", call_id: c.call_id, output: JSON.stringify({ error: "The tool input was not valid JSON. Try again." }) };
+          }
+          try {
+            return { type: "function_call_output", call_id: c.call_id, output: await runTool(c.name, args) };
+          } catch {
+            return { type: "function_call_output", call_id: c.call_id, output: JSON.stringify({ error: "The platform could not read this data right now." }) };
+          }
+        }),
+      );
+      for (const r of results) {
+        input.push(r);
         appended.push(r);
       }
       if (round === MAX_ROUNDS - 1) return { appended, more: true };

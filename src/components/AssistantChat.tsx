@@ -24,7 +24,8 @@ interface Msg {
   tools?: ToolRecord[];
   steps?: string[];
   files?: { id: string; name: string; image: boolean }[];
-  error?: boolean;
+  /** Why this turn failed (shown to the person, never sent to the AIs). */
+  errorText?: string;
 }
 
 interface Slot {
@@ -163,7 +164,6 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
   function transcript() {
     return msgsRef.current
       .filter((m) => m.role === "user" || m.text.trim() || m.tools?.length)
-      .filter((m) => !(m.error && !m.text.trim()))
       .map((m) => (m.role === "user" ? { role: "user", text: m.text } : { role: "ai", text: m.text.replace(DONE, "").trim(), label: m.label, tools: m.tools ?? [] }));
   }
 
@@ -173,7 +173,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
     const id = nextId++;
     const conversation = transcript();
     setMessages((ms) => [...ms, { id, role: "ai", text: "", label }]);
-    const fail = (message: string) => patch(id, (m) => ({ ...m, text: m.text ? `${m.text}\n\n${message}` : message, error: true }));
+    const fail = (message: string) => patch(id, (m) => ({ ...m, errorText: m.errorText ? `${m.errorText}\n${message}` : message }));
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     let pending: unknown[] = [];
@@ -273,15 +273,24 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
     const team = [primary, ...partners];
     const labels = team.map(labelOf);
     let agreed = 0;
+    // An AI that fails (no credit, wrong key, model error) sits out the rest of this run; the
+    // others go on. If all fail, the discussion stops.
+    const failed = new Set<number>();
     setCanContinueTalk(false);
     outer: for (let r = 0; r < roundCount; r++) {
       for (let i = 0; i < team.length; i++) {
         if (stopRef.current) break outer;
+        if (failed.has(i)) continue;
         setStatus(`Round ${r + 1} of ${roundCount} · ${labels[i]}`);
-        const res = await runTurn(team[i]!, labels.filter((_, j) => j !== i));
-        if (!res.ok) break outer;
+        const res = await runTurn(team[i]!, labels.filter((_, j) => j !== i && !failed.has(j)));
+        if (stopRef.current) break outer;
+        if (!res.ok) {
+          failed.add(i);
+          if (failed.size >= team.length) break outer;
+          continue;
+        }
         agreed = res.text.includes(DONE) ? agreed + 1 : 0;
-        if (agreed >= team.length) break outer;
+        if (agreed >= team.length - failed.size) break outer;
       }
     }
     setCanContinueTalk(true);
@@ -421,7 +430,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
           <div key={m.id} className={m.role === "user" ? "flex justify-end" : "flex justify-start"} data-testid={m.role === "ai" ? "ai-message" : "user-message"}>
             <div
               className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${
-                m.role === "user" ? "bg-brand-600 text-white" : m.error ? "bg-red-50 text-red-900" : "bg-gray-100 text-gray-900"
+                m.role === "user" ? "bg-brand-600 text-white" : m.errorText && !m.text.trim() ? "bg-red-50 text-red-900" : "bg-gray-100 text-gray-900"
               }`}
             >
               {m.role === "ai" && <div className="mb-1 text-xs font-semibold text-brand-700" data-testid="ai-label">{m.label}</div>}
@@ -438,7 +447,8 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
                   ))}
                 </ul>
               )}
-              <div className="whitespace-pre-wrap">{m.text.replace(DONE, "").trim() || (busy && m.role === "ai" ? "…" : "")}</div>
+              {(m.text.trim() || !m.errorText) && <div className="whitespace-pre-wrap">{m.text.replace(DONE, "").trim() || (busy && m.role === "ai" ? "…" : "")}</div>}
+              {m.errorText && <div className="mt-1 whitespace-pre-wrap text-red-800" data-testid="ai-error">{m.errorText}</div>}
               {m.text.includes(DONE) && <div className="mt-1 text-xs text-green-700">Agrees with the final answer</div>}
               {m.files && m.files.length > 0 && (
                 <div className="mt-3 space-y-2" data-testid="assistant-files">

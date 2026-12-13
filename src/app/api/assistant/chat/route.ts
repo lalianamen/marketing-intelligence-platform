@@ -8,7 +8,7 @@ import { getAiKey } from "@/server/assistant/credentials";
 import { TOOLS, runTool } from "@/server/assistant/tools";
 import { companyAllowsConnectors, connectorsForRun, getAiSettings } from "@/server/assistant/settings";
 import { anthropicChatForKey, anthropicErrorText } from "@/server/assistant/anthropic";
-import { compatErrorText, makeCompatChat } from "@/server/assistant/compat";
+import { compatErrorText, makeCompatChat, makeOpenAIResponsesChat } from "@/server/assistant/compat";
 import { type ChatEvent, DEPTHS, type Depth, firstUserContent, MAX_HISTORY_BYTES, MAX_QUESTION_CHARS, type ToolRecord } from "@/server/assistant/chat";
 import { discussionPrompt, parseTranscript, transcriptMessages } from "@/server/assistant/transcript";
 import { isModelId, isProviderId, PROVIDERS } from "@/lib/assistant/providers";
@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
   const container = typeof body.container === "string" && /^[\w-]{1,200}$/.test(body.container) ? body.container : null;
   const options = { ...settings, connectors, container, ...(others.length ? { discussion: discussionPrompt(self, others) } : {}) };
 
-  const chat = provider === "anthropic" ? anthropicChatForKey(apiKey) : makeCompatChat(provider, apiKey);
+  const chat = provider === "anthropic" ? anthropicChatForKey(apiKey) : provider === "openai" ? makeOpenAIResponsesChat(apiKey) : makeCompatChat(provider, apiKey);
   const errorText = (err: unknown) => (provider === "anthropic" ? anthropicErrorText(err) : compatErrorText(label, err));
   const today = localDate(new Date(), company.timezone);
   const history = [...transcriptMessages(transcript, self, (q) => firstUserContent(company, today, q)), ...pending];
