@@ -2,8 +2,7 @@
 -- for due Ad Studio work (posts due, campaigns being built, running campaigns past their end) and
 -- only then calls <app_url>/api/studio/run with the scheduler token from Vault. No work → no call.
 -- Replaces private.configure_studio_scheduler (no address to type: it uses private.scheduler_config).
-
-drop function if exists private.configure_studio_scheduler(text);
+-- The old function is left in place (unused, harmless): dropping it needs an extra confirmation on prod.
 
 create or replace function private.wake_studio()
 returns integer
