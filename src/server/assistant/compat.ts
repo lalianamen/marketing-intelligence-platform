@@ -70,9 +70,10 @@ export function compatErrorText(label: string, err: unknown): string {
 }
 
 /** Merges one streamed delta into the message, keeping every field the provider sends. */
-export function mergeDelta(msg: AssistantMsg, delta: Json): { text: string; thinking: boolean } {
+export function mergeDelta(msg: AssistantMsg, delta: Json): { text: string; thinking: boolean; thinkingText: string } {
   let text = "";
   let thinking = false;
+  let thinkingText = "";
   for (const [k, v] of Object.entries(delta)) {
     if (v === null || v === undefined || k === "role") continue;
     if (k === "content" && typeof v === "string") {
@@ -101,13 +102,20 @@ export function mergeDelta(msg: AssistantMsg, delta: Json): { text: string; thin
     } else if (typeof v === "string") {
       // reasoning text and similar provider fields
       msg[k] = ((msg[k] as string | undefined) ?? "") + v;
-      if (/reason|think/i.test(k)) thinking = true;
+      if (/reason|think/i.test(k)) {
+        thinking = true;
+        thinkingText += v;
+      }
     } else if (Array.isArray(v)) {
       msg[k] = mergeItems((msg[k] as Json[] | undefined) ?? [], v as Json[]);
-      if (/reason|think/i.test(k)) thinking = true;
+      if (/reason|think/i.test(k)) {
+        thinking = true;
+        // Reasoning that some providers send both as text and as details is shown once (from the text).
+        if (typeof delta.reasoning !== "string") for (const it of v as Json[]) if (typeof it.text === "string") thinkingText += it.text;
+      }
     } else msg[k] = v;
   }
-  return { text, thinking };
+  return { text, thinking, thinkingText };
 }
 
 /** Streamed list items (e.g. OpenRouter reasoning_details) come in pieces with an index: join them. */
@@ -163,10 +171,11 @@ export function makeCompatChat(provider: CompatProvider, apiKey: string, fetchIm
     if (userContent !== null) {
       messages.push({ role: "user", content: userContent });
       appended.push(messages[messages.length - 1]!);
-    } else if ((messages[messages.length - 1] as { role?: string } | undefined)?.role !== "tool") {
+    } else if (!["tool", "user"].includes(String((messages[messages.length - 1] as { role?: string } | undefined)?.role))) {
       return { appended, more: false };
     }
-    const system = o.instructions.trim() ? `${ASSISTANT_SYSTEM_PROMPT}\n\nThe person's own instructions:\n${o.instructions.trim()}` : ASSISTANT_SYSTEM_PROMPT;
+    let system = o.instructions.trim() ? `${ASSISTANT_SYSTEM_PROMPT}\n\nThe person's own instructions:\n${o.instructions.trim()}` : ASSISTANT_SYSTEM_PROMPT;
+    if (o.discussion) system += `\n\n${o.discussion}`;
     const extra: Json = {};
     const effort = EFFORT[provider][depth];
     if (provider === "openai") Object.assign(extra, { reasoning_effort: effort, max_completion_tokens: 32000 });
@@ -224,8 +233,9 @@ export function makeCompatChat(provider: CompatProvider, apiKey: string, fetchIm
         const choice = (chunk.choices as Json[] | undefined)?.[0];
         if (!choice) continue;
         if (choice.delta) {
-          const { text, thinking } = mergeDelta(msg, choice.delta as Json);
+          const { text, thinking, thinkingText } = mergeDelta(msg, choice.delta as Json);
           if (text) emit({ type: "text", text });
+          if (thinkingText) emit({ type: "thinking", text: thinkingText });
           if (thinking && !saidThinking) {
             saidThinking = true;
             emit({ type: "status", text: "Thinking" });

@@ -48,6 +48,7 @@ export function anthropicExtras(model: string, tools: ToolDef[], o: AssistantOpt
   for (const c of o.connectors) list.push({ type: "mcp_toolset", mcp_server_name: c.name });
   const system: Anthropic.Beta.BetaTextBlockParam[] = [{ type: "text", text: ASSISTANT_SYSTEM_PROMPT }];
   if (o.instructions.trim()) system.push({ type: "text", text: `The person's own instructions:\n${o.instructions.trim()}` });
+  if (o.discussion) system.push({ type: "text", text: o.discussion });
   const betas: string[] = [];
   const preserved = model !== "claude-haiku-5-5";
   // Server-side fallback when a safety classifier declines (Opus / Sonnet only).
@@ -60,7 +61,7 @@ export function anthropicExtras(model: string, tools: ToolDef[], o: AssistantOpt
     tools: list,
     ...(betas.length ? { betas } : {}),
     ...(preserved
-      ? { fallbacks: "default" as const, thinking: { type: "adaptive" as const, block_binding: { prefix_mismatch_behavior: "drop_block" as const } } }
+      ? { fallbacks: "default" as const, thinking: { type: "adaptive" as const, display: "summarized" as const, block_binding: { prefix_mismatch_behavior: "drop_block" as const } } }
       : {}),
     ...(o.connectors.length
       ? { mcp_servers: o.connectors.map((c) => ({ type: "url" as const, name: c.name, url: c.url, ...(c.token ? { authorization_token: c.token } : {}) })) }
@@ -182,6 +183,11 @@ async function streamOnce(
   const stream = client.beta.messages.stream(params, { signal });
   stream.on("text", (delta) => emit({ type: "text", text: delta }));
   stream.on("streamEvent", (ev) => {
+    if (ev.type === "content_block_delta") {
+      const d = ev.delta as { type: string; thinking?: string };
+      if (d.type === "thinking_delta" && d.thinking) emit({ type: "thinking", text: d.thinking });
+      return;
+    }
     if (ev.type !== "content_block_start") return;
     const b = ev.content_block as { type: string; name?: string; server_name?: string };
     if (b.type === "thinking") emit({ type: "status", text: "Thinking" });

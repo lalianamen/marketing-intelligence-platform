@@ -8,9 +8,32 @@ import type { ToolDef } from "./tools";
 export type ChatEvent =
   | { type: "text"; text: string }
   | { type: "status"; text: string }
+  /** The AI's visible reasoning, where the provider returns it. */
+  | { type: "thinking"; text: string }
+  /** A platform data request the AI made (shown as a step in the chat). */
+  | { type: "tool"; name: string; input: unknown }
   | { type: "file"; fileId: string; name: string; image: boolean }
-  | { type: "done"; appended: unknown[]; more?: boolean; container?: string | null }
+  | { type: "done"; appended: unknown[]; more?: boolean; container?: string | null; tools?: ToolRecord[] }
   | { type: "error"; message: string };
+
+/** One data request and its result, kept in the shared conversation so any AI can reuse it. */
+export interface ToolRecord {
+  name: string;
+  input: unknown;
+  result: string;
+}
+
+/**
+ * The shared conversation, the same for every AI: what the person wrote, and what each AI
+ * answered with the data it got from the platform. Each AI's own format is built from it.
+ */
+export interface TranscriptEntry {
+  role: "user" | "ai";
+  text: string;
+  /** Which AI wrote it, e.g. "Claude Opus 5.5" or "GPT-6.2 Sol (OpenRouter)". */
+  label?: string;
+  tools?: ToolRecord[];
+}
 
 /** How hard the AI thinks: normal for everyday questions, deep / max for whole-business analysis. */
 export type Depth = "normal" | "deep" | "max";
@@ -26,6 +49,8 @@ export interface AssistantOptions {
   connectors: { name: string; url: string; token: string | null }[];
   /** Workspace of the previous answer (files made by code stay available), if any. */
   container: string | null;
+  /** Extra instructions when several AIs discuss in one chat. */
+  discussion?: string;
 }
 
 export const NO_OPTIONS: AssistantOptions = { instructions: "", webSearch: false, webFetch: false, codeExecution: false, connectors: [], container: null };

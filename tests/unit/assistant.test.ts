@@ -5,6 +5,7 @@ vi.mock("server-only", () => ({}));
 import { isModelId, looksLikeKey, PROVIDERS } from "@/lib/assistant/providers";
 import { makeCompatChat, mergeDelta } from "@/server/assistant/compat";
 import { listModels, pickDefaultModel, verifyKey } from "@/server/assistant/keys";
+import { discussionPrompt, parseTranscript, transcriptMessages } from "@/server/assistant/transcript";
 import { makeAnthropicChat, outputFileIds } from "@/server/assistant/anthropic";
 import { ASSISTANT_SYSTEM_PROMPT, firstUserContent, NO_OPTIONS, type ChatEvent } from "@/server/assistant/chat";
 import { connectorName, connectorUrl } from "@/lib/assistant/settings";
@@ -270,7 +271,7 @@ describe("AI settings (kept on the platform)", () => {
     ]);
     expect(c.betas).toEqual(expect.arrayContaining(["mcp-client-2025-11-20", "thinking-binding-controls-2026-08-01", "server-side-fallback-2026-07-01"]));
     expect(c.system).toEqual([{ type: "text", text: ASSISTANT_SYSTEM_PROMPT }, { type: "text", text: "The person's own instructions:\nAnswer in Russian." }]);
-    expect(c.thinking).toEqual({ type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } });
+    expect(c.thinking).toEqual({ type: "adaptive", display: "summarized", block_binding: { prefix_mismatch_behavior: "drop_block" } });
   });
 
   it("with nothing turned on, sends only the platform tools and no connector beta", async () => {
@@ -435,7 +436,7 @@ describe("ChatGPT / Gemini / OpenRouter / Vercel AI Gateway chat loop", () => {
 
   it("mergeDelta never treats a null field as text", () => {
     const m = { role: "assistant" as const, content: null };
-    expect(mergeDelta(m, { content: null, refusal: null })).toEqual({ text: "", thinking: false });
+    expect(mergeDelta(m, { content: null, refusal: null })).toEqual({ text: "", thinking: false, thinkingText: "" });
     expect(m).toEqual({ role: "assistant", content: null });
   });
 });
@@ -469,5 +470,65 @@ describe("Keys and model lists", () => {
     expect(or[0]!.label).toBe("Claude Opus 5.5");
     expect(pickDefaultModel("openrouter", or)).toBe("anthropic/claude-opus-5.5");
     expect(pickDefaultModel("openai", openai)).toBe("gpt-6.2-astra");
+  });
+});
+
+describe("Shared conversation (any AI can continue it)", () => {
+  const facts = (q: string) => `Company: X\n\nQuestion: ${q}`;
+  const conv = [
+    { role: "user" as const, text: "How are sales?" },
+    { role: "ai" as const, text: "Up 10%.", label: "Claude Opus 5.5", tools: [{ name: "get_metrics", input: { metrics: ["stripe.revenue"] }, result: '{"total":100}' }] },
+    { role: "ai" as const, text: "I agree, but check refunds.", label: "GPT-6.2 Sol (OpenRouter)" },
+    { role: "user" as const, text: "Check refunds." },
+  ];
+
+  it("gives each AI its own earlier answers as its own, the others' with names, and all fetched data", () => {
+    const forClaude = transcriptMessages(conv, "Claude Opus 5.5", facts);
+    expect(forClaude.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(forClaude[0]!.content).toBe("Company: X\n\nQuestion: How are sales?");
+    expect(forClaude[1]!.content).toContain("Up 10%.");
+    expect(forClaude[1]!.content).toContain('get_metrics {"metrics":["stripe.revenue"]}');
+    expect(forClaude[1]!.content).toContain('{"total":100}');
+    expect(forClaude[2]!.content).toContain("[GPT-6.2 Sol (OpenRouter)]: I agree, but check refunds.");
+    expect(forClaude[2]!.content).toContain("[The person]: Check refunds.");
+
+    // Another AI picking up the same conversation sees Claude's data too (switching loses nothing).
+    const forGemini = transcriptMessages(conv, "Gemini 3.8 Flash", facts);
+    expect(forGemini).toHaveLength(1);
+    expect(forGemini[0]!.content).toContain("[Claude Opus 5.5]: Up 10%.");
+    expect(forGemini[0]!.content).toContain('{"total":100}');
+  });
+
+  it("always ends on the person's side, so the AI whose turn it is can answer", () => {
+    const m = transcriptMessages(conv.slice(0, 2), "Claude Opus 5.5", facts);
+    expect(m[m.length - 1]).toEqual({ role: "user", content: "[The person]: Continue." });
+  });
+
+  it("drops malformed entries and cuts oversized ones", () => {
+    const t = parseTranscript([{ role: "user", text: "Q" }, { role: "system", text: "x" }, null, { role: "ai", text: "A", label: "L", tools: [{ name: "get_metrics", input: {}, result: "r".repeat(100_000) }, { bad: 1 }] }]);
+    expect(t).toHaveLength(2);
+    expect(t[1]!.tools).toHaveLength(1);
+    expect(t[1]!.tools![0]!.result.length).toBe(80_000);
+    expect(parseTranscript("nope")).toEqual([]);
+  });
+
+  it("the discussion instructions name the AI and the others and say how to finish", () => {
+    const p = discussionPrompt("Claude Opus 5.5", ["Gemini 3.8 Flash"]);
+    expect(p).toContain("You are Claude Opus 5.5");
+    expect(p).toContain("Gemini 3.8 Flash");
+    expect(p).toContain("[[DONE]]");
+  });
+
+  it("adapters add the discussion instructions and pass on visible reasoning", async () => {
+    const { client, calls } = fakeClient([{ stop_reason: "end_turn", content: [{ type: "text", text: "ok" }] }]);
+    await makeAnthropicChat(client)({ model: "claude-opus-5-5", history: [{ role: "user", content: "Q" }], userContent: null, tools: TOOLS, depth: "normal", deadline: Date.now() + 60_000, runTool: vi.fn(), emit: () => {}, options: { ...NO_OPTIONS, discussion: "DISCUSS" } });
+    expect((calls[0]!.system as { text: string }[]).map((b) => b.text)).toContain("DISCUSS");
+    expect((calls[0]!.thinking as { display: string }).display).toBe("summarized");
+
+    const { fn, calls: c2 } = fakeFetch([[chunk({ reasoning: "Hmm." }), chunk({ content: "ok" }, "stop")]]);
+    const events: ChatEvent[] = [];
+    await makeCompatChat("openrouter", "k", fn)({ model: "x/y", history: [{ role: "user", content: "Q" }], userContent: null, tools: TOOLS, depth: "normal", deadline: Date.now() + 60_000, runTool: vi.fn(), emit: (e) => events.push(e), options: { ...NO_OPTIONS, discussion: "DISCUSS" } });
+    expect((c2[0]!.body.messages as { content: string }[])[0]!.content).toContain("DISCUSS");
+    expect(events).toContainEqual({ type: "thinking", text: "Hmm." });
   });
 });

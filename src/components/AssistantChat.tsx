@@ -4,14 +4,41 @@ import { useEffect, useRef, useState } from "react";
 import type { ModelOption, ProviderId } from "@/lib/assistant/providers";
 import { VoiceInput } from "./VoiceInput";
 
-// The Assistant's chat window. The conversation the AI needs (its own format, kept exactly as
-// returned) lives in this browser tab only; nothing is stored on the platform.
+// The Assistant's chat window. One shared conversation for every AI the person connected:
+// switching AI keeps it, and in "Discussion" mode several AIs answer in turn, question each
+// other and the person can step in at any time. The conversation lives in this browser tab
+// only; nothing is stored on the platform.
 
-interface Shown {
-  role: "user" | "assistant";
+interface ToolRecord {
+  name: string;
+  input: unknown;
+  result: string;
+}
+
+interface Msg {
+  id: number;
+  role: "user" | "ai";
   text: string;
-  error?: boolean;
+  label?: string;
+  thinking?: string;
+  tools?: ToolRecord[];
+  steps?: string[];
   files?: { id: string; name: string; image: boolean }[];
+  error?: boolean;
+}
+
+interface Slot {
+  provider: ProviderId;
+  model: string;
+}
+
+export interface ChatProvider {
+  id: ProviderId;
+  label: string;
+  kind: "direct" | "aggregator";
+  models: ModelOption[];
+  defaultModel: string;
+  extras: string;
 }
 
 const EXAMPLES = [
@@ -23,142 +50,156 @@ const EXAMPLES = [
 
 const PROVIDER_STORE = "mip_assistant_provider";
 const MODEL_STORE = "mip_assistant_model";
+const DONE = "[[DONE]]";
+const STEP_NAMES: Record<string, string> = {
+  list_metrics: "Looked up which numbers exist",
+  get_metrics: "Calculated numbers",
+  get_campaigns: "Read campaigns",
+  get_funnel: "Read the funnel",
+  get_data_status: "Checked data freshness",
+};
 
-export interface ChatProvider {
-  id: ProviderId;
-  label: string;
-  models: ModelOption[];
-  defaultModel: string;
-  extras: string;
-}
+let nextId = 1;
 
 export function AssistantChat({ companyId, companyName, providers }: { companyId: string; companyName: string; providers: ChatProvider[] }) {
-  const [provider, setProvider] = useState<ProviderId>(providers[0]!.id);
-  // Models per provider: suggested ones at first, then the full list from the person's account.
   const [lists, setLists] = useState<Partial<Record<ProviderId, { models: ModelOption[]; defaultModel: string; warning?: string }>>>(() =>
     Object.fromEntries(providers.map((p) => [p.id, { models: p.models, defaultModel: p.defaultModel }])),
   );
-  const [model, setModel] = useState(providers[0]!.defaultModel);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [shown, setShown] = useState<Shown[]>([]);
-  const [history, setHistory] = useState<unknown[]>([]);
-  // The AI's code workspace for this conversation, so files it made earlier stay available.
-  const [container, setContainer] = useState<string | null>(null);
+  const [primary, setPrimary] = useState<Slot>({ provider: providers[0]!.id, model: providers[0]!.defaultModel });
+  const [mode, setMode] = useState<"single" | "discussion">("single");
+  const [partners, setPartners] = useState<Slot[]>([]);
+  const [rounds, setRounds] = useState(3);
+  const [messages, setMessagesState] = useState<Msg[]>([]);
+  const msgsRef = useRef<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [depth, setDepth] = useState<"normal" | "deep" | "max">("normal");
   const [status, setStatus] = useState<string | null>(null);
+  const [canContinueTalk, setCanContinueTalk] = useState(false);
+  const containerRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const stopRef = useRef(false);
   const endRef = useRef<HTMLDivElement | null>(null);
+
+  const setMessages = (fn: (m: Msg[]) => Msg[]) => {
+    msgsRef.current = fn(msgsRef.current);
+    setMessagesState(msgsRef.current);
+  };
+  const patch = (id: number, fn: (m: Msg) => Msg) => setMessages((ms) => ms.map((m) => (m.id === id ? fn(m) : m)));
 
   useEffect(() => {
     const saved = window.localStorage.getItem(PROVIDER_STORE);
     const p = providers.find((x) => x.id === saved) ?? providers[0]!;
-    setProvider(p.id);
-    setModel(window.localStorage.getItem(`${MODEL_STORE}:${p.id}`) ?? (p.id === "anthropic" ? window.localStorage.getItem(MODEL_STORE) : null) ?? p.defaultModel);
+    setPrimary({ provider: p.id, model: window.localStorage.getItem(`${MODEL_STORE}:${p.id}`) ?? p.defaultModel });
   }, [providers]);
+
+  // Full model lists from each connected account.
   useEffect(() => {
     let cancelled = false;
-    void fetch(`/api/assistant/models?provider=${provider}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j: { models?: ModelOption[]; defaultModel?: string; warning?: string } | null) => {
-        if (cancelled || !j?.models?.length) return;
-        const models = j.models;
-        setLists((l) => ({ ...l, [provider]: { models, defaultModel: j.defaultModel ?? models[0]!.id, warning: j.warning } }));
-        setModel((m) => (models.some((x) => x.id === m) ? m : (j.defaultModel ?? models[0]!.id)));
-      })
-      .catch(() => {});
+    for (const p of providers) {
+      void fetch(`/api/assistant/models?provider=${p.id}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { models?: ModelOption[]; defaultModel?: string; warning?: string } | null) => {
+          if (cancelled || !j?.models?.length) return;
+          const models = j.models;
+          const def = j.defaultModel ?? models[0]!.id;
+          setLists((l) => ({ ...l, [p.id]: { models, defaultModel: def, warning: j.warning } }));
+          const fix = (s: Slot) => (s.provider === p.id && !models.some((x) => x.id === s.model) ? { ...s, model: def } : s);
+          setPrimary(fix);
+          setPartners((ps) => ps.map(fix));
+        })
+        .catch(() => {});
+    }
     return () => {
       cancelled = true;
     };
-  }, [provider]);
+  }, [providers]);
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [shown, status]);
+  }, [messages, status]);
 
-  function pickModel(id: string) {
-    setModel(id);
-    window.localStorage.setItem(`${MODEL_STORE}:${provider}`, id);
+  const providerInfo = (id: ProviderId) => providers.find((p) => p.id === id)!;
+  const defaultFor = (id: ProviderId) => lists[id]?.defaultModel || providerInfo(id).defaultModel || lists[id]?.models[0]?.id || "";
+  const labelOf = (s: Slot) => {
+    const info = providerInfo(s.provider);
+    const m = lists[s.provider]?.models.find((x) => x.id === s.model);
+    const name = m && m.label !== m.id ? m.label : s.model;
+    return info.kind === "aggregator" ? `${name} (${info.label})` : name;
+  };
+
+  function pickPrimary(next: Slot) {
+    setPrimary(next);
+    window.localStorage.setItem(PROVIDER_STORE, next.provider);
+    window.localStorage.setItem(`${MODEL_STORE}:${next.provider}`, next.model);
   }
 
-  function pickProvider(id: ProviderId) {
-    if (id === provider) return;
-    // Each AI keeps the conversation in its own format, so another AI starts a new conversation.
-    if (shown.length > 0) {
-      newChat();
-      setNotice("A new conversation started with the other AI.");
+  function startDiscussionMode() {
+    setMode("discussion");
+    if (partners.length === 0) {
+      const other = providers.find((p) => p.id !== primary.provider);
+      if (other) setPartners([{ provider: other.id, model: defaultFor(other.id) }]);
+      else {
+        // One provider only: two different models of it.
+        const alt = (lists[primary.provider]?.models ?? []).find((m) => m.id !== primary.model);
+        setPartners([{ provider: primary.provider, model: alt?.id ?? primary.model }]);
+      }
     }
-    setProvider(id);
-    window.localStorage.setItem(PROVIDER_STORE, id);
-    const p = providers.find((x) => x.id === id)!;
-    const list = lists[id];
-    const saved = window.localStorage.getItem(`${MODEL_STORE}:${id}`);
-    setModel(saved && (list?.models ?? []).some((m) => m.id === saved) ? saved : (list?.defaultModel || p.defaultModel || list?.models[0]?.id || ""));
   }
 
   function newChat() {
-    abortRef.current?.abort();
-    setShown([]);
-    setHistory([]);
-    setContainer(null);
+    stop();
+    setMessages(() => []);
+    containerRef.current = null;
+    setCanContinueTalk(false);
     setStatus(null);
-    setBusy(false);
   }
 
-  async function ask(question: string) {
-    const q = question.trim();
-    if (!q || busy) return;
-    setInput("");
-    setNotice(null);
-    setBusy(true);
-    setStatus("Starting");
-    setShown((s) => [...s, { role: "user", text: q }, { role: "assistant", text: "" }]);
-    const appendText = (t: string) =>
-      setShown((s) => {
-        const copy = s.slice();
-        const last = copy[copy.length - 1];
-        if (!last) return s; // the conversation was cleared meanwhile
-        copy[copy.length - 1] = { ...last, text: last.text + t };
-        return copy;
-      });
-    const addFile = (f: { id: string; name: string; image: boolean }) =>
-      setShown((s) => {
-        const copy = s.slice();
-        const last = copy[copy.length - 1];
-        if (!last) return s;
-        copy[copy.length - 1] = { ...last, files: [...(last.files ?? []), f] };
-        return copy;
-      });
-    const fail = (message: string) =>
-      setShown((s) => {
-        const copy = s.slice();
-        const last = copy[copy.length - 1];
-        if (!last) return s;
-        copy[copy.length - 1] = { ...last, text: last.text ? `${last.text}\n\n${message}` : message, error: true };
-        return copy;
-      });
+  function stop() {
+    stopRef.current = true;
+    abortRef.current?.abort();
+  }
 
+  function transcript() {
+    return msgsRef.current
+      .filter((m) => m.role === "user" || m.text.trim() || m.tools?.length)
+      .filter((m) => !(m.error && !m.text.trim()))
+      .map((m) => (m.role === "user" ? { role: "user", text: m.text } : { role: "ai", text: m.text.replace(DONE, "").trim(), label: m.label, tools: m.tools ?? [] }));
+  }
+
+  /** One AI's turn: streams its answer into a new message; long analyses continue by themselves. */
+  async function runTurn(slot: Slot, others: string[]): Promise<{ ok: boolean; text: string }> {
+    const label = labelOf(slot);
+    const id = nextId++;
+    const conversation = transcript();
+    setMessages((ms) => [...ms, { id, role: "ai", text: "", label }]);
+    const fail = (message: string) => patch(id, (m) => ({ ...m, text: m.text ? `${m.text}\n\n${message}` : message, error: true }));
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    // Long analyses come back in parts (about 4 minutes each); the next part starts by itself
-    // until the answer is complete or the person presses Stop.
-    let hist = history;
-    let box = container;
-    let cont = false;
+    let pending: unknown[] = [];
+    let text = "";
     try {
       for (;;) {
         const res = await fetch("/api/assistant/chat", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(
-            cont ? { companyId, provider, model, depth, history: hist, container: box, continue: true } : { companyId, provider, model, depth, history: hist, container: box, question: q },
-          ),
+          body: JSON.stringify({
+            companyId,
+            provider: slot.provider,
+            model: slot.model,
+            self: label,
+            discussion: others,
+            depth,
+            transcript: conversation,
+            pending,
+            container: slot.provider === "anthropic" ? containerRef.current : null,
+          }),
           signal: ctrl.signal,
         });
         if (!res.ok || !res.body) {
           const err = (await res.json().catch(() => null)) as { error?: string } | null;
           fail(err?.error ?? "Something went wrong. Please try again.");
-          return;
+          return { ok: false, text };
         }
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -178,98 +219,195 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
               type: string;
               text?: string;
               message?: string;
+              name?: string;
               appended?: unknown[];
               more?: boolean;
               container?: string | null;
+              tools?: ToolRecord[];
               fileId?: string;
-              name?: string;
               image?: boolean;
             };
             if (ev.type === "text" && ev.text) {
+              const t = ev.text;
+              text += t;
               setStatus(null);
-              appendText(ev.text);
-            } else if (ev.type === "status" && ev.text) setStatus(ev.text);
-            else if (ev.type === "file" && ev.fileId) addFile({ id: ev.fileId, name: ev.name ?? "file", image: ev.image === true });
-            else if (ev.type === "done" && ev.appended) {
-              hist = [...hist, ...ev.appended];
-              setHistory(hist);
-              box = ev.container ?? box;
-              setContainer(box);
+              patch(id, (m) => ({ ...m, text: m.text + t }));
+            } else if (ev.type === "thinking" && ev.text) {
+              const t = ev.text;
+              patch(id, (m) => ({ ...m, thinking: (m.thinking ?? "") + t }));
+            } else if (ev.type === "tool" && ev.name) {
+              const step = STEP_NAMES[ev.name] ?? ev.name;
+              patch(id, (m) => ({ ...m, steps: [...(m.steps ?? []), step] }));
+            } else if (ev.type === "status" && ev.text) setStatus(`${label}: ${ev.text}`);
+            else if (ev.type === "file" && ev.fileId) {
+              const f = { id: ev.fileId, name: ev.name ?? "file", image: ev.image === true };
+              patch(id, (m) => ({ ...m, files: [...(m.files ?? []), f] }));
+            } else if (ev.type === "done" && ev.appended) {
+              const tools = ev.tools ?? [];
+              patch(id, (m) => ({ ...m, tools: [...(m.tools ?? []), ...tools] }));
+              pending = [...pending, ...ev.appended];
+              if (slot.provider === "anthropic" && ev.container) containerRef.current = ev.container;
               more = ev.more === true;
               finished = true;
             } else if (ev.type === "error") {
               fail(ev.message ?? "Something went wrong. Please try again.");
-              return;
+              return { ok: false, text };
             }
           }
         }
         if (!finished) {
           fail("The connection was interrupted. Please ask again.");
-          return;
+          return { ok: false, text };
         }
-        if (!more) break;
-        cont = true;
-        setStatus("Continuing the analysis");
+        if (!more) return { ok: true, text };
+        setStatus(`${label}: Continuing the analysis`);
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") fail("Stopped.");
       else fail("The connection was interrupted. Please ask again.");
+      return { ok: false, text };
+    }
+  }
+
+  async function discuss(roundCount: number) {
+    const team = [primary, ...partners];
+    const labels = team.map(labelOf);
+    let agreed = 0;
+    setCanContinueTalk(false);
+    outer: for (let r = 0; r < roundCount; r++) {
+      for (let i = 0; i < team.length; i++) {
+        if (stopRef.current) break outer;
+        setStatus(`Round ${r + 1} of ${roundCount} · ${labels[i]}`);
+        const res = await runTurn(team[i]!, labels.filter((_, j) => j !== i));
+        if (!res.ok) break outer;
+        agreed = res.text.includes(DONE) ? agreed + 1 : 0;
+        if (agreed >= team.length) break outer;
+      }
+    }
+    setCanContinueTalk(true);
+  }
+
+  async function ask(question: string) {
+    const q = question.trim();
+    if (!q) return;
+    setInput("");
+    // During a discussion the person can step in: the next AI reads it first.
+    if (busy) {
+      if (mode === "discussion") setMessages((ms) => [...ms, { id: nextId++, role: "user", text: q }]);
+      return;
+    }
+    setMessages((ms) => [...ms, { id: nextId++, role: "user", text: q }]);
+    await run(() => (mode === "discussion" ? discuss(rounds) : runTurn(primary, []).then(() => undefined)));
+  }
+
+  async function run(fn: () => Promise<void>) {
+    stopRef.current = false;
+    setBusy(true);
+    setStatus("Starting");
+    try {
+      await fn();
     } finally {
       setBusy(false);
       setStatus(null);
     }
   }
 
-  const list = lists[provider];
-  const models = list?.models ?? [];
-  const current = models.find((m) => m.id === model);
-  const info = providers.find((p) => p.id === provider)!;
+  const info = providerInfo(primary.provider);
+  const current = lists[primary.provider]?.models.find((m) => m.id === primary.model);
+  const SlotPicker = ({ slot, onChange, testid }: { slot: Slot; onChange: (s: Slot) => void; testid: string }) => {
+    const models = lists[slot.provider]?.models ?? [];
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        <select
+          value={slot.provider}
+          onChange={(e) => {
+            const p = e.target.value as ProviderId;
+            onChange({ provider: p, model: window.localStorage.getItem(`${MODEL_STORE}:${p}`) ?? defaultFor(p) });
+          }}
+          disabled={busy}
+          className="rounded-lg border border-gray-300 px-2 py-1 text-sm"
+          data-testid={`${testid}-provider`}
+        >
+          {providers.map((p) => (
+            <option key={p.id} value={p.id}>{p.label}</option>
+          ))}
+        </select>
+        <select value={slot.model} onChange={(e) => onChange({ ...slot, model: e.target.value })} disabled={busy} className="max-w-[14rem] rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid={`${testid}-model`}>
+          {!models.some((m) => m.id === slot.model) && slot.model && <option value={slot.model}>{slot.model}</option>}
+          {models.map((m) => (
+            <option key={m.id} value={m.id}>{m.label}</option>
+          ))}
+        </select>
+      </span>
+    );
+  };
+
   return (
     <div className="flex min-h-[60vh] flex-col rounded-xl border border-gray-200 bg-white" data-testid="assistant-chat">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
-        <label className="flex items-center gap-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="inline-flex overflow-hidden rounded-lg ring-1 ring-gray-300" role="group">
+            <button type="button" onClick={() => setMode("single")} disabled={busy} className={`px-2.5 py-1 text-xs ${mode === "single" ? "bg-brand-600 text-white" : "text-gray-700 hover:bg-gray-50"}`} data-testid="mode-single">One AI</button>
+            <button type="button" onClick={startDiscussionMode} disabled={busy} className={`px-2.5 py-1 text-xs ${mode === "discussion" ? "bg-brand-600 text-white" : "text-gray-700 hover:bg-gray-50"}`} data-testid="mode-discussion">Discussion</button>
+          </span>
           <span className="text-gray-600">AI</span>
-          <select value={provider} onChange={(e) => pickProvider(e.target.value as ProviderId)} disabled={busy} className="rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="assistant-provider">
-            {providers.map((p) => (
-              <option key={p.id} value={p.id}>{p.label}</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex min-w-0 items-center gap-2 text-sm">
-          <span className="text-gray-600">Model</span>
-          <select value={model} onChange={(e) => pickModel(e.target.value)} disabled={busy} className="max-w-[16rem] rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="assistant-model">
-            {!current && model && <option value={model}>{model}</option>}
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>{m.label === m.id ? m.id : `${m.label}`}</option>
-            ))}
-          </select>
-          {current?.note && <span className="hidden text-xs text-gray-500 lg:inline">{current.note}</span>}
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-gray-600">Depth</span>
-          <select value={depth} onChange={(e) => setDepth(e.target.value as "normal" | "deep" | "max")} className="rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="assistant-depth">
-            <option value="normal">Normal</option>
-            <option value="deep">Deep analysis</option>
-            <option value="max">Maximum (slowest)</option>
-          </select>
-        </label>
-        {busy && (
-          <button type="button" onClick={() => abortRef.current?.abort()} className="rounded-lg px-2.5 py-1 text-xs text-red-700 ring-1 ring-red-300 hover:bg-red-50" data-testid="assistant-stop">Stop</button>
-        )}
-        <a href="/app/assistant/settings" className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50" data-testid="assistant-settings-link">AI settings</a>
-        {shown.length > 0 && (
-          <button type="button" onClick={newChat} className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50">New conversation</button>
-        )}
+          <SlotPicker slot={primary} onChange={pickPrimary} testid="assistant" />
+          {current?.note && mode === "single" && <span className="hidden text-xs text-gray-500 xl:inline">{current.note}</span>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-gray-600">Depth</span>
+            <select value={depth} onChange={(e) => setDepth(e.target.value as "normal" | "deep" | "max")} className="rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="assistant-depth">
+              <option value="normal">Normal</option>
+              <option value="deep">Deep analysis</option>
+              <option value="max">Maximum (slowest)</option>
+            </select>
+          </label>
+          {busy && (
+            <button type="button" onClick={stop} className="rounded-lg px-2.5 py-1 text-xs text-red-700 ring-1 ring-red-300 hover:bg-red-50" data-testid="assistant-stop">Stop</button>
+          )}
+          <a href="/app/assistant/settings" className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50" data-testid="assistant-settings-link">AI settings</a>
+          {messages.length > 0 && (
+            <button type="button" onClick={newChat} className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50">New conversation</button>
+          )}
+        </div>
       </div>
+
+      {mode === "discussion" && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2 text-sm" data-testid="discussion-setup">
+          <span className="text-gray-600">With</span>
+          {partners.map((p, i) => (
+            <span key={i} className="inline-flex items-center gap-1">
+              <SlotPicker slot={p} onChange={(s) => setPartners((ps) => ps.map((x, j) => (j === i ? s : x)))} testid={`partner-${i}`} />
+              {partners.length > 1 && (
+                <button type="button" disabled={busy} onClick={() => setPartners((ps) => ps.filter((_, j) => j !== i))} className="px-1 text-gray-400 hover:text-red-600" aria-label="Remove">×</button>
+              )}
+            </span>
+          ))}
+          {partners.length < 2 && (
+            <button type="button" disabled={busy} onClick={() => setPartners((ps) => [...ps, { ...primary }])} className="rounded-lg px-2 py-1 text-xs text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50" data-testid="add-partner">+ AI</button>
+          )}
+          <label className="ml-auto flex items-center gap-2">
+            <span className="text-gray-600">Rounds</span>
+            <select value={rounds} onChange={(e) => setRounds(Number(e.target.value))} disabled={busy} className="rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="discussion-rounds">
+              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <span className="w-full text-xs text-gray-500">
+            The AIs answer in turn, check each other and ask each other questions. Write at any time to step in. Each turn is billed to that AI&apos;s key. They stop after the rounds, or earlier when they agree.
+          </span>
+        </div>
+      )}
 
       <p className="border-b border-gray-100 px-4 py-1.5 text-xs text-gray-500" data-testid="assistant-extras">
         {info.label}: {info.extras}
-        {list?.warning ? ` ${list.warning}` : ""}
+        {lists[primary.provider]?.warning ? ` ${lists[primary.provider]!.warning}` : ""}
       </p>
 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-        {notice && <p className="text-xs text-gray-500" data-testid="assistant-notice">{notice}</p>}
-        {shown.length === 0 && (
+        {messages.length === 0 && (
           <div className="space-y-3">
             <p className="text-sm text-gray-600">Ask anything about {companyName}&apos;s visits, search, sales, ads or funnel. For example:</p>
             <div className="flex flex-wrap gap-2">
@@ -279,14 +417,29 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
             </div>
           </div>
         )}
-        {shown.map((m, i) => (
-          <div key={i} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
+        {messages.map((m) => (
+          <div key={m.id} className={m.role === "user" ? "flex justify-end" : "flex justify-start"} data-testid={m.role === "ai" ? "ai-message" : "user-message"}>
             <div
-              className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm ${
+              className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${
                 m.role === "user" ? "bg-brand-600 text-white" : m.error ? "bg-red-50 text-red-900" : "bg-gray-100 text-gray-900"
               }`}
             >
-              {m.text || (busy && i === shown.length - 1 ? "…" : "")}
+              {m.role === "ai" && <div className="mb-1 text-xs font-semibold text-brand-700" data-testid="ai-label">{m.label}</div>}
+              {m.thinking && (
+                <details className="mb-2 rounded-lg bg-white/70 px-3 py-1.5 text-xs text-gray-600" data-testid="ai-thinking">
+                  <summary className="cursor-pointer select-none">Reasoning</summary>
+                  <div className="mt-1 whitespace-pre-wrap">{m.thinking}</div>
+                </details>
+              )}
+              {m.steps && m.steps.length > 0 && (
+                <ul className="mb-2 space-y-0.5 text-xs text-gray-500" data-testid="ai-steps">
+                  {m.steps.map((s, i) => (
+                    <li key={i}>• {s}</li>
+                  ))}
+                </ul>
+              )}
+              <div className="whitespace-pre-wrap">{m.text.replace(DONE, "").trim() || (busy && m.role === "ai" ? "…" : "")}</div>
+              {m.text.includes(DONE) && <div className="mt-1 text-xs text-green-700">Agrees with the final answer</div>}
               {m.files && m.files.length > 0 && (
                 <div className="mt-3 space-y-2" data-testid="assistant-files">
                   {m.files.map((f) => {
@@ -307,6 +460,11 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
           </div>
         ))}
         {status && <p className="text-xs text-gray-500" data-testid="assistant-status">{status}…</p>}
+        {!busy && canContinueTalk && mode === "discussion" && messages.length > 0 && (
+          <button type="button" onClick={() => void run(() => discuss(rounds))} className="rounded-lg px-3 py-1.5 text-xs text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50" data-testid="continue-discussion">
+            Continue the discussion
+          </button>
+        )}
         <div ref={endRef} />
       </div>
 
@@ -328,13 +486,17 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
           }}
           rows={2}
           maxLength={20000}
-          placeholder="Ask a question about your data…"
+          placeholder={busy && mode === "discussion" ? "Step in: the next AI will read this first…" : "Ask a question about your data…"}
           className="flex-1 resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm"
           data-testid="assistant-input"
         />
-        <VoiceInput value={input} onChange={setInput} disabled={busy} />
-        <button type="submit" disabled={busy || !input.trim() || !model} className="self-end rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
-          {busy ? "Working…" : "Ask"}
+        <VoiceInput value={input} onChange={setInput} disabled={busy && mode !== "discussion"} />
+        <button
+          type="submit"
+          disabled={!input.trim() || !primary.model || (busy && mode !== "discussion")}
+          className="self-end rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+        >
+          {busy ? (mode === "discussion" ? "Step in" : "Working…") : "Ask"}
         </button>
       </form>
     </div>

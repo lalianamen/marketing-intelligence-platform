@@ -74,7 +74,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
           companyName={ctx.company.name}
           providers={connected.map((p) => {
             const i = PROVIDERS[p];
-            return { id: p, label: i.label, models: i.models, defaultModel: i.defaultModel, extras: i.extras };
+            return { id: p, label: i.label, kind: i.kind, models: i.models, defaultModel: i.defaultModel, extras: i.extras };
           })}
         />
       )}
