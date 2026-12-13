@@ -75,7 +75,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     kind: "direct",
     blurb: "Google's Gemini directly. Has a free tier with limits.",
     keyUrl: "https://aistudio.google.com/apikey",
-    keyPlaceholder: "AIza…",
+    keyPlaceholder: "AQ.… or AIza…",
     steps: ["Sign in to Google AI Studio with your Google account.", "Get API key → Create API key.", "Copy it."],
     models: [
       { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", note: "Fast and smart." },
@@ -129,7 +129,7 @@ export function looksLikeKey(provider: ProviderId, key: string): boolean {
   if (provider === "anthropic") return /^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(key);
   if (provider === "openrouter") return /^sk-or-[A-Za-z0-9_-]{20,300}$/.test(key);
   if (provider === "openai") return /^sk-[A-Za-z0-9_-]{20,300}$/.test(key) && !key.startsWith("sk-ant-") && !key.startsWith("sk-or-");
-  if (provider === "gemini") return /^AIza[A-Za-z0-9_-]{20,100}$/.test(key);
+  // Google AI Studio now gives "AQ." keys; older ones start with "AIza". Google itself checks the key.
   return /^[A-Za-z0-9_.-]{20,300}$/.test(key);
 }
 

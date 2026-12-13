@@ -20,7 +20,7 @@ export async function saveAiKeyAction(form: FormData): Promise<void> {
   const key = String(form.get("key") ?? "").trim();
   if (!isProviderId(provider)) redirect(back({ error: "Unknown AI provider." }));
   const info = PROVIDERS[provider];
-  if (!looksLikeKey(provider, key)) redirect(back({ error: `This does not look like your ${info.label} key${provider === "vercel" ? "" : `. It starts with ${info.keyPlaceholder.replace("…", "")}`}.`, change: "1" }));
+  if (!looksLikeKey(provider, key)) redirect(back({ error: `This does not look like your ${info.label} key${provider === "vercel" || provider === "gemini" ? "" : `. It starts with ${info.keyPlaceholder.replace("…", "")}`}.`, change: "1" }));
   const cfg = loadConfig();
   if (!cfg.tokenEncryptionKey) redirect(back({ error: "The Assistant is not set up on this server yet." }));
   const check = await verifyKey(provider, key);
