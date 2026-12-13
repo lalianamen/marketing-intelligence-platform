@@ -1,0 +1,348 @@
+import { createHmac } from "node:crypto";
+import { AREAS } from "../../lib/studio/platforms";
+import { errorMessage, requestJson, StudioError, type FetchLike } from "./http";
+import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, StepResult, StudioMedia } from "./types";
+
+// Meta for Ad Studio: Facebook Pages and Instagram (posting) and ad accounts (campaigns).
+// Sign-in: Facebook Login with the permissions below (each one is shown to the person).
+// Posting: Pages API (/photos, /videos, /feed) and Instagram Content Publishing (container →
+// wait until FINISHED → media_publish). Files are fetched by Meta from short-lived links.
+// Campaigns: campaign (budget, PAUSED) → ad set (place, dates, PAUSED) → creative → ad (PAUSED).
+// The person switches the campaign on in Ad Studio. Every call carries appsecret_proof.
+
+export const STUDIO_META_SCOPES = [
+  "pages_show_list",
+  "pages_read_engagement",
+  "pages_manage_posts",
+  "instagram_basic",
+  "instagram_content_publish",
+  "business_management",
+  "ads_management",
+  "ads_read",
+];
+
+export interface MetaApp {
+  appId: string;
+  appSecret: string;
+  apiVersion: string;
+  redirectUri: string;
+}
+
+const host = (app: MetaApp) => {
+  if (!/^v\d{1,3}\.\d$/.test(app.apiVersion)) throw new StudioError("not_configured", "meta: invalid API version");
+  return `https://graph.facebook.com/${app.apiVersion}`;
+};
+
+export function metaStudioDialogUrl(app: MetaApp, state: string): string {
+  const u = new URL(`https://www.facebook.com/${app.apiVersion}/dialog/oauth`);
+  u.search = new URLSearchParams({ client_id: app.appId, redirect_uri: app.redirectUri, state, response_type: "code", scope: STUDIO_META_SCOPES.join(",") }).toString();
+  return u.toString();
+}
+
+export function metaStudioError(status: number, body: string): StudioError {
+  let e: { code?: number; error_subcode?: number } = {};
+  try {
+    e = (JSON.parse(body) as { error?: typeof e }).error ?? {};
+  } catch {
+    /* not JSON */
+  }
+  const msg = `meta: ${errorMessage(body) || `error ${status}`}`;
+  const code = e.code ?? 0;
+  if (code === 190 || code === 102) return new StudioError("auth", "meta: the Facebook sign-in expired or was removed; connect again");
+  if ([4, 17, 32, 613, 80001, 80002, 80004].includes(code) || (code >= 80000 && code <= 80014)) return new StudioError("rate", msg);
+  if (code === 9007 || e.error_subcode === 2207027) return new StudioError("unavailable", "meta: the file is still being processed");
+  if (code === 10 || (code >= 200 && code <= 299)) return new StudioError("permission", msg);
+  if (status >= 500 || code === 1 || code === 2) return new StudioError("unavailable", msg);
+  return new StudioError("invalid", msg);
+}
+
+const proof = (app: MetaApp, token: string) => createHmac("sha256", app.appSecret).update(token).digest("hex");
+
+function url(app: MetaApp, path: string, token: string, params: Record<string, string> = {}): string {
+  const u = new URL(`${host(app)}${path}`);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  u.searchParams.set("access_token", token);
+  u.searchParams.set("appsecret_proof", proof(app, token));
+  return u.toString();
+}
+
+const get = (f: FetchLike, app: MetaApp, path: string, token: string, params: Record<string, string> = {}) =>
+  requestJson(f, url(app, path, token, params), {}, metaStudioError);
+
+const post = (f: FetchLike, app: MetaApp, path: string, token: string, json: Record<string, unknown>) =>
+  requestJson(f, url(app, path, token), { method: "POST", json }, metaStudioError);
+
+const str = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
+
+/** Authorization code → long-lived user token. */
+export async function exchangeMetaStudioCode(f: FetchLike, app: MetaApp, code: string): Promise<string> {
+  const a = await requestJson(f, `${host(app)}/oauth/access_token?${new URLSearchParams({ client_id: app.appId, client_secret: app.appSecret, redirect_uri: app.redirectUri, code })}`, {}, metaStudioError);
+  const short = str(a.access_token);
+  if (!short) throw new StudioError("invalid", "meta: no access token in the answer");
+  const b = await requestJson(
+    f,
+    `${host(app)}/oauth/access_token?${new URLSearchParams({ grant_type: "fb_exchange_token", client_id: app.appId, client_secret: app.appSecret, fb_exchange_token: short })}`,
+    {},
+    metaStudioError,
+  );
+  return str(b.access_token) || short;
+}
+
+/**
+ * Everything the person allowed: Pages (with their own Page tokens, which do not expire when made
+ * from a long-lived user token), the Instagram accounts linked to them, and active ad accounts.
+ */
+export async function discoverMetaAccounts(f: FetchLike, app: MetaApp, userToken: string): Promise<DiscoveredStudioAccount[]> {
+  const out: DiscoveredStudioAccount[] = [];
+  let next: string | null = url(app, "/me/accounts", userToken, { fields: "id,name,access_token,instagram_business_account{id,username,name}", limit: "100" });
+  const pages: { id: string; name: string }[] = [];
+  for (let i = 0; next && i < 10; i++) {
+    const json = await requestJson(f, next, {}, metaStudioError);
+    for (const p of (json.data as Record<string, unknown>[] | undefined) ?? []) {
+      const id = str(p.id);
+      const token = str(p.access_token);
+      if (!/^\d{1,30}$/.test(id) || !token) continue;
+      const name = str(p.name).slice(0, 150) || `Page ${id}`;
+      pages.push({ id, name });
+      out.push({ platform: "facebook_page", external_id: id, name, details: {}, token });
+      const ig = p.instagram_business_account as Record<string, unknown> | undefined;
+      const igId = str(ig?.id);
+      if (/^\d{1,30}$/.test(igId)) {
+        const handle = str(ig?.username);
+        out.push({ platform: "instagram", external_id: igId, name: handle ? `@${handle}` : str(ig?.name) || `Instagram ${igId}`, details: { page_id: id, page_name: name }, token });
+      }
+    }
+    next = str((json.paging as Record<string, unknown> | undefined)?.next) || null;
+  }
+  next = url(app, "/me/adaccounts", userToken, { fields: "id,name,currency,timezone_name,account_status", limit: "100" });
+  for (let i = 0; next && i < 10; i++) {
+    const json = await requestJson(f, next, {}, metaStudioError);
+    for (const a of (json.data as Record<string, unknown>[] | undefined) ?? []) {
+      const id = str(a.id);
+      if (!/^act_\d{1,30}$/.test(id) || [2, 101, 202].includes(Number(a.account_status))) continue;
+      const igForPage = out.find((x) => x.platform === "instagram" && x.details.page_id === pages[0]?.id);
+      out.push({
+        platform: "meta_ads",
+        external_id: id,
+        name: `${str(a.name).slice(0, 150) || id}${a.currency ? ` (${str(a.currency)})` : ""}`,
+        // Ads show as a Facebook Page (and its Instagram, if linked): the first Page by default.
+        details: { currency: str(a.currency) || null, timezone: str(a.timezone_name) || null, page_id: pages[0]?.id ?? null, page_name: pages[0]?.name ?? null, instagram_id: igForPage?.external_id ?? null },
+        token: userToken,
+      });
+    }
+    next = str((json.paging as Record<string, unknown> | undefined)?.next) || null;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Posting
+// ---------------------------------------------------------------------------
+
+/** Facebook Page: one picture, several pictures (one post), or one video. */
+export async function publishFacebookPage(app: MetaApp, job: PublishJob): Promise<StepResult> {
+  const f = job.fetch ?? fetch;
+  const page = job.account.external_id;
+  const token = job.account.token;
+  const [first] = job.media;
+  if (!first) throw new StudioError("invalid", "no file chosen");
+  if (first.kind === "video") {
+    const r = await post(f, app, `/${page}/videos`, token, { file_url: first.url, description: job.caption, ...(job.title ? { title: job.title } : {}) });
+    const id = str(r.id);
+    return { done: true, externalId: id, url: id ? `https://www.facebook.com/${page}/videos/${id}` : null };
+  }
+  if (job.media.length === 1) {
+    const r = await post(f, app, `/${page}/photos`, token, { url: first.url, message: job.caption });
+    const id = str(r.post_id) || str(r.id);
+    return { done: true, externalId: id, url: id ? `https://www.facebook.com/${id}` : null };
+  }
+  // Several pictures: upload each unpublished, then one post with all of them.
+  const uploaded = Array.isArray(job.state.photos) ? (job.state.photos as string[]) : [];
+  for (const m of job.media.slice(uploaded.length)) {
+    const r = await post(f, app, `/${page}/photos`, token, { url: m.url, published: false });
+    uploaded.push(str(r.id));
+  }
+  const r = await post(f, app, `/${page}/feed`, token, { message: job.caption, attached_media: uploaded.map((id) => ({ media_fbid: id })) });
+  const id = str(r.id);
+  return { done: true, externalId: id, url: id ? `https://www.facebook.com/${id}` : null, state: { photos: uploaded } };
+}
+
+const IG_WAIT = 15;
+
+async function igStatus(f: FetchLike, app: MetaApp, token: string, container: string): Promise<"FINISHED" | "IN_PROGRESS"> {
+  const s = await get(f, app, `/${container}`, token, { fields: "status_code,status" });
+  const code = str(s.status_code);
+  if (code === "FINISHED" || code === "PUBLISHED") return "FINISHED";
+  if (code === "ERROR" || code === "EXPIRED") throw new StudioError("invalid", `instagram could not use the file: ${str(s.status) || code}`);
+  return "IN_PROGRESS";
+}
+
+const igItem = (m: StudioMedia, carousel: boolean): Record<string, unknown> =>
+  m.kind === "video"
+    ? { media_type: carousel ? "VIDEO" : "REELS", video_url: m.url, ...(carousel ? { is_carousel_item: true } : {}) }
+    : { image_url: m.url, ...(carousel ? { is_carousel_item: true } : {}) };
+
+/**
+ * Instagram: one picture, one Reel, or a carousel (2–10 files). Containers are made first; videos
+ * take time on Meta's side, so this step returns "wait" until they are FINISHED.
+ */
+export async function publishInstagram(app: MetaApp, job: PublishJob): Promise<StepResult> {
+  const f = job.fetch ?? fetch;
+  const ig = job.account.external_id;
+  const token = job.account.token;
+  const state = { ...job.state };
+  for (const m of job.media) if (m.kind === "image" && !/^image\/jpe?g$/.test(m.mime)) throw new StudioError("invalid", "instagram takes JPEG pictures only; save the picture as JPG and upload it again");
+  const carousel = job.media.length > 1;
+
+  if (!state.container) {
+    if (carousel) {
+      const children = Array.isArray(state.children) ? (state.children as string[]) : [];
+      for (const m of job.media.slice(children.length)) {
+        const r = await post(f, app, `/${ig}/media`, token, igItem(m, true));
+        children.push(str(r.id));
+      }
+      state.children = children;
+      for (const c of children) if ((await igStatus(f, app, token, c)) !== "FINISHED") return { done: false, wait: IG_WAIT, state };
+      const r = await post(f, app, `/${ig}/media`, token, { media_type: "CAROUSEL", children: children.join(","), caption: job.caption });
+      state.container = str(r.id);
+    } else {
+      const r = await post(f, app, `/${ig}/media`, token, { ...igItem(job.media[0]!, false), caption: job.caption });
+      state.container = str(r.id);
+    }
+  }
+  if ((await igStatus(f, app, token, String(state.container))) !== "FINISHED") return { done: false, wait: IG_WAIT, state };
+  const pub = await post(f, app, `/${ig}/media_publish`, token, { creation_id: state.container });
+  const id = str(pub.id);
+  let link: string | null = null;
+  try {
+    link = str((await get(f, app, `/${id}`, token, { fields: "permalink" })).permalink) || null;
+  } catch {
+    // The post is out; the link is only a convenience.
+  }
+  return { done: true, externalId: id, url: link, state };
+}
+
+// ---------------------------------------------------------------------------
+// Campaigns
+// ---------------------------------------------------------------------------
+
+const OBJECTIVE = { traffic: "OUTCOME_TRAFFIC", calls: "OUTCOME_TRAFFIC", awareness: "OUTCOME_AWARENESS" } as const;
+const OPTIMIZE = { traffic: "LINK_CLICKS", calls: "QUALITY_CALL", awareness: "REACH" } as const;
+
+/** Money to the account's smallest unit (cents for USD; whole units for currencies without decimals). */
+export function minorUnits(amount: number, currency: string | null): number {
+  const zeroDecimal = ["JPY", "KRW", "VND", "CLP", "ISK", "HUF", "TWD", "COP", "IDR", "PYG"];
+  return Math.round(amount * (currency && zeroDecimal.includes(currency) ? 1 : 100));
+}
+
+async function geo(f: FetchLike, app: MetaApp, token: string, area: CampaignJob["campaign"]["area"]): Promise<Record<string, unknown>> {
+  const a = AREAS[area.id].meta;
+  if (a.type === "radius") return { custom_locations: [{ latitude: a.lat, longitude: a.lng, radius: Math.min(50, Math.max(1, area.radiusMiles)), distance_unit: "mile" }] };
+  if (a.type === "country") return { countries: [a.code] };
+  const r = await get(f, app, "/search", token, { type: "adgeolocation", q: a.q, location_types: JSON.stringify([a.type]), country_code: "US", limit: "10" });
+  const hits = ((r.data as Record<string, unknown>[] | undefined) ?? []).filter((h) => h.type === a.type && h.country_code === "US");
+  const hit = a.type === "city" ? hits.find((h) => str(h.region) === a.region) ?? hits[0] : hits[0];
+  if (!hit) throw new StudioError("invalid", `meta did not find the place "${a.q}"`);
+  return a.type === "city" ? { cities: [{ key: str(hit.key), radius: 10, distance_unit: "mile" }] } : { regions: [{ key: str(hit.key) }] };
+}
+
+/**
+ * Builds the campaign in steps (each step is saved, so a retry never makes doubles):
+ * file → (video ready + thumbnail) → campaign → ad set → creative → ad. Everything PAUSED.
+ */
+export async function buildMetaCampaign(app: MetaApp, job: CampaignJob): Promise<StepResult> {
+  const f = job.fetch ?? fetch;
+  const act = job.account.external_id;
+  const token = job.account.token;
+  const c = job.campaign;
+  const s = { ...job.state };
+  const pageId = str(job.account.details.page_id);
+  if (!pageId) throw new StudioError("invalid", "meta: choose the Facebook Page the ad shows as (Accounts → Meta ads)");
+  const m = job.media[0];
+  if (!m) throw new StudioError("invalid", "no file chosen");
+  if (c.goal === "calls" && !c.phone) throw new StudioError("invalid", "add the phone number people should call");
+  if (c.goal !== "calls" && !c.linkUrl) throw new StudioError("invalid", "add the website address the ad opens");
+
+  // 1. The file.
+  if (m.kind === "image" && !s.image_hash) {
+    const bytes = await job.readFile(m);
+    const r = await post(f, app, `/${act}/adimages`, token, { bytes: bytes.toString("base64"), name: m.file_name });
+    const images = (r.images ?? {}) as Record<string, { hash?: string }>;
+    s.image_hash = Object.values(images)[0]?.hash ?? "";
+    if (!s.image_hash) throw new StudioError("unavailable", "meta did not return the picture");
+  }
+  if (m.kind === "video") {
+    if (!s.video_id) {
+      const r = await post(f, app, `/${act}/advideos`, token, { file_url: m.url, name: m.file_name });
+      s.video_id = str(r.id);
+    }
+    if (!s.thumbnail) {
+      const v = await get(f, app, `/${String(s.video_id)}`, token, { fields: "status" });
+      const st = str((v.status as Record<string, unknown> | undefined)?.video_status);
+      if (st === "error") throw new StudioError("invalid", "meta could not process the video");
+      if (st !== "ready") return { done: false, wait: 20, state: s };
+      const t = await get(f, app, `/${String(s.video_id)}/thumbnails`, token);
+      const list = (t.data as { uri?: string; is_preferred?: boolean }[] | undefined) ?? [];
+      s.thumbnail = (list.find((x) => x.is_preferred) ?? list[0])?.uri ?? "";
+      if (!s.thumbnail) return { done: false, wait: 20, state: s };
+    }
+  }
+
+  // 2. Campaign (budget lives here: one daily budget for the whole campaign).
+  if (!s.campaign_id) {
+    const r = await post(f, app, `/${act}/campaigns`, token, {
+      name: c.name,
+      objective: OBJECTIVE[c.goal],
+      status: "PAUSED",
+      special_ad_categories: ["NONE"],
+      daily_budget: String(minorUnits(c.dailyBudget, c.currency)),
+      bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+    });
+    s.campaign_id = str(r.id);
+  }
+
+  // 3. Ad set: where, when, what to aim for.
+  if (!s.adset_id) {
+    const r = await post(f, app, `/${act}/adsets`, token, {
+      name: `${c.name} · ad set`,
+      campaign_id: s.campaign_id,
+      billing_event: "IMPRESSIONS",
+      optimization_goal: OPTIMIZE[c.goal],
+      ...(c.goal === "calls" ? { destination_type: "PHONE_CALL" } : c.goal === "traffic" ? { destination_type: "WEBSITE" } : {}),
+      targeting: { geo_locations: await geo(f, app, token, c.area), age_min: 18 },
+      start_time: c.startAt.toISOString(),
+      ...(c.endAt ? { end_time: c.endAt.toISOString() } : {}),
+      status: "PAUSED",
+    });
+    s.adset_id = str(r.id);
+  }
+
+  // 4. Creative: the picture or video with the text and the button.
+  if (!s.creative_id) {
+    const cta = c.goal === "calls" ? { type: "CALL_NOW", value: { link: `tel:${c.phone}` } } : { type: "LEARN_MORE", value: { link: c.linkUrl } };
+    const link = c.linkUrl ?? `https://www.facebook.com/${pageId}`;
+    const ig = str(job.account.details.instagram_id);
+    const story: Record<string, unknown> = { page_id: pageId, ...(ig ? { instagram_user_id: ig } : {}) };
+    if (m.kind === "image") story.link_data = { image_hash: s.image_hash, link, message: c.primaryText, name: c.headline || undefined, call_to_action: cta };
+    else story.video_data = { video_id: s.video_id, image_url: s.thumbnail, message: c.primaryText, title: c.headline || undefined, call_to_action: cta };
+    const r = await post(f, app, `/${act}/adcreatives`, token, { name: `${c.name} · creative`, object_story_spec: story });
+    s.creative_id = str(r.id);
+  }
+
+  // 5. The ad.
+  if (!s.ad_id) {
+    const r = await post(f, app, `/${act}/ads`, token, { name: `${c.name} · ad`, adset_id: s.adset_id, creative: { creative_id: s.creative_id }, status: "PAUSED" });
+    s.ad_id = str(r.id);
+  }
+  return { done: true, externalId: String(s.campaign_id), url: `https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${act.replace(/^act_/, "")}&selected_campaign_ids=${String(s.campaign_id)}`, state: s };
+}
+
+/** On: campaign, ad set and ad all ACTIVE. Off: the campaign PAUSED (stops everything under it). */
+export async function switchMetaCampaign(app: MetaApp, sw: CampaignSwitch): Promise<void> {
+  const f = sw.fetch ?? fetch;
+  const ids = sw.on ? [sw.state.ad_id, sw.state.adset_id, sw.state.campaign_id] : [sw.state.campaign_id];
+  for (const id of ids) {
+    if (typeof id !== "string" || !id) throw new StudioError("invalid", "meta: the campaign is not fully built");
+    await post(f, app, `/${id}`, sw.account.token, { status: sw.on ? "ACTIVE" : "PAUSED" });
+  }
+}

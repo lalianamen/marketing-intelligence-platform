@@ -1,0 +1,108 @@
+// Ad Studio: what each platform takes. Shared by the pages and the server (no secrets here).
+
+export type StudioPlatform = "facebook_page" | "instagram" | "tiktok" | "youtube" | "meta_ads" | "tiktok_ads" | "google_ads";
+export type MediaKind = "image" | "video";
+export type CampaignGoal = "traffic" | "awareness" | "calls";
+
+export const PUBLISH_PLATFORMS = ["facebook_page", "instagram", "tiktok", "youtube"] as const;
+export const AD_PLATFORMS = ["meta_ads", "tiktok_ads", "google_ads"] as const;
+
+export interface PlatformInfo {
+  label: string;
+  /** Which sign-in brings this account in. */
+  provider: "meta" | "tiktok" | "google" | "tiktok_ads";
+  /** What can be posted, as one post. */
+  accepts: { images: { min: number; max: number } | null; video: boolean; mixed: boolean };
+  maxCaption: number;
+  note?: string;
+}
+
+export const PLATFORMS: Record<StudioPlatform, PlatformInfo> = {
+  facebook_page: {
+    label: "Facebook Page",
+    provider: "meta",
+    accepts: { images: { min: 1, max: 10 }, video: true, mixed: false },
+    maxCaption: 5000,
+  },
+  instagram: {
+    label: "Instagram",
+    provider: "meta",
+    accepts: { images: { min: 1, max: 10 }, video: true, mixed: true },
+    maxCaption: 2200,
+    note: "Professional (Business or Creator) account linked to a Facebook Page. Up to 100 posts a day. One video is posted as a Reel; several files as a carousel.",
+  },
+  tiktok: {
+    label: "TikTok",
+    provider: "tiktok",
+    accepts: { images: { min: 1, max: 35 }, video: true, mixed: false },
+    maxCaption: 2200,
+    note: "Until TikTok approves the app, posts are visible only to you (private).",
+  },
+  youtube: {
+    label: "YouTube",
+    provider: "google",
+    accepts: { images: null, video: true, mixed: false },
+    maxCaption: 5000,
+    note: "Videos only. Needs a title.",
+  },
+  meta_ads: {
+    label: "Meta ads (Facebook + Instagram)",
+    provider: "meta",
+    accepts: { images: { min: 1, max: 1 }, video: true, mixed: false },
+    maxCaption: 2000,
+  },
+  tiktok_ads: {
+    label: "TikTok ads",
+    provider: "tiktok_ads",
+    accepts: { images: null, video: true, mixed: false },
+    maxCaption: 100,
+    note: "Video ads. Your TikTok account must be linked to the ad account (TikTok Ads Manager → Assets → Identities).",
+  },
+  google_ads: {
+    label: "Google Ads (YouTube, Gmail, Discover)",
+    provider: "google",
+    accepts: { images: { min: 1, max: 1 }, video: true, mixed: false },
+    maxCaption: 90,
+    note: "Demand Gen campaign. A video must be on your YouTube channel first (publish it from Ad Studio). Needs a square logo.",
+  },
+};
+
+export const GOALS: Record<CampaignGoal, { label: string; hint: string }> = {
+  traffic: { label: "Visits to my website", hint: "People tap the ad and open your page." },
+  calls: { label: "Phone calls", hint: "People tap the ad and call you (Meta only)." },
+  awareness: { label: "Be seen by many people", hint: "Shows the ad to as many people in the area as possible." },
+};
+
+/**
+ * Where the ad is shown. Presets, so nobody types coordinates or platform IDs.
+ * Google: geo target constants. TikTok: location IDs (GeoNames IDs). Meta: a radius, or the
+ * place looked up with Meta's own location search when the campaign is built (no guessed keys).
+ */
+export const AREAS = {
+  la_radius: { label: "Around Los Angeles (radius)", google: "1013962", tiktok: "5368361", meta: { type: "radius", lat: 34.0522, lng: -118.2437 } },
+  los_angeles: { label: "Los Angeles (city)", google: "1013962", tiktok: "5368361", meta: { type: "city", q: "Los Angeles", region: "California" } },
+  california: { label: "California", google: "21137", tiktok: "5332921", meta: { type: "region", q: "California" } },
+  united_states: { label: "United States", google: "2840", tiktok: "6252001", meta: { type: "country", code: "US" } },
+} as const;
+export type AreaId = keyof typeof AREAS;
+export const AREA_IDS = Object.keys(AREAS) as AreaId[];
+export const isAreaId = (v: string): v is AreaId => v in AREAS;
+
+/** Checks that the chosen files fit the platform. Returns a sentence for the person, or null. */
+export function mediaProblem(platform: StudioPlatform, kinds: MediaKind[]): string | null {
+  const info = PLATFORMS[platform];
+  const videos = kinds.filter((k) => k === "video").length;
+  const images = kinds.length - videos;
+  if (kinds.length === 0) return "Choose at least one file.";
+  if (videos > 0 && !info.accepts.video) return `${info.label} does not take videos here.`;
+  if (images > 0 && !info.accepts.images) return `${info.label} takes videos only.`;
+  if (videos > 1 && !info.accepts.mixed) return `${info.label}: one video per post.`;
+  if (videos > 0 && images > 0 && !info.accepts.mixed) return `${info.label}: post pictures and a video separately.`;
+  if (info.accepts.images && images > info.accepts.images.max) return `${info.label}: at most ${info.accepts.images.max} pictures.`;
+  if (platform === "instagram" && kinds.length > 10) return "Instagram: at most 10 files in a carousel.";
+  return null;
+}
+
+export function isStudioPlatform(v: string): v is StudioPlatform {
+  return v in PLATFORMS;
+}
