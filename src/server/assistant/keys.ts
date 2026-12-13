@@ -13,7 +13,19 @@ export async function verifyKey(provider: ProviderId, key: string, fetchImpl: Fe
   // OpenRouter's model list is public, so its key is checked on the key endpoint.
   const url = provider === "openrouter" ? `${COMPAT_BASE_URL.openrouter}/key` : `${COMPAT_BASE_URL[provider]}/models`;
   try {
-    const res = await fetchImpl(url, { headers: authHeaders(key), signal: AbortSignal.timeout(15_000) });
+    let res = await fetchImpl(url, { headers: authHeaders(key), signal: AbortSignal.timeout(15_000) });
+    if (res.status === 404 && provider !== "openrouter") {
+      // No model list at this provider: a one-word answer from its cheapest model checks the key instead.
+      res = await fetchImpl(`${COMPAT_BASE_URL[provider]}/chat/completions`, {
+        method: "POST",
+        headers: { ...authHeaders(key), "content-type": "application/json" },
+        body: JSON.stringify({ model: PROVIDERS[provider].models.at(-1)?.id, messages: [{ role: "user", content: "Hi" }], max_tokens: 1, ...(provider === "qwen" ? { enable_thinking: false } : {}) }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      // Only a refused key counts here; a model or balance problem still means the key itself is good.
+      if (res.status === 401 || res.status === 403) return "invalid";
+      return res.status >= 500 ? "unreachable" : "ok";
+    }
     if (res.ok) return "ok";
     if (res.status === 400 || res.status === 401 || res.status === 403) return "invalid";
     return "unreachable";
@@ -31,6 +43,7 @@ export async function listModels(provider: ProviderId, key: string, fetchImpl: F
   if (provider === "anthropic") return suggested;
   const p = provider as CompatProvider;
   const res = await fetchImpl(`${COMPAT_BASE_URL[p]}/models`, { headers: authHeaders(key), signal: AbortSignal.timeout(15_000) });
+  if (res.status === 404 && suggested.length) return suggested;
   if (!res.ok) throw new Error(`models ${res.status}`);
   const j = (await res.json()) as { data?: Record<string, unknown>[] };
   const found: ModelOption[] = [];
@@ -40,6 +53,8 @@ export async function listModels(provider: ProviderId, key: string, fetchImpl: F
     if (!id) continue;
     if (p === "openai" && (!OPENAI_CHAT.test(id) || OPENAI_NOT_CHAT.test(id))) continue;
     if (p === "gemini" && (!id.startsWith("gemini-") || /(embedding|image|tts|audio|live|veo|imagen)/.test(id))) continue;
+    if (p === "xai" && (!id.startsWith("grok-") || /(image|imagine|video|vision)/.test(id))) continue;
+    if (p === "qwen" && (!id.startsWith("qwen") || /(vl|audio|tts|asr|omni|embedding|image|mt-|rerank)/.test(id))) continue;
     if (p === "openrouter") {
       const sp = m.supported_parameters;
       if (Array.isArray(sp) && !sp.includes("tools")) continue;

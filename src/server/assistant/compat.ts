@@ -15,15 +15,22 @@ export const COMPAT_BASE_URL: Record<CompatProvider, string> = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
   openrouter: "https://openrouter.ai/api/v1",
   vercel: "https://ai-gateway.vercel.sh/v1",
+  deepseek: "https://api.deepseek.com",
+  xai: "https://api.x.ai/v1",
+  // Singapore (international) region; Model Studio keys work only in their own region.
+  qwen: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
 };
 
 const MAX_ROUNDS = 60;
-type Effort = "medium" | "high" | "xhigh";
+type Effort = "medium" | "high" | "xhigh" | "max";
 const EFFORT: Record<CompatProvider, Record<"normal" | "deep" | "max", Effort>> = {
   openai: { normal: "medium", deep: "high", max: "xhigh" },
   gemini: { normal: "medium", deep: "high", max: "high" },
   openrouter: { normal: "medium", deep: "high", max: "high" },
   vercel: { normal: "medium", deep: "high", max: "high" },
+  deepseek: { normal: "high", deep: "high", max: "max" },
+  xai: { normal: "medium", deep: "high", max: "xhigh" },
+  qwen: { normal: "medium", deep: "high", max: "high" },
 };
 
 type Json = Record<string, unknown>;
@@ -182,7 +189,9 @@ export function makeCompatChat(provider: CompatProvider, apiKey: string, fetchIm
     const extra: Json = {};
     const effort = EFFORT[provider][depth];
     if (provider === "openai") Object.assign(extra, { reasoning_effort: effort, max_completion_tokens: 32000 });
-    if (provider === "gemini") extra.reasoning_effort = effort;
+    if (provider === "gemini" || provider === "xai") extra.reasoning_effort = effort;
+    if (provider === "deepseek") Object.assign(extra, { thinking: { type: "enabled" }, reasoning_effort: effort });
+    if (provider === "qwen") extra.enable_thinking = true;
     if (provider === "openrouter") {
       extra.reasoning = { effort };
       if (o.webSearch) extra.plugins = [{ id: "web" }];
@@ -199,6 +208,8 @@ export function makeCompatChat(provider: CompatProvider, apiKey: string, fetchIm
         if (!withReasoning) {
           delete body.reasoning_effort;
           delete body.reasoning;
+          delete body.thinking;
+          delete body.enable_thinking;
         }
         const res = await fetchImpl(`${base}/chat/completions`, {
           method: "POST",
