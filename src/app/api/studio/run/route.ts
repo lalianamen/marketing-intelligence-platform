@@ -4,7 +4,7 @@ import { isSchedulerRequest } from "@/server/jobs/schedulerAuth";
 import { runStudioWork } from "@/server/studio/runner";
 
 // Ad Studio background work (due posts, campaigns being built, campaigns past their end date).
-// Called every 2 minutes by the database scheduler (same Vault token as /api/jobs/run).
+// Called by the database when there is due work (private.wake_studio, checked every minute; same Vault token as /api/jobs/run).
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 

@@ -12,8 +12,8 @@ import { download } from "./storage";
 import type { StepResult, StudioMedia } from "./types";
 
 // Ad Studio's background work: posts that are due, campaigns being built, campaigns past their
-// end date. Called right after a person acts (in the background of that request) and every two
-// minutes by the database scheduler. Each item is leased, so two runs never do the same work.
+// end date. Called right after a person acts (in the background of that request) and by the database
+// when it sees due work (private.wake_studio, every minute). Each item is leased, so two runs never do the same work.
 
 const MAX_ATTEMPTS = 8;
 const LEASE = "6 minutes";

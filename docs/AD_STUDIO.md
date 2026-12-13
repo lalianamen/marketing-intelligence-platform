@@ -28,11 +28,14 @@
   `/api/studio/file/<токен>/<имя>` (6 часов, HMAC от `TOKEN_ENCRYPTION_KEY`).
 - Входы — отдельные от «Data Connections» (свои адреса возврата), токены зашифрованы (AAD = id строки).
 - Публикации и сборка кампаний идут в фоне по шагам (обработка видео у площадок занимает минуты): сразу после
-  действия и каждые 2 минуты (`/api/studio/run`, тот же токен планировщика из Vault).
+  действия; кроме того, база раз в минуту проверяет, есть ли работа (`private.wake_studio()`, задание `mip-studio`),
+  и только тогда зовёт `/api/studio/run` с токеном планировщика из Vault.
 
 ## Включение на рабочем сайте (один раз)
 
-1. Применить миграцию `20261213000005_ad_studio.sql`, затем в SQL: `select private.configure_studio_scheduler('https://<адрес сайта>');`
+1. Применить миграции `20261213000005_ad_studio.sql` и `20261213000006_studio_wake.sql` (вторая сама ставит задание
+   `mip-studio`, если планировщик уже настроен; иначе после `private.configure_scheduler`:
+   `select cron.schedule('mip-studio', '* * * * *', 'select private.wake_studio()');`).
 2. В Vercel должен быть `SUPABASE_SERVICE_ROLE_KEY` (нужен для файлов). Лимит размера файла в Supabase:
    Storage → Settings (на бесплатном плане 50 МБ на файл).
 3. **Facebook / Instagram / Meta ads** — приложение Meta (тип Business), продукты Facebook Login и Marketing API.

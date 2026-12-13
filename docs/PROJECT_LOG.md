@@ -52,12 +52,12 @@
 | Настройки ИИ (Assistant → AI settings): поиск в интернете, чтение страниц, код/графики/файлы, свои инструкции, свои коннекторы MCP | выложено 2026-12-13 (миграция `ai_settings` применена к рабочей базе) |
 | Несколько ИИ в одном окне Assistant: Claude, ChatGPT, Gemini напрямую + агрегаторы OpenRouter и Vercel AI Gateway (свой ключ) | выложено 2026-12-13 (миграция `ai_more_providers` применена к рабочей базе); живыми ключами ещё не проверено |
 | Общий разговор для всех ИИ + режим «Discussion» (ИИ спорят и спрашивают друг друга, можно вмешаться) | выложено 2026-12-13; исправления после первой живой проверки выложены 2026-12-13 (PR 7: ChatGPT через Responses API, ход переходит дальше при ошибке) |
-| **Ad Studio** (медиатека, публикация в Facebook/Instagram/TikTok/YouTube сразу и по расписанию, реклама Meta / TikTok / Google Ads Demand Gen, создаётся выключенной) | в ветке `claude/project-thread-gop4zd`, не выложено; нужна миграция `20261213000005` + `configure_studio_scheduler`; ключей площадок ещё нет (см. `docs/AD_STUDIO.md`) |
+| **Ad Studio** (медиатека, публикация в Facebook/Instagram/TikTok/YouTube сразу и по расписанию, реклама Meta / TikTok / Google Ads Demand Gen, создаётся выключенной) | в ветке `claude/project-thread-gop4zd`, не выложено; миграции `20261213000005` и `20261213000006` (будильник `private.wake_studio`); ключей площадок ещё нет (см. `docs/AD_STUDIO.md`) |
 | Автоматическая проверка данных | выложена 2026-12-07 (миграция применена к рабочей базе); письма — через Resend, `RESEND_API_KEY` и `EMAIL_FROM` заданы в Vercel |
 
 ## Открытые задачи
 
-00. **Ad Studio:** выложить по «да» (миграция + планировщик раз в 2 минуты), проверить загрузку на проде; создать
+00. **Ad Studio:** выложить по «да» (миграции + будильник), проверить загрузку на проде; создать
     приложение Meta (тип Business) и вписать адрес возврата Studio — проверить посты и рекламу на своей странице;
     приложение TikTok (Login Kit + Content Posting) и подать на аудит; в Google добавить адрес возврата и области YouTube.
 0. **Assistant:** проверить живым ключом Claude на LICENA (в том числе поиск, код и графики, коннектор). Этап 2 настроек ИИ:
@@ -153,7 +153,7 @@
   охват, файл, тексты, бюджет в день, даты, район: радиус вокруг LA / LA / Калифорния / США), Accounts (кнопки входа
   Meta, Google, TikTok, TikTok ads; выбор страницы, от имени которой идёт реклама Meta).
 - Таблицы `studio_media`, `studio_accounts`, `studio_oauth_states`, `studio_posts`, `studio_post_targets`,
-  `studio_campaigns`; корзина Storage `studio`; `private.configure_studio_scheduler`. Локально включён Storage в `supabase/config.toml`.
+  `studio_campaigns`; корзина Storage `studio`; будильник `private.wake_studio()` раз в минуту (зовёт приложение только когда есть работа). Локально включён Storage в `supabase/config.toml`.
 - Тесты: unit 208 (23 новых), integration 112; сборка чистая. Проверено в браузере локально (загрузка, формы, очередь,
   ошибка площадки). С настоящими площадками не проверено — приложений Meta/TikTok ещё нет.
 
