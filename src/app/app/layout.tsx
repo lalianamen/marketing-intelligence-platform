@@ -2,11 +2,14 @@ import type { ReactNode } from "react";
 import { getAppContext } from "@/server/appContext";
 import { AppNav } from "@/components/AppNav";
 import { AccountMenu } from "@/components/AccountMenu";
+import { getPool } from "@/server/db";
+import { isPlatformAdmin } from "@/server/platformKeys";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const ctx = await getAppContext();
+  const platformAdmin = await isPlatformAdmin(getPool(), ctx.userId);
   return (
     <div className="min-h-screen">
       <header className="border-b border-gray-200 bg-white">
@@ -16,6 +19,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             <span className="hidden text-xs text-gray-500 sm:inline" title="Workspace">{ctx.workspace.name}</span>
           </div>
           <div className="flex items-center gap-4">
+            {platformAdmin && <a href="/app/platform" className="text-sm text-gray-600 hover:text-gray-900">Platform setup</a>}
             <a href="/app/companies" className="text-sm text-gray-600 hover:text-gray-900">Companies</a>
             <AccountMenu email={ctx.email} workspace={ctx.workspace.name} />
           </div>

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { loadConfig, type ServerConfig } from "../config";
+import { type ServerConfig } from "../config";
+import { loadConfigWithKeys } from "../platformKeys";
 import { getPool } from "../db";
 import { getWarehouse } from "../warehouse";
 import { ensureLocalWarehouseDatabase } from "../warehouse/local";
@@ -32,7 +33,7 @@ export interface RunSummary {
 }
 
 export async function runPendingWork(opts: { budgetMs: number; maintenance?: boolean; leaseSeconds?: number } ): Promise<RunSummary> {
-  const cfg = loadConfig();
+  const cfg = await loadConfigWithKeys();
   const deps: WorkerDeps = {
     pool: getPool(),
     cfg,

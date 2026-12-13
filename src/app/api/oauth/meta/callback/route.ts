@@ -2,7 +2,8 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/server/supabase/server";
 import { getPool, withTransaction } from "@/server/db";
 import { createLiveConnection } from "@/server/oauth/connect";
-import { loadConfig, metaOAuthConfigured } from "@/server/config";
+import { metaOAuthConfigured } from "@/server/config";
+import { loadConfigWithKeys } from "@/server/platformKeys";
 import { getCompanyAccess } from "@/server/auth/authz";
 import { encryptSecret, redact, sha256Hex } from "@/server/crypto";
 import { exchangeMetaCode, listMetaAdAccounts, META_SCOPE, type MetaAppConfig } from "@/server/connectors/meta";
@@ -12,7 +13,7 @@ import { exchangeMetaCode, listMetaAdAccounts, META_SCOPE, type MetaAppConfig } 
 // never shown). One ad account → connected at once; several → the user ticks them.
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
-  const cfg = loadConfig();
+  const cfg = await loadConfigWithKeys();
   const back = (msg: string) => NextResponse.redirect(new URL(`/app/connections?oauth=${encodeURIComponent(msg)}`, cfg.appUrl));
   if (!metaOAuthConfigured(cfg)) return back("Facebook connections are not configured.");
   const { user } = await getUser();

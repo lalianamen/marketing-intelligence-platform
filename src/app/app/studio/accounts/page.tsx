@@ -1,7 +1,9 @@
 import { getCompanyContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
-import { loadConfig, studioProviders } from "@/server/config";
+import { studioProviders } from "@/server/config";
+import { loadConfigWithKeys } from "@/server/platformKeys";
 import { listStudioAccounts } from "@/server/studio/accounts";
+import { isPlatformAdmin } from "@/server/platformKeys";
 import { PLATFORMS, type StudioPlatform } from "@/lib/studio/platforms";
 import { StudioTabs } from "@/components/studio/StudioTabs";
 import { ConfirmButton } from "@/components/ConfirmButton";
@@ -10,22 +12,43 @@ import { removeAccountAction, setAdsPageAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-const CONNECT: { provider: "meta" | "google" | "tiktok" | "tiktok_ads"; title: string; brings: string; key: "meta" | "google" | "tiktok" | "tiktokAds" }[] = [
-  { provider: "meta", key: "meta", title: "Facebook and Instagram", brings: "Your Facebook Pages, the Instagram business accounts linked to them, and your Meta ad accounts." },
-  { provider: "google", key: "google", title: "YouTube and Google Ads", brings: "Your YouTube channel (to publish videos) and, when switched on for this server, your Google Ads accounts." },
-  { provider: "tiktok", key: "tiktok", title: "TikTok", brings: "Your TikTok account, to publish videos and photo posts." },
-  { provider: "tiktok_ads", key: "tiktokAds", title: "TikTok ads", brings: "Your TikTok ad accounts (TikTok Ads Manager)." },
+const CONNECT: { provider: "meta" | "google" | "tiktok" | "tiktok_ads"; title: string; brings: string; how: string; need: string; key: "meta" | "google" | "tiktok" | "tiktokAds"; anchor: string }[] = [
+  {
+    provider: "meta", key: "meta", anchor: "meta", title: "Facebook and Instagram",
+    brings: "Post to your Facebook Pages and Instagram, and run Meta ads.",
+    how: "Press Connect, sign in to Facebook and tick the Pages, Instagram accounts and ad accounts to use. That is all.",
+    need: "Instagram must be a Business or Creator account linked to your Facebook Page (Instagram app → Settings → Account type).",
+  },
+  {
+    provider: "google", key: "google", anchor: "google", title: "YouTube and Google Ads",
+    brings: "Publish videos to your YouTube channel (and, when switched on, run Google Ads).",
+    how: "Press Connect, choose your Google account and allow access. If Google says the app is not verified, press Advanced → Continue.",
+    need: "A YouTube channel on that Google account.",
+  },
+  {
+    provider: "tiktok", key: "tiktok", anchor: "tiktok", title: "TikTok",
+    brings: "Post videos to your TikTok account.",
+    how: "Press Connect, sign in to TikTok and press Authorize.",
+    need: "Until TikTok approves this platform, new posts are visible only to you (TikTok’s rule).",
+  },
+  {
+    provider: "tiktok_ads", key: "tiktokAds", anchor: "tiktok-ads", title: "TikTok ads",
+    brings: "Create paid campaigns in your TikTok Ads Manager.",
+    how: "Press Connect, sign in to TikTok for Business and tick your ad accounts.",
+    need: "A TikTok Ads Manager account. To show ads as your TikTok profile, link it in Ads Manager → Assets → Identities.",
+  },
 ];
 
 // Ad Studio → Accounts: connect each platform with its own sign-in button; remove any account.
 export default async function StudioAccountsPage({ searchParams }: { searchParams: Promise<{ error?: string; connected?: string; removed?: string; saved?: string }> }) {
   const sp = await searchParams;
   const ctx = await getCompanyContext();
-  const cfg = loadConfig();
+  const cfg = await loadConfigWithKeys();
   const ready = studioProviders(cfg);
   const accounts = await listStudioAccounts(getPool(), ctx.company.id);
   const pages = accounts.filter((a) => a.platform === "facebook_page");
   const manage = ctx.access === "manage";
+  const admin = await isPlatformAdmin(getPool(), ctx.userId);
   const order: StudioPlatform[] = ["facebook_page", "instagram", "tiktok", "youtube", "meta_ads", "tiktok_ads", "google_ads"];
 
   return (
@@ -41,13 +64,24 @@ export default async function StudioAccountsPage({ searchParams }: { searchParam
           {CONNECT.map((c) => (
             <Card key={c.provider} title={c.title}>
               <div className="space-y-3 text-sm">
-                <p className="text-gray-600">{c.brings}</p>
+                <p className="text-gray-700">{c.brings}</p>
                 {ready[c.key] ? (
-                  <a href={`/api/studio/oauth/${c.provider}/start?company=${ctx.company.id}`} className="inline-flex items-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700" data-testid={`connect-${c.provider}`}>
-                    Connect {c.title}
-                  </a>
+                  <>
+                    <a href={`/api/studio/oauth/${c.provider}/start?company=${ctx.company.id}`} className="inline-flex items-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700" data-testid={`connect-${c.provider}`}>
+                      Connect {c.title}
+                    </a>
+                    <p className="text-xs text-gray-600"><b>How:</b> {c.how}</p>
+                    <p className="text-xs text-gray-500"><b>Good to know:</b> {c.need}</p>
+                  </>
+                ) : admin ? (
+                  <div className="space-y-2" data-testid={`not-ready-${c.provider}`}>
+                    <p className="text-xs text-amber-800">Not switched on yet. As the platform owner you do this once (about 15 minutes), then everyone just presses Connect.</p>
+                    <a href={`/app/platform#${c.anchor}`} className="inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50">
+                      Set up {c.title} →
+                    </a>
+                  </div>
                 ) : (
-                  <p className="text-xs text-amber-800" data-testid={`not-ready-${c.provider}`}>Not set up on the server yet (the administrator adds the app keys once).</p>
+                  <p className="text-xs text-amber-800" data-testid={`not-ready-${c.provider}`}>Coming soon: the platform team has not switched this on yet. You will see a Connect button here once it is ready.</p>
                 )}
               </div>
             </Card>

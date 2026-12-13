@@ -1,7 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/server/supabase/server";
 import { getPool } from "@/server/db";
-import { loadConfig, studioProviders } from "@/server/config";
+import { studioProviders } from "@/server/config";
+import { loadConfigWithKeys } from "@/server/platformKeys";
 import { getCompanyAccess } from "@/server/auth/authz";
 import { decryptSecret, redact, sha256Hex } from "@/server/crypto";
 import { exchangeCode, listAdsCustomers } from "@/server/connectors/google";
@@ -17,7 +18,7 @@ import type { DiscoveredStudioAccount } from "@/server/studio/types";
 export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
   const { provider } = await params;
   const url = new URL(request.url);
-  const cfg = loadConfig();
+  const cfg = await loadConfigWithKeys();
   const back = (q: Record<string, string>) => NextResponse.redirect(new URL(`/app/studio/accounts?${new URLSearchParams(q)}`, cfg.appUrl));
   const ready = studioProviders(cfg);
   if (!["meta", "tiktok", "google", "tiktok_ads"].includes(provider)) return back({ error: "Unknown platform." });
