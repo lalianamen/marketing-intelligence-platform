@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { isModelId, looksLikeKey, PROVIDERS } from "@/lib/assistant/providers";
-import { makeCompatChat, mergeDelta } from "@/server/assistant/compat";
+import { compatErrorText, CompatError, makeCompatChat, makeOpenAIResponsesChat, mergeDelta } from "@/server/assistant/compat";
 import { listModels, pickDefaultModel, verifyKey } from "@/server/assistant/keys";
 import { discussionPrompt, parseTranscript, transcriptMessages } from "@/server/assistant/transcript";
 import { makeAnthropicChat, outputFileIds } from "@/server/assistant/anthropic";
@@ -530,5 +530,44 @@ describe("Shared conversation (any AI can continue it)", () => {
     await makeCompatChat("openrouter", "k", fn)({ model: "x/y", history: [{ role: "user", content: "Q" }], userContent: null, tools: TOOLS, depth: "normal", deadline: Date.now() + 60_000, runTool: vi.fn(), emit: (e) => events.push(e), options: { ...NO_OPTIONS, discussion: "DISCUSS" } });
     expect((c2[0]!.body.messages as { content: string }[])[0]!.content).toContain("DISCUSS");
     expect(events).toContainEqual({ type: "thinking", text: "Hmm." });
+  });
+});
+
+describe("ChatGPT through the Responses API", () => {
+  const base = { history: [], tools: TOOLS, depth: "normal" as const, emit: () => {} };
+  const ev = (type: string, extra: Record<string, unknown> = {}) => ({ type, ...extra });
+
+  it("sends tools with a thinking depth, runs function calls, returns every item as is (reasoning included)", async () => {
+    const reasoningItem = { type: "reasoning", id: "rs_1", encrypted_content: "enc", summary: [] };
+    const call = { type: "function_call", id: "fc_1", call_id: "call_1", name: "get_metrics", arguments: '{"metrics":["stripe.revenue"]}' };
+    const { fn, calls } = fakeFetch([
+      [ev("response.created"), ev("response.reasoning_summary_text.delta", { delta: "Need revenue." }), ev("response.completed", { response: { status: "completed", output: [reasoningItem, call] } })],
+      [ev("response.output_text.delta", { delta: "Revenue " }), ev("response.output_text.delta", { delta: "is 100." }), ev("response.completed", { response: { status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "Revenue is 100." }] }] } })],
+    ]);
+    const events: ChatEvent[] = [];
+    const runToolFn = vi.fn(async () => '{"total":100}');
+    const r = await makeOpenAIResponsesChat("sk-test", fn)({ ...base, model: "gpt-6.2-astra", history: [{ role: "user", content: "Q" }], userContent: null, depth: "deep", deadline: Date.now() + 60_000, runTool: runToolFn, emit: (e) => events.push(e), options: { ...NO_OPTIONS, discussion: "DISCUSS" } });
+    expect(calls[0]!.url).toBe("https://api.openai.com/v1/responses");
+    expect(calls[0]!.body.reasoning).toEqual({ effort: "high", summary: "auto" });
+    expect(calls[0]!.body.store).toBe(false);
+    expect(String(calls[0]!.body.instructions)).toContain("DISCUSS");
+    expect((calls[0]!.body.tools as { type: string; name: string }[])[0]).toMatchObject({ type: "function", name: TOOLS[0]!.name });
+    expect(runToolFn).toHaveBeenCalledWith("get_metrics", { metrics: ["stripe.revenue"] });
+    expect(calls[1]!.body.input).toEqual([{ role: "user", content: "Q" }, reasoningItem, call, { type: "function_call_output", call_id: "call_1", output: '{"total":100}' }]);
+    expect(r.appended).toHaveLength(4);
+    expect(events.filter((e) => e.type === "text").map((e) => (e as { text: string }).text).join("")).toBe("Revenue is 100.");
+    expect(events).toContainEqual({ type: "thinking", text: "Need revenue." });
+  });
+
+  it("drops the reasoning summary, then the depth, if the model refuses them", async () => {
+    const done = [ev("response.completed", { response: { status: "completed", output: [] } })];
+    const { fn, calls } = fakeFetch([{ status: 400, error: "reasoning.summary is not supported" }, { status: 400, error: "reasoning.effort is not supported" }, done]);
+    await makeOpenAIResponsesChat("sk", fn)({ ...base, model: "gpt-6-luna", userContent: "Q", deadline: Date.now() + 60_000, runTool: vi.fn() });
+    expect(calls.map((c) => c.body.reasoning)).toEqual([{ effort: "medium", summary: "auto" }, { effort: "medium" }, undefined]);
+  });
+
+  it("says plainly when the account has no credit, apart from a short rate limit", () => {
+    expect(compatErrorText("ChatGPT", new CompatError(429, "You exceeded your current quota (insufficient_quota)"))).toContain("no credit left");
+    expect(compatErrorText("ChatGPT", new CompatError(429, "Rate limit reached"))).toContain("Wait a minute");
   });
 });
