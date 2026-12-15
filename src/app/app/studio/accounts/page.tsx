@@ -10,16 +10,31 @@ import { ConfirmButton } from "@/components/ConfirmButton";
 import { Badge, Button, Card, Notice } from "@/components/ui";
 import { removeAccountAction, setAdsPageAction } from "../actions";
 import { getT } from "@/server/i18n";
+import { Rich } from "@/components/Rich";
 import { tk } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
-const CONNECT: { provider: "meta" | "google" | "tiktok" | "tiktok_ads"; title: string; brings: string; how: string; need: string; key: "meta" | "google" | "tiktok" | "tiktokAds"; anchor: string }[] = [
+const CONNECT: {
+  provider: "meta" | "google" | "tiktok" | "tiktok_ads";
+  title: string;
+  brings: string;
+  how: string;
+  need: string;
+  key: "meta" | "google" | "tiktok" | "tiktokAds";
+  anchor: string;
+  /** "I already have…" label for the Connect button. */
+  have?: string;
+  /** Step-by-step guide for creating the account from zero. */
+  create?: { href: string; label: string };
+}[] = [
   {
     provider: "meta", key: "meta", anchor: "meta", title: tk("Facebook and Instagram"),
     brings: tk("Post to your Facebook Pages and Instagram, and run Meta ads."),
-    how: tk("Press Connect, sign in to Facebook and tick the Pages, Instagram accounts and ad accounts to use. That is all."),
+    how: tk("Have a Facebook Page? Press Connect, sign in and tick the Page, Instagram and ad account. Starting from zero? Press Create new: a step-by-step guide shows the account, business portfolio, Page and Instagram, with a button for each."),
     need: tk("Instagram must be a Business or Creator account linked to your Facebook Page (Instagram app → Settings → Account type)."),
+    have: tk("I have a Page: Connect"),
+    create: { href: "/app/studio/accounts/meta", label: tk("Create new: step by step") },
   },
   {
     provider: "google", key: "google", anchor: "google", title: tk("YouTube and Google Ads"),
@@ -30,19 +45,22 @@ const CONNECT: { provider: "meta" | "google" | "tiktok" | "tiktok_ads"; title: s
   {
     provider: "tiktok", key: "tiktok", anchor: "tiktok", title: "TikTok",
     brings: tk("Post videos to your TikTok account."),
-    how: tk("Press Connect, sign in to TikTok and press Authorize."),
+    how: tk("Have TikTok? Press Connect, sign in and press Authorize. Starting from zero? Press Create new: a guide shows the account, the switch to Business and the ad account."),
     need: tk("Until TikTok approves this platform, new posts are visible only to you (TikTok’s rule)."),
+    have: tk("I have TikTok: Connect"),
+    create: { href: "/app/studio/accounts/tiktok", label: tk("Create new: step by step") },
   },
   {
     provider: "tiktok_ads", key: "tiktokAds", anchor: "tiktok-ads", title: tk("TikTok ads"),
     brings: tk("Create paid campaigns in your TikTok Ads Manager."),
     how: tk("Press Connect, sign in to TikTok for Business and tick your ad accounts."),
     need: tk("A TikTok Ads Manager account. To show ads as your TikTok profile, link it in Ads Manager → Assets → Identities."),
+    create: { href: "/app/studio/accounts/tiktok#ads", label: tk("No ad account yet: how to create") },
   },
 ];
 
 // Ad Studio → Accounts: connect each platform with its own sign-in button; remove any account.
-export default async function StudioAccountsPage({ searchParams }: { searchParams: Promise<{ error?: string; connected?: string; removed?: string; saved?: string }> }) {
+export default async function StudioAccountsPage({ searchParams }: { searchParams: Promise<{ error?: string; connected?: string; removed?: string; saved?: string; missing?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext();
@@ -59,6 +77,11 @@ export default async function StudioAccountsPage({ searchParams }: { searchParam
       <StudioTabs current="/app/studio/accounts" companyName={ctx.company.name} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {sp.connected && <Notice tone="green">{t("Connected: {n} account(s). You can publish and advertise with them now.", { n: sp.connected })}</Notice>}
+      {sp.missing === "instagram" && (
+        <Notice tone="amber">
+          <Rich text={t("No Instagram business account is linked to your Page yet, so Instagram was not connected. [How to link it](/app/studio/accounts/meta#instagram), then press Connect again.")} />
+        </Notice>
+      )}
       {sp.removed && <Notice tone="blue">{t("The account was removed from Ad Studio.")}</Notice>}
       {sp.saved && <Notice tone="green">{t("Saved.")}</Notice>}
 
@@ -70,14 +93,21 @@ export default async function StudioAccountsPage({ searchParams }: { searchParam
                 <p className="text-gray-700">{t(c.brings)}</p>
                 {ready[c.key] ? (
                   <>
+                    <div className="flex flex-wrap gap-2">
                     <a href={`/api/studio/oauth/${c.provider}/start?company=${ctx.company.id}`} className="inline-flex items-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700" data-testid={`connect-${c.provider}`}>
-                      {c.provider === "google" ? t("I have a channel: Connect") : t("Connect {name}", { name: t(c.title) })}
+                      {c.provider === "google" ? t("I have a channel: Connect") : c.have ? t(c.have) : t("Connect {name}", { name: t(c.title) })}
                     </a>
+                    {c.create && (
+                      <a href={c.create.href} className="inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50" data-testid={`create-${c.provider}`}>
+                        {t(c.create.label)}
+                      </a>
+                    )}
                     {c.provider === "google" && (
-                      <a href="/app/studio/accounts/youtube" className="ml-2 inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50" data-testid="yt-create-new">
+                      <a href="/app/studio/accounts/youtube" className="inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50" data-testid="yt-create-new">
                         {t("Create a new channel")}
                       </a>
                     )}
+                    </div>
                     <p className="text-xs text-gray-600"><b>{t("How:")}</b> {t(c.how)}</p>
                     <p className="text-xs text-gray-500"><b>{t("Good to know:")}</b> {t(c.need)}</p>
                   </>
@@ -87,9 +117,21 @@ export default async function StudioAccountsPage({ searchParams }: { searchParam
                     <a href={`/app/platform#${c.anchor}`} className="inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50">
                       {t("Set up {name} →", { name: t(c.title) })}
                     </a>
+                    {c.create && (
+                      <p className="text-xs text-gray-600">
+                        <a href={c.create.href} className="font-medium text-brand-700 underline" data-testid={`create-${c.provider}`}>{t("Business accounts not created yet? Step-by-step guide")}</a>
+                      </p>
+                    )}
                   </div>
                 ) : (
-                  <p className="text-xs text-amber-800" data-testid={`not-ready-${c.provider}`}>{t("Coming soon: the platform team has not switched this on yet. You will see a Connect button here once it is ready.")}</p>
+                  <div className="space-y-2">
+                    <p className="text-xs text-amber-800" data-testid={`not-ready-${c.provider}`}>{t("Coming soon: the platform team has not switched this on yet. You will see a Connect button here once it is ready.")}</p>
+                    {c.create && (
+                      <p className="text-xs text-gray-600">
+                        <a href={c.create.href} className="font-medium text-brand-700 underline" data-testid={`create-${c.provider}`}>{t("Business accounts not created yet? Step-by-step guide")}</a>
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
             </Card>
