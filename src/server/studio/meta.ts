@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { AREAS } from "../../lib/studio/platforms";
+import { LANGUAGES, metaPlacementFields, metaSchedule, type Targeting } from "../../lib/studio/targeting";
 import { errorMessage, requestJson, StudioError, type FetchLike } from "./http";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, StepResult, StudioMedia } from "./types";
 
@@ -226,8 +227,9 @@ export async function publishInstagram(app: MetaApp, job: PublishJob): Promise<S
 // Campaigns
 // ---------------------------------------------------------------------------
 
-const OBJECTIVE = { traffic: "OUTCOME_TRAFFIC", calls: "OUTCOME_TRAFFIC", awareness: "OUTCOME_AWARENESS" } as const;
-const OPTIMIZE = { traffic: "LINK_CLICKS", calls: "QUALITY_CALL", awareness: "REACH" } as const;
+const OBJECTIVE = { traffic: "OUTCOME_TRAFFIC", calls: "OUTCOME_TRAFFIC", awareness: "OUTCOME_AWARENESS", video_views: "OUTCOME_AWARENESS", engagement: "OUTCOME_ENGAGEMENT" } as const;
+const OPTIMIZE = { traffic: "LINK_CLICKS", calls: "QUALITY_CALL", awareness: "REACH", video_views: "THRUPLAY", engagement: "POST_ENGAGEMENT" } as const;
+const DESTINATION = { traffic: "WEBSITE", calls: "PHONE_CALL", awareness: null, video_views: null, engagement: "ON_POST" } as const;
 
 /** Money to the account's smallest unit (cents for USD; whole units for currencies without decimals). */
 export function minorUnits(amount: number, currency: string | null): number {
@@ -235,15 +237,77 @@ export function minorUnits(amount: number, currency: string | null): number {
   return Math.round(amount * (currency && zeroDecimal.includes(currency) ? 1 : 100));
 }
 
-async function geo(f: FetchLike, app: MetaApp, token: string, area: CampaignJob["campaign"]["area"]): Promise<Record<string, unknown>> {
-  const a = AREAS[area.id].meta;
-  if (a.type === "radius") return { custom_locations: [{ latitude: a.lat, longitude: a.lng, radius: Math.min(50, Math.max(1, area.radiusMiles)), distance_unit: "mile" }] };
-  if (a.type === "country") return { countries: [a.code] };
-  const r = await get(f, app, "/search", token, { type: "adgeolocation", q: a.q, location_types: JSON.stringify([a.type]), country_code: "US", limit: "10" });
-  const hits = ((r.data as Record<string, unknown>[] | undefined) ?? []).filter((h) => h.type === a.type && h.country_code === "US");
-  const hit = a.type === "city" ? hits.find((h) => str(h.region) === a.region) ?? hits[0] : hits[0];
-  if (!hit) throw new StudioError("invalid", `meta did not find the place "${a.q}"`);
-  return a.type === "city" ? { cities: [{ key: str(hit.key), radius: 10, distance_unit: "mile" }] } : { regions: [{ key: str(hit.key) }] };
+type Hit = Record<string, unknown>;
+const cityRadius = (miles: number) => Math.min(50, Math.max(10, miles));
+
+/** Picks the best search hit: exact name first, then one matching the hint after a comma ("Los Angeles, CA"). */
+export function pickPlace(hits: Hit[], typed: string): Hit | undefined {
+  const [name, ...rest] = typed.split(",").map((x) => x.trim().toLowerCase());
+  const hint = rest.join(" ");
+  const where = (h: Hit) => `${str(h.region)} ${str(h.country_name)} ${str(h.country_code)} ${str(h.key)}`.toLowerCase();
+  const exact = hits.filter((h) => str(h.name).toLowerCase() === name);
+  const pool = exact.length ? exact : hits;
+  return (hint ? pool.find((h) => where(h).includes(hint)) : undefined) ?? pool[0];
+}
+
+/** geo_locations for the chosen preset or typed places (each looked up with Meta's own location search). */
+export async function metaGeo(f: FetchLike, app: MetaApp, token: string, t: Targeting): Promise<Record<string, unknown>> {
+  if (t.area !== "custom") {
+    const a = AREAS[t.area].meta;
+    if (a.type === "radius") return { custom_locations: [{ latitude: a.lat, longitude: a.lng, radius: Math.min(50, Math.max(1, t.radiusMiles)), distance_unit: "mile" }] };
+    if (a.type === "country") return { countries: [a.code] };
+    const r = await get(f, app, "/search", token, { type: "adgeolocation", q: a.q, location_types: JSON.stringify([a.type]), country_code: "US", limit: "10" });
+    const hits = ((r.data as Hit[] | undefined) ?? []).filter((h) => h.type === a.type && h.country_code === "US");
+    const hit = a.type === "city" ? hits.find((h) => str(h.region) === a.region) ?? hits[0] : hits[0];
+    if (!hit) throw new StudioError("invalid", `meta did not find the place "${a.q}"`);
+    return a.type === "city" ? { cities: [{ key: str(hit.key), radius: cityRadius(t.radiusMiles), distance_unit: "mile" }] } : { regions: [{ key: str(hit.key) }] };
+  }
+  const geo: { countries: string[]; regions: { key: string }[]; cities: { key: string; radius: number; distance_unit: string }[]; zips: { key: string }[] } = { countries: [], regions: [], cities: [], zips: [] };
+  for (const p of t.places) {
+    const zip = /^\d{5}$/.test(p.q);
+    const r = await get(f, app, "/search", token, {
+      type: "adgeolocation",
+      q: zip ? p.q : p.q.split(",")[0]!.trim(),
+      location_types: JSON.stringify(zip ? ["zip"] : ["city", "region", "country"]),
+      limit: "10",
+    });
+    const hits = (r.data as Hit[] | undefined) ?? [];
+    const hit = zip ? hits.find((h) => str(h.key) === `US:${p.q}`) ?? hits[0] : pickPlace(hits, p.q);
+    if (!hit) throw new StudioError("invalid", `meta did not find the place "${p.q}"`);
+    const key = str(hit.key);
+    if (hit.type === "zip") geo.zips.push({ key });
+    else if (hit.type === "country") geo.countries.push(key);
+    else if (hit.type === "region") geo.regions.push({ key });
+    else geo.cities.push({ key, radius: cityRadius(t.radiusMiles), distance_unit: "mile" });
+  }
+  return Object.fromEntries(Object.entries(geo).filter(([, v]) => v.length));
+}
+
+/** Meta's locale keys for the chosen languages (looked up by name; unknown names are skipped). */
+async function metaLocales(f: FetchLike, app: MetaApp, token: string, t: Targeting): Promise<number[]> {
+  const keys: number[] = [];
+  for (const code of t.languages) {
+    const name = LANGUAGES[code].meta;
+    const r = await get(f, app, "/search", token, { type: "adlocale", q: name.replace(/ \(All\)$/, ""), limit: "50" });
+    const hits = (r.data as Hit[] | undefined) ?? [];
+    const hit = hits.find((h) => str(h.name) === name) ?? hits.find((h) => str(h.name).startsWith(name.replace(/ \(All\)$/, "")));
+    const key = Number(hit?.key);
+    if (Number.isFinite(key) && key > 0) keys.push(key);
+  }
+  return [...new Set(keys)];
+}
+
+/** The ad set's targeting: places, age, gender, languages, devices and placements. */
+export async function metaTargeting(f: FetchLike, app: MetaApp, token: string, t: Targeting): Promise<Record<string, unknown>> {
+  const locales = t.languages.length ? await metaLocales(f, app, token, t) : [];
+  return {
+    geo_locations: await metaGeo(f, app, token, t),
+    age_min: t.ageMin,
+    age_max: t.ageMax,
+    ...(t.gender === "all" ? {} : { genders: [t.gender === "male" ? 1 : 2] }),
+    ...(locales.length ? { locales } : {}),
+    ...metaPlacementFields(t.placements, t.devices),
+  };
 }
 
 /**
@@ -262,6 +326,7 @@ export async function buildMetaCampaign(app: MetaApp, job: CampaignJob): Promise
   if (!m) throw new StudioError("invalid", "no file chosen");
   if (c.goal === "calls" && !c.phone) throw new StudioError("invalid", "add the phone number people should call");
   if (c.goal !== "calls" && !c.linkUrl) throw new StudioError("invalid", "add the website address the ad opens");
+  if (c.goal === "video_views" && m.kind !== "video") throw new StudioError("invalid", "meta: video views need a video");
 
   // 1. The file.
   if (m.kind === "image" && !s.image_hash) {
@@ -295,7 +360,7 @@ export async function buildMetaCampaign(app: MetaApp, job: CampaignJob): Promise
       objective: OBJECTIVE[c.goal],
       status: "PAUSED",
       special_ad_categories: ["NONE"],
-      daily_budget: String(minorUnits(c.dailyBudget, c.currency)),
+      ...(c.budgetType === "total" ? { lifetime_budget: String(minorUnits(c.dailyBudget, c.currency)) } : { daily_budget: String(minorUnits(c.dailyBudget, c.currency)) }),
       bid_strategy: "LOWEST_COST_WITHOUT_CAP",
     });
     s.campaign_id = str(r.id);
@@ -308,8 +373,9 @@ export async function buildMetaCampaign(app: MetaApp, job: CampaignJob): Promise
       campaign_id: s.campaign_id,
       billing_event: "IMPRESSIONS",
       optimization_goal: OPTIMIZE[c.goal],
-      ...(c.goal === "calls" ? { destination_type: "PHONE_CALL" } : c.goal === "traffic" ? { destination_type: "WEBSITE" } : {}),
-      targeting: { geo_locations: await geo(f, app, token, c.area), age_min: 18 },
+      ...(DESTINATION[c.goal] ? { destination_type: DESTINATION[c.goal] } : {}),
+      targeting: await metaTargeting(f, app, token, c.targeting),
+      ...(c.targeting.schedule && c.budgetType === "total" ? { pacing_type: ["day_parting"], adset_schedule: metaSchedule(c.targeting.schedule) } : {}),
       start_time: c.startAt.toISOString(),
       ...(c.endAt ? { end_time: c.endAt.toISOString() } : {}),
       status: "PAUSED",

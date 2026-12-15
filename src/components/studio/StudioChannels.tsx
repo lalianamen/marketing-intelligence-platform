@@ -56,6 +56,20 @@ const CONNECT: {
   },
 ];
 
+// Which connected accounts belong to each Connect button, and its label once one is connected.
+const PROVIDER_PLATFORMS: Record<string, StudioPlatform[]> = {
+  meta: ["facebook_page", "instagram", "meta_ads"],
+  google: ["youtube", "google_ads"],
+  tiktok: ["tiktok"],
+  tiktok_ads: ["tiktok_ads"],
+};
+const ANOTHER: Record<string, string> = {
+  meta: tk("+ Add another Page or ad account"),
+  google: tk("+ Add another channel"),
+  tiktok: tk("+ Add another TikTok"),
+  tiktok_ads: tk("+ Add another ad account"),
+};
+
 export interface ChannelNotices {
   channel_error?: string;
   channels?: string;
@@ -76,6 +90,7 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
   const pages = accounts.filter((a) => a.platform === "facebook_page");
   const manage = ctx.access === "manage";
   const admin = await isPlatformAdmin(getPool(), ctx.userId);
+  const connectedOf = (provider: string) => accounts.filter((a) => PROVIDER_PLATFORMS[provider]?.includes(a.platform));
   const order: StudioPlatform[] = ["facebook_page", "instagram", "tiktok", "youtube", "meta_ads", "tiktok_ads", "google_ads"];
 
   return (
@@ -100,7 +115,9 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
                   <>
                     <div className="flex flex-wrap gap-2">
                     <a href={`/api/studio/oauth/${c.provider}/start?company=${ctx.company.id}`} className="inline-flex items-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700" data-testid={`connect-${c.provider}`}>
-                      {c.provider === "google" ? t("I have a channel: Connect") : c.have ? t(c.have) : t("Connect {name}", { name: t(c.title) })}
+                      {connectedOf(c.provider).length
+                        ? t(ANOTHER[c.provider] ?? "Connect")
+                        : c.provider === "google" ? t("I have a channel: Connect") : c.have ? t(c.have) : t("Connect {name}", { name: t(c.title) })}
                     </a>
                     {c.create && (
                       <a href={c.create.href} className="inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50" data-testid={`create-${c.provider}`}>
@@ -113,6 +130,12 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
                       </a>
                     )}
                     </div>
+                    {connectedOf(c.provider).length > 0 && (
+                      <p className="text-xs text-green-800" data-testid={`connected-${c.provider}`}>
+                        <b>{t("Connected:")}</b> {connectedOf(c.provider).map((a) => a.name).join(", ")}.{" "}
+                        {t("A business can connect several. Connecting the same one again only renews the sign-in.")}
+                      </p>
+                    )}
                     <p className="text-xs text-gray-600"><b>{t("How:")}</b> {t(c.how)}</p>
                     <p className="text-xs text-gray-500"><b>{t("Good to know:")}</b> {t(c.need)}</p>
                   </>
@@ -160,6 +183,11 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
               )}
               {(a.platform === "meta_ads" || a.platform === "google_ads") && (
                 <span className="text-xs text-gray-500" title={t("Spend, impressions, clicks and results load into Analytics every night.")}>{t("Numbers → Analytics")}</span>
+              )}
+              {manage && a.status === "connected" && (
+                <a href={`/app/studio/channels/defaults?account=${a.id}`} className="text-xs font-medium text-brand-700 hover:underline" data-testid="defaults-link">
+                  ⚙ {t("Default settings")}
+                </a>
               )}
               {manage && a.platform === "meta_ads" && pages.length > 0 && (
                 <form action={setAdsPageAction} className="flex items-center gap-2 text-xs">

@@ -70,9 +70,11 @@ export async function discoverTikTokAccount(f: FetchLike, access: string, refres
 const auth = (t: string) => ({ authorization: `Bearer ${t}` });
 
 /** Who can see the post: public when TikTok allows it for this app and account, otherwise only the creator. */
-export function choosePrivacy(options: unknown, audited: boolean): string {
+export function choosePrivacy(options: unknown, audited: boolean, wanted?: string): string {
   const list = Array.isArray(options) ? options.map(String) : [];
-  if (audited && list.includes("PUBLIC_TO_EVERYONE")) return "PUBLIC_TO_EVERYONE";
+  if (!audited) return "SELF_ONLY";
+  if (wanted && list.includes(wanted)) return wanted;
+  if (list.includes("PUBLIC_TO_EVERYONE")) return "PUBLIC_TO_EVERYONE";
   return "SELF_ONLY";
 }
 
@@ -93,7 +95,8 @@ export async function publishTikTok(app: TikTokApp, job: PublishJob): Promise<St
 
   if (!s.publish_id) {
     const info = checkOk(await requestJson(f, `${API}/post/publish/creator_info/query/`, { method: "POST", headers: auth(t), json: {} }, tiktokError));
-    const privacy = choosePrivacy(info.privacy_level_options, app.audited);
+    const o = job.options ?? {};
+    const privacy = choosePrivacy(info.privacy_level_options, app.audited, o.tiktokPrivacy);
     s.privacy = privacy;
     const title = (job.caption || job.title).slice(0, 2200);
     if (first.kind === "video") {
@@ -107,7 +110,7 @@ export async function publishTikTok(app: TikTokApp, job: PublishJob): Promise<St
             method: "POST",
             headers: auth(t),
             json: {
-              post_info: { title, privacy_level: privacy, disable_comment: false, disable_duet: false, disable_stitch: false },
+              post_info: { title, privacy_level: privacy, disable_comment: o.allowComments === false, disable_duet: o.allowDuet === false, disable_stitch: o.allowStitch === false },
               source_info: { source: "FILE_UPLOAD", video_size: first.size_bytes, chunk_size: chunkSize, total_chunk_count: count },
             },
           },
@@ -143,7 +146,7 @@ export async function publishTikTok(app: TikTokApp, job: PublishJob): Promise<St
             method: "POST",
             headers: auth(t),
             json: {
-              post_info: { title: (job.title || job.caption).slice(0, 90), description: job.caption.slice(0, 4000), privacy_level: privacy, disable_comment: false, auto_add_music: true },
+              post_info: { title: (job.title || job.caption).slice(0, 90), description: job.caption.slice(0, 4000), privacy_level: privacy, disable_comment: o.allowComments === false, auto_add_music: true },
               source_info: { source: "PULL_FROM_URL", photo_cover_index: 0, photo_images: job.media.map((m) => m.url) },
               post_mode: "DIRECT_POST",
               media_type: "PHOTO",

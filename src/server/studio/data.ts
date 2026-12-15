@@ -63,6 +63,8 @@ export interface CampaignItem {
   start_at: string;
   end_at: string | null;
   area: { id: string; radius_miles?: number };
+  targeting: Record<string, unknown> | null;
+  budget_type: "daily" | "total";
   status: string;
   error: string | null;
   url: string | null;
@@ -72,7 +74,7 @@ export interface CampaignItem {
 export async function listCampaigns(db: Queryable, companyId: string): Promise<CampaignItem[]> {
   const r = await db.query<CampaignItem>(
     `select c.id, c.account_id, a.name as account_name, a.platform, c.name, c.goal, c.media_ids, c.daily_budget,
-            coalesce(c.currency, a.details->>'currency') as currency, c.start_at, c.end_at, c.area, c.status, c.error,
+            coalesce(c.currency, a.details->>'currency') as currency, c.start_at, c.end_at, c.area, c.targeting, c.budget_type, c.status, c.error,
             c.state->>'url' as url, c.created_at
        from public.studio_campaigns c join public.studio_accounts a on a.id = c.account_id
       where c.company_id = $1 order by c.created_at desc limit 100`,

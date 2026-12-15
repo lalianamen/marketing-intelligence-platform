@@ -4,7 +4,9 @@ import { getPool } from "../db";
 import { type ServerConfig } from "../config";
 import { loadConfigWithKeys } from "../platformKeys";
 import { redact } from "../crypto";
-import type { AreaId, CampaignGoal } from "../../lib/studio/platforms";
+import type { CampaignGoal } from "../../lib/studio/platforms";
+import { cleanOptions } from "../../lib/studio/postOptions";
+import { targetingFromStored, type BudgetType, type Targeting } from "../../lib/studio/targeting";
 import { markAccountExpired, usableAccount } from "./accounts";
 import { fileLink } from "./fileLink";
 import { StudioError } from "./http";
@@ -77,14 +79,14 @@ async function refreshPostStatus(db: Queryable, postId: string): Promise<void> {
 }
 
 async function runOneTarget(db: Queryable, cfg: ServerConfig): Promise<boolean> {
-  const claimed = await db.query<{ id: string; post_id: string; company_id: string; account_id: string; state: Record<string, unknown>; attempts: number }>(
+  const claimed = await db.query<{ id: string; post_id: string; company_id: string; account_id: string; state: Record<string, unknown>; options: Record<string, unknown> | null; attempts: number }>(
     `update public.studio_post_targets t set status = 'working', lease_until = now() + interval '${LEASE}', attempts = t.attempts + 1
       where t.id = (
         select x.id from public.studio_post_targets x join public.studio_posts p on p.id = x.post_id
          where x.status in ('pending', 'working') and x.next_attempt_at <= now() and p.scheduled_at <= now()
            and (x.lease_until is null or x.lease_until < now()) and p.status <> 'cancelled'
          order by x.next_attempt_at limit 1 for update of x skip locked)
-      returning t.id, t.post_id, t.company_id, t.account_id, t.state, t.attempts`,
+      returning t.id, t.post_id, t.company_id, t.account_id, t.state, t.options, t.attempts`,
   );
   const t = claimed.rows[0];
   if (!t) return false;
@@ -95,7 +97,16 @@ async function runOneTarget(db: Queryable, cfg: ServerConfig): Promise<boolean> 
     const media = await loadStudioMedia(db, cfg, t.company_id, post.media_ids);
     if (media.length !== post.media_ids.length) throw new StudioError("invalid", "a file of this post was removed from the library");
     const account = await usableAccount(db, cfg, t.company_id, t.account_id);
-    const res: StepResult = await publishStep(cfg, { account, media, caption: post.caption, title: post.title, state: t.state ?? {}, readFile: readStudioFile });
+    const options = cleanOptions(account.platform, (t.options ?? {}) as Record<string, unknown>);
+    const res: StepResult = await publishStep(cfg, {
+      account,
+      media,
+      caption: options.caption ?? post.caption,
+      title: options.title ?? post.title,
+      options,
+      state: t.state ?? {},
+      readFile: readStudioFile,
+    });
     if (res.done) {
       await db.query(
         `update public.studio_post_targets set status = 'published', state = $2, external_id = $3, external_url = $4, error = null, lease_until = null, published_at = now() where id = $1`,
@@ -138,7 +149,9 @@ interface CampaignRow {
   currency: string | null;
   start_at: Date;
   end_at: Date | null;
-  area: { id: AreaId; radius_miles?: number };
+  area: { id: string; radius_miles?: number };
+  targeting: Partial<Targeting> | null;
+  budget_type: BudgetType;
   state: Record<string, unknown>;
   attempts: number;
 }
@@ -151,7 +164,7 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
          where status = 'creating' and next_attempt_at <= now() and (lease_until is null or lease_until < now())
          order by next_attempt_at limit 1 for update skip locked)
       returning c.id, c.company_id, c.account_id, c.name, c.goal, c.media_ids, c.logo_media_id, c.headline, c.primary_text, c.link_url, c.phone,
-                c.daily_budget, c.currency, c.start_at, c.end_at, c.area, c.state, c.attempts`,
+                c.daily_budget, c.currency, c.start_at, c.end_at, c.area, c.targeting, c.budget_type, c.state, c.attempts`,
   );
   const c = claimed.rows[0];
   if (!c) return false;
@@ -184,7 +197,8 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
         currency: c.currency ?? (typeof account.details.currency === "string" ? account.details.currency : null),
         startAt: new Date(c.start_at),
         endAt: c.end_at ? new Date(c.end_at) : null,
-        area: { id: c.area.id, radiusMiles: Number(c.area.radius_miles ?? 15) },
+        targeting: targetingFromStored(c.area, c.targeting && Object.keys(c.targeting).length ? c.targeting : null),
+        budgetType: c.budget_type === "total" ? "total" : "daily",
       },
       media,
       logo,

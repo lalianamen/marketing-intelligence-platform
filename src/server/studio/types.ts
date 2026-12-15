@@ -1,4 +1,6 @@
-import type { AreaId, CampaignGoal, MediaKind, StudioPlatform } from "../../lib/studio/platforms";
+import type { CampaignGoal, MediaKind, StudioPlatform } from "../../lib/studio/platforms";
+import type { BudgetType, Targeting } from "../../lib/studio/targeting";
+import type { PostOptions } from "../../lib/studio/postOptions";
 import type { FetchLike } from "./http";
 
 // What Ad Studio's platform modules receive and return. Long work (video processing) is done in
@@ -38,6 +40,8 @@ export interface PublishJob {
   media: StudioMedia[];
   caption: string;
   title: string;
+  /** This channel's own settings for the post (privacy, playlist…). caption/title are already applied above. */
+  options?: PostOptions;
   state: StepState;
   fetch?: FetchLike;
   /** Reads the file's bytes (or a byte range) from storage, for platforms that take uploads. */
@@ -60,7 +64,10 @@ export interface CampaignJob {
     currency: string | null;
     startAt: Date;
     endAt: Date | null;
-    area: { id: AreaId; radiusMiles: number };
+    /** Where and to whom (see src/lib/studio/targeting.ts). */
+    targeting: Targeting;
+    /** daily: dailyBudget per day; total: dailyBudget is the amount for the whole period (needs endAt). */
+    budgetType: BudgetType;
   };
   media: StudioMedia[];
   logo: StudioMedia | null;

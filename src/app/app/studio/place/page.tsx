@@ -5,8 +5,15 @@ import { loadConfig, studioStorageConfigured } from "@/server/config";
 import { listCampaigns, listMedia, listPosts } from "@/server/studio/data";
 import { listStudioAccounts } from "@/server/studio/accounts";
 import { signedDownloadUrls } from "@/server/studio/storage";
-import { AD_PLATFORMS, AREA_IDS, AREAS, GOALS, PLATFORMS, PUBLISH_PLATFORMS } from "@/lib/studio/platforms";
+import { AD_PLATFORMS, PLATFORMS, PUBLISH_PLATFORMS } from "@/lib/studio/platforms";
 import { localDate } from "@/lib/dates";
+import { PLACEMENT_IDS, PLACEMENTS } from "@/lib/studio/targeting";
+import { cleanOptions } from "@/lib/studio/postOptions";
+import { PostOptionFields } from "@/components/studio/PostOptionFields";
+import { adDefaultsFrom, optName } from "@/lib/studio/placeForm";
+import { AdVariants } from "@/components/studio/AdVariants";
+import { adVariantProps } from "@/components/studio/adVariantProps";
+import { youtubePlaylists } from "@/server/studio/playlists";
 import { MediaThumb, StudioHeader, fmtSize } from "@/components/studio/StudioTabs";
 import { Placements } from "@/components/studio/Placements";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -46,7 +53,10 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
   const today = localDate(new Date(), ctx.company.timezone);
   const hasYouTube = publish.some((a) => a.platform === "youtube");
   const hasGoogleAds = ads.some((a) => a.platform === "google_ads");
+  const adPlatforms = [...new Set(ads.map((a) => a.platform))] as ("meta_ads" | "tiktok_ads" | "google_ads")[];
   const notes = [...new Set(accounts.map((a) => a.platform))].filter((p) => PLATFORMS[p].note);
+  const playlists = await youtubePlaylists(db, ctx.company.id, publish.filter((a) => a.platform === "youtube" && a.status === "connected").map((a) => a.id));
+  const { text: variantText, lists: variantLists } = adVariantProps(t);
 
   return (
     <div className="space-y-5">
@@ -80,16 +90,32 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                 </p>
               ) : (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap gap-2">
-                    {publish.map((a) => (
-                      <label key={a.id} className={`${pick} ${a.status === "expired" ? "text-gray-400 ring-gray-200" : "ring-gray-300 has-[:checked]:bg-brand-50 has-[:checked]:ring-brand-500"}`}>
-                        <input type="checkbox" name="account" value={a.id} disabled={a.status === "expired"} />
-                        <span>
-                          <span className="font-medium">{PLATFORMS[a.platform].label}</span> · {a.name}
-                          {a.status === "expired" && ` ${t("(sign-in expired)")}`}
-                        </span>
-                      </label>
-                    ))}
+                  <div className="space-y-2">
+                    {publish.map((a) => {
+                      const d = cleanOptions(a.platform, ((a.defaults?.post ?? {}) as Record<string, unknown>));
+                      return (
+                        <div key={a.id} className="rounded-xl ring-1 ring-gray-200 has-[.pub-pick:checked]:ring-brand-500" data-testid="publish-account">
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                            <label className={`flex items-center gap-2 text-sm ${a.status === "expired" ? "text-gray-400" : ""}`}>
+                              <input type="checkbox" name="account" value={a.id} disabled={a.status === "expired"} className="pub-pick" />
+                              <span>
+                                <span className="font-medium">{PLATFORMS[a.platform].label}</span> · {a.name}
+                                {a.status === "expired" && ` ${t("(sign-in expired)")}`}
+                              </span>
+                            </label>
+                          </div>
+                          <details className="border-t border-gray-100 px-3 py-2 text-sm" data-testid="post-gear">
+                            <summary className="cursor-pointer text-xs font-medium text-gray-600">⚙ {t("Settings for this channel")}</summary>
+                            <div className="mt-2 grid gap-3 lg:grid-cols-2">
+                              <PostOptionFields account={a.id} platform={a.platform} defaults={d} playlists={playlists.get(a.id) ?? []} />
+                              <label className="flex items-center gap-2 text-xs text-gray-600 lg:col-span-2">
+                                <input type="checkbox" name={optName(a.id, "save_default")} /> {t("Save as this channel's default")}
+                              </label>
+                            </div>
+                          </details>
+                        </div>
+                      );
+                    })}
                   </div>
                   <div className="grid gap-4 lg:grid-cols-3">
                     <label className="block lg:col-span-2">
@@ -126,51 +152,31 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                 </p>
               ) : (
                 <div className="group space-y-4">
-                  <div className="flex flex-wrap gap-2">
+                  <div className="space-y-3">
                     {ads.map((a) => (
-                      <label key={a.id} className={`${pick} ${a.status === "expired" ? "text-gray-400 ring-gray-200" : "ring-gray-300 has-[:checked]:bg-brand-50 has-[:checked]:ring-brand-500"}`}>
-                        <input type="checkbox" name="ad_account" value={a.id} disabled={a.status === "expired"} className="ad-pick" />
-                        <span>
-                          <span className="font-medium">{PLATFORMS[a.platform].label}</span> · {a.name}
-                          {a.status === "expired" && ` ${t("(sign-in expired)")}`}
-                        </span>
-                      </label>
+                      <div key={a.id} className={`group/acc rounded-xl p-3 ring-1 ${a.status === "expired" ? "ring-gray-200" : "ring-gray-300 has-[.ad-pick:checked]:ring-brand-500"}`} data-testid="ad-account">
+                        <label className={`flex items-center gap-2 text-sm ${a.status === "expired" ? "text-gray-400" : ""}`}>
+                          <input type="checkbox" name="ad_account" value={a.id} disabled={a.status === "expired"} className="ad-pick" />
+                          <span>
+                            <span className="font-medium">{PLATFORMS[a.platform].label}</span> · {a.name}
+                            {a.status === "expired" && ` ${t("(sign-in expired)")}`}
+                          </span>
+                        </label>
+                        <div className="mt-3 hidden group-has-[.ad-pick:checked]/acc:block">
+                          <AdVariants
+                            account={a.id}
+                            defaults={adDefaultsFrom(a.defaults?.ad)}
+                            today={today}
+                            text={variantText}
+                            lists={{ ...variantLists, placements: PLACEMENT_IDS.filter((id) => PLACEMENTS[id].platform === a.platform).map((id) => [id, t(PLACEMENTS[id].label)]) }}
+                          />
+                        </div>
+                      </div>
                     ))}
                   </div>
-                  <p className="text-xs text-gray-500 group-has-[.ad-pick:checked]:hidden">{t("Tick an ad account to set the budget and dates.")}</p>
+                  <p className="text-xs text-gray-500 group-has-[.ad-pick:checked]:hidden">{t("Tick an ad account to set the budget, place, audience and dates.")}</p>
                   <div className="hidden space-y-4 group-has-[.ad-pick:checked]:block" data-testid="ad-fields">
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                      <label className="block">
-                        <span className="text-sm font-medium text-gray-800">{t("Budget per day")}</span>
-                        <input name="budget" type="number" min={1} step="0.01" placeholder="20" className={input} />
-                        <span className="mt-1 block text-xs text-gray-500">{t("For each ticked ad account, in its currency.")}</span>
-                      </label>
-                      <label className="block">
-                        <span className="text-sm font-medium text-gray-800">{t("Start")}</span>
-                        <input name="start" type="date" defaultValue={today} min={today} className={input} />
-                      </label>
-                      <label className="block">
-                        <span className="text-sm font-medium text-gray-800">{t("End")} <span className="font-normal text-gray-500">{t("(optional)")}</span></span>
-                        <input name="end" type="date" min={today} className={input} />
-                      </label>
-                      <label className="block">
-                        <span className="text-sm font-medium text-gray-800">{t("Where to show")}</span>
-                        <select name="area" className={input} defaultValue="la_radius">
-                          {AREA_IDS.map((id) => <option key={id} value={id}>{t(AREAS[id].label)}</option>)}
-                        </select>
-                      </label>
-                    </div>
-                    <fieldset>
-                      <legend className="text-sm font-medium text-gray-800">{t("What should the ad bring?")}</legend>
-                      <div className="mt-1 flex flex-wrap gap-2">
-                        {(Object.keys(GOALS) as (keyof typeof GOALS)[]).map((g, i) => (
-                          <label key={g} className="flex items-start gap-2 rounded-lg px-3 py-2 text-sm ring-1 ring-gray-300 has-[:checked]:bg-brand-50 has-[:checked]:ring-brand-500">
-                            <input type="radio" name="goal" value={g} defaultChecked={i === 0} className="mt-1" />
-                            <span><span className="font-medium">{t(GOALS[g].label)}</span><span className="block text-xs text-gray-500">{t(GOALS[g].hint)}</span></span>
-                          </label>
-                        ))}
-                      </div>
-                    </fieldset>
+                    <p className="text-sm font-medium text-gray-800">{t("The ad itself (the same for all ticked accounts)")}</p>
                     <div className="grid gap-4 lg:grid-cols-3">
                       <label className="block">
                         <span className="text-sm font-medium text-gray-800">{t("Website address")}</span>
@@ -186,16 +192,11 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                       </label>
                     </div>
                     <details className="rounded-lg border border-gray-200 px-3 py-2 text-sm">
-                      <summary className="cursor-pointer font-medium text-gray-700">{t("More: separate ad text, radius, campaign name{logo}", { logo: hasGoogleAds ? t(", logo") : "" })}</summary>
+                      <summary className="cursor-pointer font-medium text-gray-700">{t("More: separate ad text, campaign name{logo}", { logo: hasGoogleAds ? t(", logo") : "" })}</summary>
                       <div className="mt-3 grid gap-4 lg:grid-cols-3">
                         <label className="block lg:col-span-3">
                           <span className="text-sm font-medium text-gray-800">{t("Ad text")} <span className="font-normal text-gray-500">{t("(empty = the post text)")}</span></span>
                           <textarea name="ad_text" rows={3} maxLength={2000} className={input} />
-                        </label>
-                        <label className="block">
-                          <span className="text-sm font-medium text-gray-800">{t("Radius, miles")}</span>
-                          <input name="radius" type="number" min={1} max={50} defaultValue={15} className={input} />
-                          <span className="mt-1 block text-xs text-gray-500">{t("Meta, for \"Around Los Angeles\".")}</span>
                         </label>
                         <label className="block">
                           <span className="text-sm font-medium text-gray-800">{t("Campaign name")} <span className="font-normal text-gray-500">{t("(only you see it)")}</span></span>
@@ -212,7 +213,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                         )}
                       </div>
                     </details>
-                    <p className="text-xs text-gray-500">{t("The campaign is created switched off. Nothing is spent until you press Switch on. Payment goes from the card in your ad account.")}</p>
+                    <p className="text-xs text-gray-500">{t("Each variant becomes its own campaign. Campaigns are created switched off. Nothing is spent until you press Switch on. Payment goes from the card in your ad account.")}</p>
                   </div>
                 </div>
               )}

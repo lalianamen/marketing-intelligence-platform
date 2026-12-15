@@ -18,6 +18,8 @@ export interface StudioAccountRow {
   external_id: string;
   name: string;
   details: Record<string, unknown>;
+  /** Saved defaults that prefill Place: { post: PostOptions } or { ad: AdDefaults }. */
+  defaults?: Record<string, unknown>;
   status: "connected" | "expired";
   last_error: string | null;
   updated_at: string;
@@ -56,7 +58,7 @@ export async function saveDiscoveredAccounts(
 
 export async function listStudioAccounts(db: Queryable, companyId: string): Promise<StudioAccountRow[]> {
   const r = await db.query<StudioAccountRow>(
-    `select id, platform, external_id, name, details, status, last_error, updated_at
+    `select id, platform, external_id, name, details, defaults, status, last_error, updated_at
        from public.studio_accounts where company_id = $1 order by platform, name`,
     [companyId],
   );
@@ -99,4 +101,12 @@ export async function usableAccount(db: Queryable, cfg: ServerConfig, companyId:
     throw new StudioError("unavailable", `could not refresh the sign-in (${e.code ?? "error"})`);
   }
   return { id: row.id, platform: row.platform, external_id: row.external_id, name: row.name, details: row.details, token };
+}
+
+/** Saves what prefills Place for this account ({ post: … } for pages/channels, { ad: … } for ad accounts). */
+export async function saveAccountDefaults(db: Queryable, companyId: string, accountId: string, kind: "post" | "ad", value: Record<string, unknown>): Promise<void> {
+  await db.query(
+    `update public.studio_accounts set defaults = defaults || jsonb_build_object($3::text, $4::jsonb), updated_at = now() where company_id = $1 and id = $2`,
+    [companyId, accountId, kind, JSON.stringify(value)],
+  );
 }
