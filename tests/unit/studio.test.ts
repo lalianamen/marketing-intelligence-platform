@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { DEFAULT_TARGETING } from "@/lib/studio/targeting";
 import { describe, expect, it, vi } from "vitest";
 import { mediaProblem } from "@/lib/studio/platforms";
 import { fileLink, fileLinkToken, verifyFileLinkToken } from "@/server/studio/fileLink";
@@ -107,7 +108,7 @@ describe("Ad Studio: Meta", () => {
   const campaign = (over: Partial<CampaignJob["campaign"]> = {}): CampaignJob["campaign"] => ({
     id: "99999999-9999-4999-8999-999999999999", name: "AC repair", goal: "traffic", businessName: "Cool Air", headline: "Same-day AC repair", primaryText: "Call today",
     linkUrl: "https://coolair.example/", phone: null, dailyBudget: 20.5, currency: "USD", startAt: new Date("2026-12-14T08:00:00Z"), endAt: null,
-    area: { id: "la_radius", radiusMiles: 12 }, ...over,
+    targeting: { ...DEFAULT_TARGETING, area: "la_radius", radiusMiles: 12 }, budgetType: "daily", ...over,
   });
   const metaJob = (over: Partial<CampaignJob>): CampaignJob => ({
     account: { id: "a", platform: "meta_ads", external_id: "act_9", name: "Ads", details: { page_id: "555", instagram_id: "777", currency: "USD" }, token: "user-token" },
@@ -200,7 +201,7 @@ describe("Ad Studio: TikTok ads", () => {
     account: { id: "a", platform: "tiktok_ads", external_id: "700", name: "TT ads", details: {}, token: "tok" },
     campaign: {
       id: "99999999-9999-4999-8999-999999999999", name: "AC", goal: "traffic", businessName: "Cool Air", headline: "H", primaryText: "Fast AC repair", linkUrl: "https://coolair.example/",
-      phone: null, dailyBudget: 50, currency: "USD", startAt: new Date("2026-12-14T08:00:00Z"), endAt: new Date("2026-12-20T07:59:00Z"), area: { id: "california", radiusMiles: 15 },
+      phone: null, dailyBudget: 50, currency: "USD", startAt: new Date("2026-12-14T08:00:00Z"), endAt: new Date("2026-12-20T07:59:00Z"), targeting: { ...DEFAULT_TARGETING, area: "california" }, budgetType: "daily",
     },
     media: [vid()], logo: null, youtubeIds: {}, state, fetch: f as never, readFile: async () => Buffer.from(""),
   });
@@ -245,7 +246,7 @@ describe("Ad Studio: YouTube and Google Ads", () => {
     account: { id: "a", platform: "google_ads", external_id: "1234567890", name: "G", details: {}, token: "acc" },
     campaign: {
       id: "99999999-9999-4999-8999-999999999999", name: "AC", goal: "traffic", businessName: "Cool Air HVAC", headline: "Same-day AC repair", primaryText: "Licensed techs",
-      linkUrl: "https://coolair.example/", phone: null, dailyBudget: 25, currency: "USD", startAt: new Date(), endAt: null, area: { id: "los_angeles", radiusMiles: 15 },
+      linkUrl: "https://coolair.example/", phone: null, dailyBudget: 25, currency: "USD", startAt: new Date(), endAt: null, targeting: { ...DEFAULT_TARGETING, area: "los_angeles" }, budgetType: "daily",
     },
     media: [vid()], logo: img("44444444-4444-4444-8444-444444444444", { width: 512, height: 512 }), youtubeIds: { [vid().id]: "yt123" }, state: {}, readFile: async () => Buffer.from("x"), ...over,
   });

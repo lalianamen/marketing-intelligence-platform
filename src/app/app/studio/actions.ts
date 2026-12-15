@@ -6,9 +6,13 @@ import { getManageContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { loadConfig, studioStorageConfigured } from "@/server/config";
 import { redact } from "@/server/crypto";
+import { parseTargeting } from "@/lib/studio/targeting";
+import { optionsFromForm, optName, variantIndexes, vName, type AdDefaults } from "@/lib/studio/placeForm";
 import { checkCampaign, checkPost, insertCampaign, insertPost, PlaceError, uuids, type CampaignPlan, type PlaceContext, type PostPlan } from "@/server/studio/place";
 import { objectInfo, removeObjects, signedUploadUrl } from "@/server/studio/storage";
-import { listStudioAccounts, markAccountExpired, usableAccount } from "@/server/studio/accounts";
+import { listStudioAccounts, markAccountExpired, saveAccountDefaults, usableAccount } from "@/server/studio/accounts";
+import { AD_PLATFORMS, PLATFORMS } from "@/lib/studio/platforms";
+import { cleanOptions } from "@/lib/studio/postOptions";
 import { kickStudio } from "@/server/studio/data";
 import { switchCampaign } from "@/server/studio/platformCalls";
 import { StudioError } from "@/server/studio/http";
@@ -112,25 +116,53 @@ export async function placeMediaAction(form: FormData): Promise<void> {
   const adAccounts = uuids(form.getAll("ad_account"));
   if (postAccounts.length === 0 && adAccounts.length === 0) goBack(back, { error: "Tick at least one place: a page to publish on or an ad account." });
   const caption = s("caption");
+  const keys = [...new Set([...form.keys()])];
   let post: PostPlan | null = null;
   const campaigns: CampaignPlan[] = [];
+  const adDefaults: { accountId: string; value: AdDefaults }[] = [];
   try {
     const all = await listStudioAccounts(db, ctx.company.id);
     if (postAccounts.length) {
-      post = await checkPost(db, pc, { mediaIds: [mediaId], accountIds: postAccounts, caption, title: s("title"), when: s("when") === "at" ? s("at") : "now" }, all);
+      post = await checkPost(db, pc, {
+        mediaIds: [mediaId], accountIds: postAccounts, caption, title: s("title"), when: s("when") === "at" ? s("at") : "now",
+        options: Object.fromEntries(postAccounts.map((id) => [id, optionsFromForm(form, keys, id)])),
+        saveDefaults: postAccounts.filter((id) => s(optName(id, "save_default")) === "on"),
+      }, all);
     }
     for (const accountId of adAccounts) {
-      campaigns.push(
-        await checkCampaign(db, pc, {
-          accountId, mediaId, goal: s("goal"), logoId: s("logo"), name: s("name"), headline: s("headline"),
-          // The ad text defaults to the post text, so one text is enough.
-          text: s("ad_text").trim() || caption, link: s("link"), phone: s("phone"), budget: s("budget"),
-          area: s("area"), radius: s("radius"), start: s("start"), end: s("end"),
-        }, all),
-      );
+      const variants = variantIndexes(keys, accountId);
+      if (variants.length === 0) throw new PlaceError("Set the budget for each ticked ad account.");
+      const account = all.find((a) => a.id === accountId);
+      for (const [n, i] of variants.entries()) {
+        const v = (field: string) => s(vName(accountId, i, field));
+        const vAll = (field: string) => form.getAll(vName(accountId, i, field)).map(String);
+        const label = `${account ? PLATFORMS[account.platform].label : ""}${variants.length > 1 ? ` #${n + 1}` : ""}`;
+        const targeting = parseTargeting({
+          area: v("area"), places: v("places"), radius: v("radius"), ageMin: v("age_min"), ageMax: v("age_max"), gender: v("gender"),
+          languages: vAll("language"), devices: v("devices"), placementMode: v("placement_mode"), placements: vAll("placement"),
+          scheduleMode: v("schedule_mode"), days: vAll("day"), fromHour: v("from_hour"), toHour: v("to_hour"),
+        });
+        if (!targeting.ok) throw new PlaceError(`${label}: ${targeting.error}`);
+        const budgetType = v("budget_type") === "total" ? "total" : "daily";
+        const baseName = s("name").trim();
+        campaigns.push(
+          await checkCampaign(db, pc, {
+            accountId, mediaId, goal: v("goal"), logoId: s("logo"),
+            name: baseName && variants.length > 1 ? `${baseName} · ${n + 1}` : baseName,
+            headline: s("headline"),
+            // The ad text defaults to the post text, so one text is enough.
+            text: s("ad_text").trim() || caption, link: s("link"), phone: s("phone"), budget: v("budget"),
+            budgetType, targeting: targeting.value, start: v("start"), end: v("end"),
+          }, all),
+        );
+        if (v("save_default") === "on") {
+          adDefaults.push({ accountId, value: { goal: v("goal") as AdDefaults["goal"], budget: v("budget"), budgetType, targeting: targeting.value } });
+        }
+      }
     }
     if (post) await insertPost(db, pc, post);
     for (const c of campaigns) await insertCampaign(db, pc, c);
+    for (const d of adDefaults) await saveAccountDefaults(db, ctx.company.id, d.accountId, "ad", d.value as unknown as Record<string, unknown>);
   } catch (err) {
     if (err instanceof PlaceError) goBack(back, { error: err.message });
     throw err;
@@ -272,4 +304,39 @@ export async function checkYouTubeWaitAction(waitId: string): Promise<YouTubeWai
     // Only the platform's own words reach the page; anything else is a plain "try again".
     return { status: "error", error: e instanceof StudioError ? redact(e.message).slice(0, 200) : "YouTube did not answer this time; still trying." };
   }
+}
+
+/** Media library → Connectors → Default settings: saves what Place fills in for one account. */
+export async function saveDefaultsAction(form: FormData): Promise<void> {
+  const ctx = await getManageContext("studio");
+  const db = getPool();
+  const accountId = String(form.get("account") ?? "");
+  const account = (await listStudioAccounts(db, ctx.company.id)).find((a) => a.id === accountId);
+  if (!account) channelsBack({ channel_error: "Not found, or you do not have access." });
+  const a = account!;
+  const keys = [...new Set([...form.keys()])];
+  if ((AD_PLATFORMS as readonly string[]).includes(a.platform)) {
+    const v = (field: string) => String(form.get(vName(a.id, 0, field)) ?? "");
+    const vAll = (field: string) => form.getAll(vName(a.id, 0, field)).map(String);
+    const targeting = parseTargeting({
+      area: v("area"), places: v("places"), radius: v("radius"), ageMin: v("age_min"), ageMax: v("age_max"), gender: v("gender"),
+      languages: vAll("language"), devices: v("devices"), placementMode: v("placement_mode"), placements: vAll("placement"),
+      scheduleMode: v("schedule_mode"), days: vAll("day"), fromHour: v("from_hour"), toHour: v("to_hour"),
+    });
+    if (!targeting.ok) redirect(`/app/studio/channels/defaults?account=${a.id}&error=${encodeURIComponent(targeting.error)}`);
+    const budget = v("budget").replace(",", ".");
+    const value: AdDefaults = {
+      goal: (v("goal") || "traffic") as AdDefaults["goal"],
+      budget: Number(budget) > 0 && Number(budget) <= 100000 ? budget : "",
+      budgetType: v("budget_type") === "total" ? "total" : "daily",
+      targeting: (targeting as { ok: true; value: AdDefaults["targeting"] }).value,
+    };
+    await saveAccountDefaults(db, ctx.company.id, a.id, "ad", value as unknown as Record<string, unknown>);
+  } else {
+    const o: Record<string, unknown> = { ...cleanOptions(a.platform, optionsFromForm(form, keys, a.id)) };
+    delete o.caption;
+    delete o.title;
+    await saveAccountDefaults(db, ctx.company.id, a.id, "post", o);
+  }
+  channelsBack({ channel_saved: "1" });
 }

@@ -2,7 +2,7 @@
 
 export type StudioPlatform = "facebook_page" | "instagram" | "tiktok" | "youtube" | "meta_ads" | "tiktok_ads" | "google_ads";
 export type MediaKind = "image" | "video";
-export type CampaignGoal = "traffic" | "awareness" | "calls";
+export type CampaignGoal = "traffic" | "awareness" | "calls" | "video_views" | "engagement";
 
 export const PUBLISH_PLATFORMS = ["facebook_page", "instagram", "tiktok", "youtube"] as const;
 export const AD_PLATFORMS = ["meta_ads", "tiktok_ads", "google_ads"] as const;
@@ -71,6 +71,8 @@ export const GOALS: Record<CampaignGoal, { label: string; hint: string }> = {
   traffic: { label: "Visits to my website", hint: "People tap the ad and open your page." },
   calls: { label: "Phone calls", hint: "People tap the ad and call you (Meta only)." },
   awareness: { label: "Be seen by many people", hint: "Shows the ad to as many people in the area as possible." },
+  video_views: { label: "Video views", hint: "Cheapest views of your video (Meta, TikTok). Clicks are not the aim." },
+  engagement: { label: "Likes and comments", hint: "People react to the post (Meta)." },
 };
 
 /**

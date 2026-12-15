@@ -1,4 +1,5 @@
 import { AREAS } from "../../lib/studio/platforms";
+import { LANGUAGES, tiktokAgeGroups, tiktokDayparting, tiktokPlacements, type Targeting } from "../../lib/studio/targeting";
 import { requestJson, StudioError, type FetchLike } from "./http";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, StepResult } from "./types";
 
@@ -88,6 +89,72 @@ export async function discoverTikTokAdAccounts(f: FetchLike, app: TikTokAdsApp, 
 /** "YYYY-MM-DD HH:MM:SS" in UTC, the format TikTok takes for schedules. */
 export const tiktokTime = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
 
+const TT_OBJECTIVE: Record<string, string> = { traffic: "TRAFFIC", awareness: "REACH", video_views: "VIDEO_VIEWS" };
+const TT_OPTIMIZE: Record<string, [string, string]> = { traffic: ["CLICK", "CPC"], awareness: ["REACH", "CPM"], video_views: ["ENGAGED_VIEW", "CPV"] };
+
+/** location_ids and zipcode_ids for the preset or typed places (looked up with TikTok's targeting search). */
+export async function tiktokGeo(f: FetchLike, token: string, adv: string, objective: string, placements: string[], t: Targeting): Promise<{ location_ids: string[]; zipcode_ids?: string[] }> {
+  if (t.area !== "custom") return { location_ids: [AREAS[t.area].tiktok] };
+  const locations: string[] = [];
+  const zips: string[] = [];
+  for (const p of t.places) {
+    const zip = /^\d{5}$/.test(p.q);
+    const d = await call(f, "/tool/targeting/search/", token, {
+      json: {
+        advertiser_id: adv,
+        objective_type: objective,
+        placements: zip ? ["PLACEMENT_TIKTOK"] : placements,
+        search_type: "FUZZY_SEARCH",
+        keywords: [zip ? p.q : p.q.split(",")[0]!.trim()],
+        geo_types: zip ? ["ZIP_CODE"] : ["CITY", "PROVINCE", "COUNTRY", "DMA", "DISTRICT"],
+        ...(zip ? { region_codes: ["US"] } : {}),
+      },
+    });
+    const raw = ((d.targeting_tag_list ?? d.list ?? []) as Record<string, unknown>[]).map((x) => {
+      const g = (x.geo as Record<string, unknown> | undefined) ?? x;
+      return { id: String(g.geo_id ?? x.geo_id ?? ""), type: String(g.geo_type ?? x.geo_type ?? ""), name: String(x.name ?? g.description ?? ""), where: String(g.description ?? "") + " " + String(g.region_code ?? "") };
+    }).filter((x) => x.id);
+    const [name, ...rest] = p.q.split(",").map((x) => x.trim().toLowerCase());
+    const hint = rest.join(" ");
+    const exact = raw.filter((x) => x.name.toLowerCase() === name);
+    const pool = exact.length ? exact : raw;
+    const hit = (hint ? pool.find((x) => x.where.toLowerCase().includes(hint)) : undefined) ?? pool[0];
+    if (!hit) throw new StudioError("invalid", `tiktok ads did not find the place "${p.q}"`);
+    (hit.type === "ZIP_CODE" ? zips : locations).push(hit.id);
+  }
+  return { location_ids: locations, ...(zips.length ? { zipcode_ids: zips } : {}) };
+}
+
+/** Language codes TikTok accepts for this account (unknown ones are dropped). */
+async function tiktokLanguages(f: FetchLike, token: string, adv: string, t: Targeting): Promise<string[]> {
+  const wanted = t.languages.map((c) => LANGUAGES[c].tiktok as string);
+  if (wanted.length === 0) return [];
+  try {
+    const d = await call(f, "/tool/language/", token, { query: { advertiser_id: adv } });
+    const list = ((d.languages ?? d.list ?? []) as unknown[]).map((x) => (typeof x === "string" ? x : String((x as Record<string, unknown>).code ?? "")));
+    return list.length ? wanted.filter((c) => list.includes(c)) : wanted;
+  } catch {
+    return wanted;
+  }
+}
+
+/** Ad group targeting fields: places, age, gender, languages, placements. */
+export async function tiktokTargeting(f: FetchLike, token: string, adv: string, objective: string, t: Targeting): Promise<Record<string, unknown>> {
+  const chosen = tiktokPlacements(t.placements);
+  const placements = chosen ?? ["PLACEMENT_TIKTOK"];
+  const ages = tiktokAgeGroups(t.ageMin, t.ageMax);
+  const languages = await tiktokLanguages(f, token, adv, t);
+  return {
+    placement_type: "PLACEMENT_TYPE_NORMAL",
+    placements,
+    ...(await tiktokGeo(f, token, adv, objective, placements, t)),
+    ...(ages ? { age_groups: ages } : {}),
+    gender: t.gender === "male" ? "GENDER_MALE" : t.gender === "female" ? "GENDER_FEMALE" : "GENDER_UNLIMITED",
+    ...(languages.length ? { languages } : {}),
+    ...(t.schedule ? { dayparting: tiktokDayparting(t.schedule) } : {}),
+  };
+}
+
 export async function buildTikTokCampaign(job: CampaignJob): Promise<StepResult> {
   const f = job.fetch ?? fetch;
   const adv = job.account.external_id;
@@ -96,7 +163,7 @@ export async function buildTikTokCampaign(job: CampaignJob): Promise<StepResult>
   const s = { ...job.state };
   const m = job.media[0];
   if (!m || m.kind !== "video") throw new StudioError("invalid", "tiktok ads: choose a video");
-  if (c.goal === "calls") throw new StudioError("invalid", "tiktok ads: phone-call ads are not available here; choose website visits or reach");
+  if (!TT_OBJECTIVE[c.goal]) throw new StudioError("invalid", "tiktok ads: this goal is not available here; choose website visits, reach or video views");
   if (c.goal === "traffic" && !c.linkUrl) throw new StudioError("invalid", "add the website address the ad opens");
 
   if (!s.identity_id) {
@@ -125,7 +192,7 @@ export async function buildTikTokCampaign(job: CampaignJob): Promise<StepResult>
   }
   if (!s.campaign_id) {
     const d = await call(f, "/campaign/create/", t, {
-      json: { advertiser_id: adv, campaign_name: c.name.slice(0, 512), objective_type: c.goal === "awareness" ? "REACH" : "TRAFFIC", budget_mode: "BUDGET_MODE_INFINITE", operation_status: "DISABLE" },
+      json: { advertiser_id: adv, campaign_name: c.name.slice(0, 512), objective_type: TT_OBJECTIVE[c.goal], budget_mode: "BUDGET_MODE_INFINITE", operation_status: "DISABLE" },
     });
     s.campaign_id = String(d.campaign_id ?? "");
   }
@@ -136,16 +203,14 @@ export async function buildTikTokCampaign(job: CampaignJob): Promise<StepResult>
         campaign_id: s.campaign_id,
         adgroup_name: `${c.name} · ad group`.slice(0, 512),
         ...(c.goal === "traffic" ? { promotion_type: "WEBSITE" } : {}),
-        placement_type: "PLACEMENT_TYPE_NORMAL",
-        placements: ["PLACEMENT_TIKTOK"],
-        location_ids: [AREAS[c.area.id].tiktok],
-        budget_mode: "BUDGET_MODE_DAY",
+        ...(await tiktokTargeting(f, t, adv, TT_OBJECTIVE[c.goal]!, c.targeting)),
+        budget_mode: c.budgetType === "total" ? "BUDGET_MODE_TOTAL" : "BUDGET_MODE_DAY",
         budget: c.dailyBudget,
         schedule_type: c.endAt ? "SCHEDULE_START_END" : "SCHEDULE_FROM_NOW",
         schedule_start_time: tiktokTime(c.startAt),
         ...(c.endAt ? { schedule_end_time: tiktokTime(c.endAt) } : {}),
-        optimization_goal: c.goal === "awareness" ? "REACH" : "CLICK",
-        billing_event: c.goal === "awareness" ? "CPM" : "CPC",
+        optimization_goal: TT_OPTIMIZE[c.goal]![0],
+        billing_event: TT_OPTIMIZE[c.goal]![1],
         bid_type: "BID_TYPE_NO_BID",
         pacing: "PACING_MODE_SMOOTH",
         operation_status: "DISABLE",

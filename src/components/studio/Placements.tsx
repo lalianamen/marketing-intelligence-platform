@@ -1,12 +1,22 @@
 import { getT } from "@/server/i18n";
 import type { CampaignItem, PostItem } from "@/server/studio/data";
 import { AREAS, GOALS, PLATFORMS } from "@/lib/studio/platforms";
+import { AGE_MAX, targetingFromStored, type Targeting } from "@/lib/studio/targeting";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { STATUS_LABEL, STATUS_TONE } from "@/components/studio/StudioTabs";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { Badge } from "@/components/ui";
 import { cancelPostAction, deleteCampaignAction, retryCampaignAction, retryTargetAction, switchCampaignAction } from "@/app/app/studio/actions";
+
+/** "Los Angeles, 90028 · 25–44 · Women · en, es" for one campaign (older ones: the preset area). */
+function placeLine(c: { area: { id: string; radius_miles?: number }; targeting: Record<string, unknown> | null }, t: (s: string) => string): string {
+  const tg = targetingFromStored(c.area, c.targeting && Object.keys(c.targeting).length ? (c.targeting as Partial<Targeting>) : null);
+  const places = tg.area === "custom" ? tg.places.map((p) => p.q).join(", ") : t(AREAS[tg.area].label);
+  const age = tg.ageMin === 18 && tg.ageMax === AGE_MAX ? "" : `${tg.ageMin}–${tg.ageMax === AGE_MAX ? "65+" : tg.ageMax}`;
+  const gender = tg.gender === "female" ? t("Women") : tg.gender === "male" ? t("Men") : "";
+  return [places, age, gender, tg.languages.join(", ")].filter(Boolean).join(" · ");
+}
 
 // Where one file is placed: its posts (one line per page) and its ad campaigns (switch on/off here).
 export async function Placements({ posts, campaigns, manage, tz, back }: { posts: PostItem[]; campaigns: CampaignItem[]; manage: boolean; tz: string; back: string }) {
@@ -69,8 +79,8 @@ export async function Placements({ posts, campaigns, manage, tz, back }: { posts
             <span className="text-gray-500">{c.account_name}</span>
           </div>
           <p className="text-gray-600">
-            {c.name} · {t(GOALS[c.goal as keyof typeof GOALS]?.label ?? c.goal)} · {t("{money} a day", { money: fmtMoney(c.daily_budget, c.currency) })} ·{" "}
-            {t(AREAS[c.area.id as keyof typeof AREAS]?.label ?? c.area.id)} · {t("from")} {fmtDateTime(c.start_at, tz)}
+            {c.name} · {t(GOALS[c.goal as keyof typeof GOALS]?.label ?? c.goal)} · {c.budget_type === "total" ? t("{money} in total", { money: fmtMoney(c.daily_budget, c.currency) }) : t("{money} a day", { money: fmtMoney(c.daily_budget, c.currency) })} ·{" "}
+            {placeLine(c, t)} · {t("from")} {fmtDateTime(c.start_at, tz)}
             {c.end_at ? ` ${t("to")} ${fmtDateTime(c.end_at, tz)}` : `, ${t("no end date")}`}
           </p>
           {c.error && <p className="text-red-700">{t(c.error)}</p>}
@@ -86,7 +96,7 @@ export async function Placements({ posts, campaigns, manage, tz, back }: { posts
                 fields={{ campaign: c.id, on: "1", back }}
                 label={t("Switch on")}
                 title={t("Switch the campaign on?")}
-                lines={[t("It will spend up to about {money} a day from your ad account.", { money: fmtMoney(c.daily_budget, c.currency) }), t("The platform reviews the ad first; then it starts showing.")]}
+                lines={[c.budget_type === "total" ? t("It will spend up to about {money} in total from your ad account.", { money: fmtMoney(c.daily_budget, c.currency) }) : t("It will spend up to about {money} a day from your ad account.", { money: fmtMoney(c.daily_budget, c.currency) }), t("The platform reviews the ad first; then it starts showing.")]}
                 confirmLabel={t("Switch on")}
                 pendingLabel={t("Switching on…")}
                 danger={false}

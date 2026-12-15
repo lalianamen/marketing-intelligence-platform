@@ -1,8 +1,10 @@
 import "server-only";
 import type { Queryable } from "../db";
 import { zonedTimeToUtc } from "@/lib/dates";
-import { AD_PLATFORMS, GOALS, isAreaId, mediaProblem, PLATFORMS, PUBLISH_PLATFORMS, type CampaignGoal, type StudioPlatform } from "@/lib/studio/platforms";
-import { listStudioAccounts, type StudioAccountRow } from "./accounts";
+import { cleanOptions, type PostOptions } from "@/lib/studio/postOptions";
+import { targetingProblems, type AdPlatform, type BudgetType, type Targeting } from "@/lib/studio/targeting";
+import { AD_PLATFORMS, GOALS, mediaProblem, PLATFORMS, PUBLISH_PLATFORMS, type CampaignGoal, type StudioPlatform } from "@/lib/studio/platforms";
+import { listStudioAccounts, saveAccountDefaults, type StudioAccountRow } from "./accounts";
 
 // Placing one library file: a post on the ticked pages and/or a paid campaign on each ticked ad
 // account. Everything is checked first; nothing is saved unless all of it is right.
@@ -32,11 +34,17 @@ export interface PostInput {
   title: string;
   /** "now", or a local "YYYY-MM-DDTHH:MM" in the company's time zone. */
   when: string;
+  /** Each channel's own settings from its gear (raw form fields). */
+  options?: Record<string, Record<string, unknown>>;
+  /** Channels whose gear settings should also become their defaults. */
+  saveDefaults?: string[];
 }
 
 export interface PostPlan {
   mediaIds: string[];
   accounts: StudioAccountRow[];
+  options: Record<string, PostOptions>;
+  saveDefaults: string[];
   caption: string;
   title: string;
   at: Date;
@@ -68,17 +76,21 @@ export async function checkPost(db: Queryable, ctx: PlaceContext, input: PostInp
   const kinds = mediaIds.map((id) => media.find((m) => m.id === id)!.kind);
   const accounts = (all ?? (await listStudioAccounts(db, ctx.company.id))).filter((a) => accountIds.includes(a.id));
   if (accounts.length !== accountIds.length) fail("A chosen account is no longer connected.");
+  const options: Record<string, PostOptions> = {};
   for (const a of accounts) {
     if (!(PUBLISH_PLATFORMS as readonly string[]).includes(a.platform)) fail(`${a.name} is an ad account; tick it under Ads.`);
     if (a.status === "expired") fail(`${a.name}: the sign-in expired. Connect it again in Connectors.`);
     const problem = mediaProblem(a.platform, kinds);
     if (problem) fail(problem);
-    if (caption.length > PLATFORMS[a.platform].maxCaption) fail(`${PLATFORMS[a.platform].label}: the text is longer than ${PLATFORMS[a.platform].maxCaption} characters.`);
-    if (a.platform === "youtube" && !title) fail("YouTube needs a title.");
+    const o = cleanOptions(a.platform, input.options?.[a.id] ?? {});
+    options[a.id] = o;
+    const text = o.caption ?? caption;
+    if (text.length > PLATFORMS[a.platform].maxCaption) fail(`${PLATFORMS[a.platform].label}: the text is longer than ${PLATFORMS[a.platform].maxCaption} characters.`);
+    if (a.platform === "youtube" && !(o.title ?? title)) fail("YouTube needs a title.");
   }
   const at = whenToDate(input.when, ctx.company.timezone);
   if (at.getTime() > Date.now() + 180 * 86400_000) fail("Choose a time within the next 6 months.");
-  return { mediaIds, accounts, caption, title, at };
+  return { mediaIds, accounts, caption, title, at, options, saveDefaults: (input.saveDefaults ?? []).filter((id) => accounts.some((a) => a.id === id)) };
 }
 
 export async function insertPost(db: Queryable, ctx: PlaceContext, plan: PostPlan): Promise<string> {
@@ -90,12 +102,20 @@ export async function insertPost(db: Queryable, ctx: PlaceContext, plan: PostPla
     [ctx.company.workspace_id, ctx.company.id, plan.mediaIds, plan.caption, plan.title, plan.at.toISOString(), ctx.userId],
   );
   for (const a of plan.accounts) {
-    await db.query(`insert into public.studio_post_targets (post_id, company_id, account_id, next_attempt_at) values ($1, $2, $3, $4)`, [
+    await db.query(`insert into public.studio_post_targets (post_id, company_id, account_id, next_attempt_at, options) values ($1, $2, $3, $4, $5)`, [
       post.rows[0]!.id,
       ctx.company.id,
       a.id,
       plan.at.toISOString(),
+      JSON.stringify(plan.options[a.id] ?? {}),
     ]);
+    if (plan.saveDefaults.includes(a.id)) {
+      // Defaults keep the channel's settings, not this post's own text.
+      const keep: Record<string, unknown> = { ...(plan.options[a.id] ?? {}) };
+      delete keep.caption;
+      delete keep.title;
+      await saveAccountDefaults(db, ctx.company.id, a.id, "post", keep);
+    }
   }
   return post.rows[0]!.id;
 }
@@ -115,8 +135,9 @@ export interface CampaignInput {
   link: string;
   phone: string;
   budget: string;
-  area: string;
-  radius: string;
+  budgetType: BudgetType;
+  /** Already read from the form with parseTargeting (the same for every ticked ad account). */
+  targeting: Targeting;
   start: string;
   end: string;
 }
@@ -142,6 +163,8 @@ export async function checkCampaign(db: Queryable, ctx: PlaceContext, input: Cam
   if (!media) fail("Choose the picture or video for the ad.");
   const problem = mediaProblem(a.platform, [media!.kind]);
   if (problem) fail(problem);
+  const problems = targetingProblems(a.platform as AdPlatform, label, input.targeting, input.budgetType, media!.kind, goal);
+  if (problems.length) fail(problems[0]!);
   if (a.platform === "google_ads" && !UUID.test(input.logoId)) fail("Google Ads needs a square logo picture.");
   const logo = UUID.test(input.logoId)
     ? (await db.query<{ id: string }>(`select id from public.studio_media where company_id = $1 and id = $2 and kind = 'image' and status = 'ready'`, [ctx.company.id, input.logoId])).rows[0]
@@ -168,9 +191,7 @@ export async function checkCampaign(db: Queryable, ctx: PlaceContext, input: Cam
   const phone = phoneRaw ? (phoneRaw.startsWith("+") ? phoneRaw : `+1${phoneRaw.replace(/^1/, "")}`) : null;
   if (goal === "calls" && !(phone && /^\+[0-9]{8,15}$/.test(phone))) fail("Add the phone number people should call, e.g. +1 213 555 0100.");
   const budget = Number(input.budget.replace(",", "."));
-  if (!(budget >= 1 && budget <= 100000)) fail("Set a daily budget (at least 1).");
-  if (!isAreaId(input.area)) fail("Choose where to show the ad.");
-  const radius = Math.min(50, Math.max(1, Math.round(Number(input.radius || 15) || 15)));
+  if (!(budget >= 1 && budget <= 100000)) fail(input.budgetType === "total" ? "Set the budget for the whole period (at least 1)." : "Set a daily budget (at least 1).");
 
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
   if (!DAY.test(input.start)) fail("Choose the start date.");
@@ -182,12 +203,14 @@ export async function checkCampaign(db: Queryable, ctx: PlaceContext, input: Cam
     end = zonedTimeToUtc(input.end, "23:59", ctx.company.timezone);
     if (end.getTime() <= start.getTime() + 3600_000) fail("The end date must be after the start date.");
   }
+  if (input.budgetType === "total" && !end) fail("A budget for the whole period needs an end date.");
+  const t = input.targeting;
   return {
     account: a,
     values: [
       ctx.company.workspace_id, ctx.company.id, a.id, name, goal, [media!.id], logo?.id ?? null, headline, text, link, goal === "calls" ? phone : null,
       Math.round(budget * 100) / 100, typeof a.details.currency === "string" ? a.details.currency : null, start.toISOString(), end?.toISOString() ?? null,
-      JSON.stringify({ id: input.area, radius_miles: radius }), ctx.userId,
+      JSON.stringify({ id: t.area, radius_miles: t.radiusMiles }), ctx.userId, JSON.stringify(t), input.budgetType,
     ],
   };
 }
@@ -197,8 +220,8 @@ export async function insertCampaign(db: Queryable, ctx: PlaceContext, plan: Cam
   if (!rl.rows[0]?.ok) fail("Too many new campaigns today for this company.");
   await db.query(
     `insert into public.studio_campaigns (workspace_id, company_id, account_id, name, goal, media_ids, logo_media_id, headline, primary_text, link_url, phone,
-                                          daily_budget, currency, start_at, end_at, area, created_by)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+                                          daily_budget, currency, start_at, end_at, area, created_by, targeting, budget_type)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
     plan.values,
   );
 }

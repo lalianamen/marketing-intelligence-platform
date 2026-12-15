@@ -1,4 +1,7 @@
 import { AREAS } from "../../lib/studio/platforms";
+import { googleChannels, googleSchedule, LANGUAGES, type Targeting } from "../../lib/studio/targeting";
+import { tagList } from "../../lib/studio/postOptions";
+import { addToPlaylist } from "./youtubeManage";
 import { errorMessage, errorFromStatus, requestJson, StudioError, type FetchLike } from "./http";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, StepResult } from "./types";
 
@@ -44,6 +47,7 @@ export async function publishYouTube(job: PublishJob): Promise<StepResult> {
   const t = job.account.token;
   const v = job.media[0];
   if (!v || v.kind !== "video" || job.media.length > 1) throw new StudioError("invalid", "youtube: choose one video");
+  const o = job.options ?? {};
   const title = (job.title || job.caption.split("\n")[0] || v.file_name).slice(0, 100);
   if (!title.trim()) throw new StudioError("invalid", "youtube: add a title");
   const s = { ...job.state };
@@ -55,8 +59,13 @@ export async function publishYouTube(job: PublishJob): Promise<StepResult> {
         method: "POST",
         headers: { ...bearer(t), "content-type": "application/json; charset=UTF-8", "x-upload-content-length": String(v.size_bytes), "x-upload-content-type": v.mime || "video/mp4" },
         body: JSON.stringify({
-          snippet: { title: title.replace(/[<>]/g, ""), description: job.caption.slice(0, 5000).replace(/[<>]/g, ""), categoryId: "22" },
-          status: { privacyStatus: "public", selfDeclaredMadeForKids: false },
+          snippet: {
+            title: title.replace(/[<>]/g, ""),
+            description: job.caption.slice(0, 5000).replace(/[<>]/g, ""),
+            categoryId: o.category ?? "22",
+            ...(tagList(o.tags).length ? { tags: tagList(o.tags) } : {}),
+          },
+          status: { privacyStatus: o.privacy ?? "public", selfDeclaredMadeForKids: o.madeForKids ?? false },
         }),
         signal: AbortSignal.timeout(30_000),
       });
@@ -96,6 +105,13 @@ export async function publishYouTube(job: PublishJob): Promise<StepResult> {
     if (res.ok) {
       const video = (await res.json()) as { id?: string };
       const id = String(video.id ?? "");
+      if (id && o.playlist) {
+        try {
+          await addToPlaylist(f, t, o.playlist, id);
+        } catch {
+          // The video is up; a playlist that was removed must not fail the post.
+        }
+      }
       return { done: true, externalId: id, url: id ? `https://www.youtube.com/watch?v=${id}` : null, state: { ...s, offset: v.size_bytes } };
     }
     throw googleStudioError(res.status, await res.text());
@@ -131,13 +147,22 @@ export function imageSlot(width: number | null, height: number | null): "marketi
 }
 
 /** All operations for one paused Demand Gen campaign, in the order Google needs them. */
-export function demandGenOperations(job: CampaignJob, files: { logo: string; image?: string }): unknown[] {
+export interface GoogleTargetIds {
+  /** geoTargetConstants/… resource names. */
+  places: string[];
+  /** languageConstants/… resource names. */
+  languages: string[];
+}
+
+export function demandGenOperations(job: CampaignJob, files: { logo: string; image?: string }, ids?: GoogleTargetIds): unknown[] {
   const cid = job.account.external_id;
   const c = job.campaign;
   const m = job.media[0]!;
   const rn = (type: string, n: number) => `customers/${cid}/${type}/-${n}`;
   const text = (s: string, max: number) => ({ text: s.trim().slice(0, max) });
   const headline = c.headline || c.name;
+  const channels = googleChannels(c.targeting.placements);
+  const places = ids?.places.length ? ids.places : c.targeting.area !== "custom" ? [`geoTargetConstants/${AREAS[c.targeting.area].google}`] : [];
   const ops: unknown[] = [
     { campaignBudgetOperation: { create: { resourceName: rn("campaignBudgets", 1), name: `${c.name} · budget · ${c.id.slice(0, 8)}`, amountMicros: String(Math.round(c.dailyBudget * 1_000_000)), deliveryMethod: "STANDARD", explicitlyShared: false } } },
     {
@@ -153,8 +178,20 @@ export function demandGenOperations(job: CampaignJob, files: { logo: string; ima
         },
       },
     },
-    { adGroupOperation: { create: { resourceName: rn("adGroups", 3), name: `${c.name} · ad group`, campaign: rn("campaigns", 2), status: "ENABLED" } } },
-    { adGroupCriterionOperation: { create: { adGroup: rn("adGroups", 3), location: { geoTargetConstant: `geoTargetConstants/${AREAS[c.area.id].google}` } } } },
+    ...(c.targeting.schedule ? googleSchedule(c.targeting.schedule) : []).map((adSchedule) => ({ campaignCriterionOperation: { create: { campaign: rn("campaigns", 2), adSchedule } } })),
+    {
+      adGroupOperation: {
+        create: {
+          resourceName: rn("adGroups", 3),
+          name: `${c.name} · ad group`,
+          campaign: rn("campaigns", 2),
+          status: "ENABLED",
+          ...(channels ? { demandGenAdGroupSettings: { channelControls: { selectedChannels: channels } } } : {}),
+        },
+      },
+    },
+    ...places.map((g) => ({ adGroupCriterionOperation: { create: { adGroup: rn("adGroups", 3), location: { geoTargetConstant: g } } } })),
+    ...(ids?.languages ?? []).map((l) => ({ adGroupCriterionOperation: { create: { adGroup: rn("adGroups", 3), language: { languageConstant: l } } } })),
     { assetOperation: { create: { resourceName: rn("assets", 4), name: `Logo · ${c.id.slice(0, 8)}`, imageAsset: { data: files.logo } } } },
   ];
   const common = {
@@ -193,7 +230,8 @@ export async function buildGoogleCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
   const cid = job.account.external_id;
   const m = job.media[0];
   if (!m) throw new StudioError("invalid", "no file chosen");
-  if (c.goal === "calls") throw new StudioError("invalid", "google ads: phone-call ads are not available here; choose website visits or reach");
+  if (c.goal !== "traffic" && c.goal !== "awareness") throw new StudioError("invalid", "google ads: this goal is not available here; choose website visits or reach");
+  if (c.budgetType === "total") throw new StudioError("invalid", "google ads: choose a daily budget");
   if (!c.linkUrl) throw new StudioError("invalid", "add the website address the ad opens");
   if (!job.logo) throw new StudioError("invalid", "google ads: choose a square logo picture (at least 128×128)");
   if (Math.abs(ratio(job.logo.width, job.logo.height) - 1) > 0.02) throw new StudioError("invalid", "google ads: the logo must be square");
@@ -201,6 +239,7 @@ export async function buildGoogleCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
   if (m.kind === "image" && !imageSlot(m.width, m.height)) throw new StudioError("invalid", "google ads: the picture must be landscape 1.91:1 (e.g. 1200×628), square (1:1) or portrait 4:5");
   if (job.state.campaign) return { done: true, externalId: String(job.state.campaign), url: null, state: job.state };
 
+  const ids = await googleTargetIds(f, cfg, job.account.token, cid, c.targeting);
   const files = {
     logo: (await job.readFile(job.logo)).toString("base64"),
     ...(m.kind === "image" ? { image: (await job.readFile(m)).toString("base64") } : {}),
@@ -208,7 +247,7 @@ export async function buildGoogleCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
   const r = await requestJson(
     f,
     `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${cid}/googleAds:mutate`,
-    { method: "POST", headers: adsHeaders(cfg, job.account.token, cid), json: { mutateOperations: demandGenOperations(job, files) } },
+    { method: "POST", headers: adsHeaders(cfg, job.account.token, cid), json: { mutateOperations: demandGenOperations(job, files, ids) } },
     googleStudioError,
   );
   const results = (r.mutateOperationResponses as Record<string, { resourceName?: string }>[] | undefined) ?? [];
@@ -216,6 +255,43 @@ export async function buildGoogleCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
   if (!campaign) throw new StudioError("unavailable", "google ads did not return the campaign");
   const id = campaign.split("/").pop();
   return { done: true, externalId: campaign, url: `https://ads.google.com/aw/campaigns?campaignId=${id}&ocid=${cid}`, state: { campaign } };
+}
+
+/** Looks up typed places (Google's own place suggestions) and language constants. */
+export async function googleTargetIds(f: FetchLike, cfg: GoogleAdsCfg, token: string, cid: string, t: Targeting): Promise<GoogleTargetIds> {
+  const places: string[] = [];
+  if (t.area === "custom") {
+    for (const p of t.places) {
+      const r = await requestJson(
+        f,
+        `https://googleads.googleapis.com/${cfg.apiVersion}/geoTargetConstants:suggest`,
+        { method: "POST", headers: adsHeaders(cfg, token, cid), json: { locale: "en", ...(/^\d{5}$/.test(p.q) ? { countryCode: "US" } : {}), locationNames: { names: [p.q] } } },
+        googleStudioError,
+      );
+      const list = ((r.geoTargetConstantSuggestions as { geoTargetConstant?: { resourceName?: string; status?: string } }[] | undefined) ?? [])
+        .map((x) => x.geoTargetConstant)
+        .filter((g) => g?.resourceName && (g.status ?? "ENABLED") === "ENABLED");
+      const hit = list[0]?.resourceName;
+      if (!hit) throw new StudioError("invalid", `google ads did not find the place "${p.q}"`);
+      places.push(hit);
+    }
+  }
+  const languages: string[] = [];
+  const codes = t.languages.map((c) => LANGUAGES[c].google as string);
+  if (codes.length) {
+    const r = await requestJson(
+      f,
+      `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${cid}/googleAds:search`,
+      {
+        method: "POST",
+        headers: adsHeaders(cfg, token, cid),
+        json: { query: `SELECT language_constant.resource_name, language_constant.code FROM language_constant WHERE language_constant.code IN (${codes.map((c) => `'${c.replace(/[^a-zA-Z_]/g, "")}'`).join(", ")})` },
+      },
+      googleStudioError,
+    );
+    for (const row of (r.results as { languageConstant?: { resourceName?: string } }[] | undefined) ?? []) if (row.languageConstant?.resourceName) languages.push(row.languageConstant.resourceName);
+  }
+  return { places: [...new Set(places)], languages };
 }
 
 export async function switchGoogleCampaign(cfg: GoogleAdsCfg, sw: CampaignSwitch): Promise<void> {
