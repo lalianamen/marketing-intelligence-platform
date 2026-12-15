@@ -76,7 +76,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
             <Card title={t("Publish")}>
               {publish.length === 0 ? (
                 <p className="text-sm text-gray-600">
-                  <Rich text={t("No pages connected yet. [Connect Facebook, Instagram, TikTok or YouTube](/app/connections#channels).")} />
+                  <Rich text={t("No pages connected yet. [Connect Facebook, Instagram, TikTok or YouTube](/app/studio/channels).")} />
                 </p>
               ) : (
                 <div className="space-y-4">
@@ -122,7 +122,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
             <Card title={t("Advertise")}>
               {ads.length === 0 ? (
                 <p className="text-sm text-gray-600">
-                  <Rich text={t("No ad accounts connected yet. [Connect Meta, TikTok ads or Google Ads](/app/connections#channels).")} />
+                  <Rich text={t("No ad accounts connected yet. [Connect Meta, TikTok ads or Google Ads](/app/studio/channels).")} />
                 </p>
               ) : (
                 <div className="group space-y-4">

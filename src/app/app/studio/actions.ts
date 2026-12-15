@@ -19,7 +19,7 @@ import { checkYouTubeWait, type YouTubeWaitResult } from "@/server/studio/youtub
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const go = (path: string, q: Record<string, string>) => redirect(`${path}?${new URLSearchParams(q)}`);
-const channelsBack = (q: Record<string, string>) => redirect(`/app/connections?${new URLSearchParams(q)}#channels`);
+const channelsBack = (q: Record<string, string>) => redirect(`/app/studio/channels?${new URLSearchParams(q)}`);
 
 // ---------------------------------------------------------------------------
 // Library
@@ -228,7 +228,7 @@ export async function deleteCampaignAction(form: FormData): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export async function removeAccountAction(form: FormData): Promise<void> {
-  const ctx = await getManageContext("connections");
+  const ctx = await getManageContext("studio");
   const id = String(form.get("account") ?? "");
   if (UUID.test(id)) {
     const db = getPool();
@@ -241,7 +241,7 @@ export async function removeAccountAction(form: FormData): Promise<void> {
 
 /** Which Facebook Page (and its Instagram) Meta ads show as. */
 export async function setAdsPageAction(form: FormData): Promise<void> {
-  const ctx = await getManageContext("connections");
+  const ctx = await getManageContext("studio");
   const db = getPool();
   const id = String(form.get("account") ?? "");
   const pageAccount = String(form.get("page") ?? "");
@@ -262,7 +262,7 @@ export async function setAdsPageAction(form: FormData): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export async function checkYouTubeWaitAction(waitId: string): Promise<YouTubeWaitResult | { status: "error"; error: string }> {
-  const ctx = await getManageContext("connections");
+  const ctx = await getManageContext("studio");
   if (!UUID.test(waitId)) return { status: "expired" };
   const cfg = loadConfig();
   if (!cfg.tokenEncryptionKey || !cfg.google.clientId || !cfg.google.clientSecret) return { status: "error", error: "YouTube is not set up on this server." };

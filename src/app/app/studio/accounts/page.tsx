@@ -8,5 +8,5 @@ export default async function OldStudioAccountsPage({ searchParams }: { searchPa
   if (sp.connected) q.set("channels", sp.connected);
   if (sp.missing) q.set("missing", sp.missing);
   const qs = q.toString();
-  redirect(`/app/connections${qs ? `?${qs}` : ""}#channels`);
+  redirect(`/app/studio/channels${qs ? `?${qs}` : ""}`);
 }

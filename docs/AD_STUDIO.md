@@ -85,7 +85,10 @@
 
 - Меню компании: «Медиатека» (`/app/studio`) и «Коннекторы» (`/app/connections`). Вкладок «Публикация», «Реклама»,
   «YouTube», «Аккаунты» больше нет.
+- Внутри Медиатеки две вкладки: «Контент» (`/app/studio`) и «Коннекторы» (`/app/studio/channels`, решение владельца
+  2026-12-15: каналы для публикаций и рекламы живут в Медиатеке, а не в общих Коннекторах).
 - Разместить файл: `/app/studio/place?media=<id>` (пост и/или реклама на несколько аккаунтов сразу).
-- Каналы подключаются в Коннекторах (раздел `#channels`); Meta Ads и Google Ads сразу становятся и источниками данных.
-- Пути: инструкции `/app/connections/channels/{meta,tiktok,youtube}`, управление YouTube `/app/connections/channels/youtube/manage`.
-
+- Общие «Коннекторы» (`/app/connections`) — только источники данных; Meta Ads и Google Ads, подключённые в Медиатеке,
+  появляются там сами.
+- Пути: инструкции `/app/studio/channels/{meta,tiktok,youtube}`, управление YouTube `/app/studio/channels/youtube/manage`.
+  Старые `/app/connections/channels/*` и `/app/studio/accounts` перенаправляют сюда. Доступ — по вкладке `studio`.
