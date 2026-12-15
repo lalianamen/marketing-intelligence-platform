@@ -52,7 +52,7 @@
    `instagram_content_publish`, `ads_management`, `business_management`.
 4. **YouTube / Google Ads** — тот же Google OAuth-клиент. В Google Cloud → Clients добавить адрес возврата
    `https://<сайт>/api/studio/oauth/google/callback`, в Data Access добавить области `youtube.upload` и
-   `youtube.readonly`, включить YouTube Data API v3. Области YouTube «чувствительные»: без проверки Google
+   `youtube.force-ssl` и `yt-analytics.readonly`, включить YouTube Data API v3 и YouTube Analytics API. Области YouTube «чувствительные»: без проверки Google
    показывает экран «приложение не проверено» (владельцу можно продолжить). Google Ads — когда будет рекламный
    аккаунт и доступ к API (`GOOGLE_ADS_ENABLED=true`).
 5. **TikTok** — приложение на developers.tiktok.com: Login Kit (Web) + Content Posting API (Direct Post),
