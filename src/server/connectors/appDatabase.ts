@@ -256,6 +256,8 @@ export class AppDatabaseConnector implements Connector {
         ).rows,
       this.cfg.factory,
     );
+    const extra = await withAppDb(secret, (c) => readReconciled(c, from, to, tz), this.cfg.factory);
+    rows.push(...extra.rows);
     const nullMetrics = { impressions: null, clicks: null, spend: null, sessions: null, conversions: null, conversion_type: null, leads: null, attributed_revenue: null, billed_revenue: null };
     const byDay = new Map<string, { leads: number; paid: number; revenue: number; currency: string | null }>();
     const records: ProviderDailyRecord[] = [];
@@ -277,7 +279,11 @@ export class AppDatabaseConnector implements Connector {
       });
       const d = byDay.get(r.date) ?? { leads: 0, paid: 0, revenue: 0, currency: null };
       if (SIGNUP_EVENTS.includes(r.event)) d.leads += n;
-      if (PAID_EVENTS.includes(r.event)) {
+      if (extra.reconciled) {
+        // payments view present: a conversion is a FIRST payment only (renewals are not new customers).
+        if (r.event === RECONCILED_FIRST) d.paid += n;
+        if (r.event === RECONCILED_FIRST) d.currency = d.currency ?? r.currency;
+      } else if (PAID_EVENTS.includes(r.event)) {
         d.paid += r.event === "purchase" ? n : 0;
         d.revenue += r.event === "purchase" ? amount : 0;
         d.currency = d.currency ?? r.currency;
@@ -300,8 +306,73 @@ export class AppDatabaseConnector implements Connector {
         role: "dashboard",
       });
     }
-    return { records, apiCalls: 1, complete: true, notes: [] };
+    return { records, apiCalls: 1, complete: true, notes: extra.notes };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Reconciled views (optional). When the customer's marketing_intel has `payments`,
+// `subscription_lifecycle` and `reconciliation_checks` (LICENA: supabase/sql/
+// marketing-intel-reconciled.sql), the daily table also gets payment rows already
+// tied to people (first vs renewal), early cancellations, and every failed self-check
+// becomes a data-quality note. Live payments only, testers left out.
+// ---------------------------------------------------------------------------
+
+export const RECONCILED_FIRST = "payment_first";
+export const RECONCILED_RENEWAL = "payment_renewal";
+export const RECONCILED_CANCEL = "subscription_cancelled_reconciled";
+export const RECONCILED_CANCEL_30D = "subscription_cancelled_within_30d";
+
+type DailyRow = { date: string; event: string; n: string; amount: string | null; currency: string | null };
+
+export async function readReconciled(c: pg.Client, from: string, to: string, tz: string): Promise<{ reconciled: boolean; rows: DailyRow[]; notes: string[] }> {
+  const has = (
+    await c.query<{ v: string }>(
+      `select v from unnest(array['payments','subscription_lifecycle','reconciliation_checks']) v
+        where to_regclass('${SCHEMA}.' || v) is not null`,
+    )
+  ).rows.map((r) => r.v);
+  const rows: DailyRow[] = [];
+  const notes: string[] = [];
+  const reconciled = has.includes("payments");
+  if (reconciled) {
+    rows.push(
+      ...(
+        await c.query<DailyRow>(
+          `select to_char(paid_at at time zone $3, 'YYYY-MM-DD') as date,
+                  case when payment_kind = 'renewal' then '${RECONCILED_RENEWAL}' else '${RECONCILED_FIRST}' end as event,
+                  count(*)::text as n, sum(amount)::text as amount, max(currency) as currency
+             from ${SCHEMA}.payments
+            where paid_at >= $1 and paid_at < $2 and livemode and not is_tester
+            group by 1, 2`,
+          [from, to, tz],
+        )
+      ).rows,
+    );
+  }
+  if (has.includes("subscription_lifecycle")) {
+    // Course swaps (a second course bought and the first cancelled within the hour) are not churn.
+    rows.push(
+      ...(
+        await c.query<DailyRow>(
+          `select to_char(cancelled_at at time zone $3, 'YYYY-MM-DD') as date, e.event, count(*)::text as n, null as amount, null as currency
+             from ${SCHEMA}.subscription_lifecycle s
+             cross join lateral (values ('${RECONCILED_CANCEL}', true), ('${RECONCILED_CANCEL_30D}', s.days_to_cancel <= 30)) e(event, keep)
+            where s.cancelled_at >= $1 and s.cancelled_at < $2 and s.livemode and not s.is_tester
+              and not s.likely_course_swap and e.keep
+            group by 1, 2`,
+          [from, to, tz],
+        )
+      ).rows,
+    );
+  }
+  if (has.includes("reconciliation_checks")) {
+    const failed = (await c.query<{ check_name: string; rule: string; expected: string; actual: string }>(
+      `select check_name, rule, expected::text, actual::text from ${SCHEMA}.reconciliation_checks where status <> 'ok'`,
+    )).rows;
+    for (const f of failed) notes.push(`app database self-check failed: ${f.check_name} (${f.rule}): expected ${f.expected}, got ${f.actual}`);
+  }
+  return { reconciled, rows, notes };
 }
 
 // ---------------------------------------------------------------------------
