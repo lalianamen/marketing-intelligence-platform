@@ -29,7 +29,7 @@ export type UploadTicket = { ok: true; mediaId: string; uploadUrl: string } | { 
 
 /** Step 1 of an upload: a library row and a one-time link to put the file straight into storage. */
 export async function startUpload(input: { name: string; type: string; size: number }): Promise<UploadTicket> {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   const cfg = loadConfig();
   if (!studioStorageConfigured(cfg)) return { ok: false, error: "File storage is not set up on this server yet." };
   const mime = String(input.type || "").toLowerCase();
@@ -60,7 +60,7 @@ export async function startUpload(input: { name: string; type: string; size: num
 
 /** Step 2: the file is in storage; check it really is, with the size we were told, and show it. */
 export async function finishUpload(input: { mediaId: string; width?: number | null; height?: number | null; duration?: number | null }): Promise<{ ok: boolean; error?: string }> {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   if (!UUID.test(input.mediaId)) return { ok: false, error: "Unknown file." };
   const db = getPool();
   const row = (await db.query<{ storage_path: string; size_bytes: number }>(
@@ -80,7 +80,7 @@ export async function finishUpload(input: { mediaId: string; width?: number | nu
 }
 
 export async function deleteMediaAction(form: FormData): Promise<void> {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   const id = String(form.get("media") ?? "");
   if (!UUID.test(id)) go("/app/studio", {});
   const db = getPool();
@@ -106,7 +106,7 @@ function whenFromForm(form: FormData, tz: string): Date | "invalid" {
 }
 
 export async function createPostAction(form: FormData): Promise<void> {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   const db = getPool();
   const back = (error: string) => go("/app/studio/publish", { error });
   const mediaIds = [...new Set(form.getAll("media").map(String).filter((x) => UUID.test(x)))];
@@ -151,7 +151,7 @@ export async function createPostAction(form: FormData): Promise<void> {
 }
 
 export async function cancelPostAction(form: FormData): Promise<void> {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   const id = String(form.get("post") ?? "");
   if (UUID.test(id)) {
     const db = getPool();
@@ -162,7 +162,7 @@ export async function cancelPostAction(form: FormData): Promise<void> {
 }
 
 export async function retryTargetAction(form: FormData): Promise<void> {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   const id = String(form.get("target") ?? "");
   if (UUID.test(id)) {
     const db = getPool();
@@ -184,7 +184,7 @@ export async function retryTargetAction(form: FormData): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export async function createCampaignAction(form: FormData): Promise<void> {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   const db = getPool();
   const back = (error: string) => go("/app/studio/ads", { error });
   const accountId = String(form.get("account") ?? "");
@@ -265,7 +265,7 @@ export async function createCampaignAction(form: FormData): Promise<void> {
 }
 
 export async function switchCampaignAction(form: FormData): Promise<void> {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   const db = getPool();
   const id = String(form.get("campaign") ?? "");
   const on = String(form.get("on") ?? "") === "1";
@@ -294,7 +294,7 @@ export async function switchCampaignAction(form: FormData): Promise<void> {
 }
 
 export async function retryCampaignAction(form: FormData): Promise<void> {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   const id = String(form.get("campaign") ?? "");
   if (UUID.test(id)) {
     const r = await getPool().query(
@@ -308,7 +308,7 @@ export async function retryCampaignAction(form: FormData): Promise<void> {
 }
 
 export async function deleteCampaignAction(form: FormData): Promise<void> {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   const id = String(form.get("campaign") ?? "");
   // Only campaigns that are not running are removed from the list (nothing is deleted on the platform).
   if (UUID.test(id)) await getPool().query(`delete from public.studio_campaigns where id = $1 and company_id = $2 and status in ('failed', 'ended', 'paused')`, [id, ctx.company.id]);
@@ -320,7 +320,7 @@ export async function deleteCampaignAction(form: FormData): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export async function removeAccountAction(form: FormData): Promise<void> {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   const id = String(form.get("account") ?? "");
   if (UUID.test(id)) {
     const db = getPool();
@@ -333,7 +333,7 @@ export async function removeAccountAction(form: FormData): Promise<void> {
 
 /** Which Facebook Page (and its Instagram) Meta ads show as. */
 export async function setAdsPageAction(form: FormData): Promise<void> {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   const db = getPool();
   const id = String(form.get("account") ?? "");
   const pageAccount = String(form.get("page") ?? "");
@@ -354,7 +354,7 @@ export async function setAdsPageAction(form: FormData): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export async function checkYouTubeWaitAction(waitId: string): Promise<YouTubeWaitResult | { status: "error"; error: string }> {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   if (!UUID.test(waitId)) return { status: "expired" };
   const cfg = loadConfig();
   if (!cfg.tokenEncryptionKey || !cfg.google.clientId || !cfg.google.clientSecret) return { status: "error", error: "YouTube is not set up on this server." };

@@ -25,7 +25,7 @@ const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 tex
 export default async function StudioAdsPage({ searchParams }: { searchParams: Promise<{ error?: string; created?: string; switched?: string; media?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("studio");
   const db = getPool();
   const cfg = loadConfig();
   const ready = studioStorageConfigured(cfg);

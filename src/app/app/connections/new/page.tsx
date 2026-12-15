@@ -10,7 +10,7 @@ import { getT } from "@/server/i18n";
 export default async function AddConnectorPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("connections");
   const { supabase } = await getUser();
   const company = ctx.company;
   const space = (await dataSpaceStatus(supabase, [company.id]))[company.id]!;
@@ -39,7 +39,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
   return (
     <div className="space-y-6">
       <div>
-        <a href="/app/connections" className="text-sm text-brand-700 hover:underline">{t("← Data Connections")}</a>
+        <a href="/app/connections" className="text-sm text-brand-700 hover:underline">{t("← Connectors")}</a>
         <h1 className="mt-1 text-2xl font-semibold">{t("Add a connector")}</h1>
         <p className="text-sm text-gray-600">{t("Choose where the data of {name} comes from. You sign in to each with your own account; we never ask for your passwords.", { name: company.name })}</p>
       </div>

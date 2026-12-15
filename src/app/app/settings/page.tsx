@@ -8,7 +8,7 @@ import { getT } from "@/server/i18n";
 export default async function CompanySettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; cleared?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("settings");
   // Deleting or clearing a company: owner/admin of the company's own workspace only (not invited editors).
   const isAdmin = ctx.company.workspace_id === ctx.workspace.id && ["owner", "admin"].includes(ctx.workspace.role);
   const canEdit = ctx.access === "manage";

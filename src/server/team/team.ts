@@ -1,6 +1,7 @@
 import "server-only";
 import type { Queryable } from "../db";
 import { requireWorkspaceRole } from "../auth/authz";
+import { cleanTabs, type TabKey } from "../../lib/tabs";
 
 // Users with access to chosen companies of a workspace (Account settings → Users).
 // Only the workspace owner/admin may read or change this. Roles:
@@ -79,10 +80,12 @@ export async function loadTeam(db: Queryable, actorId: string, workspaceId: stri
 export async function inviteUser(
   db: Queryable,
   actorId: string,
-  args: { workspaceId: string; email: string; role: MemberRole; companyIds: string[] },
+  args: { workspaceId: string; email: string; role: MemberRole; companyIds: string[]; tabs?: TabKey[] | null },
 ): Promise<string | null> {
   await requireWorkspaceRole(db, actorId, args.workspaceId, ["owner", "admin"]);
   const ids = [...new Set(args.companyIds)].slice(0, 500);
+  const tabs = cleanTabs(args.tabs ?? null);
+  if (tabs && tabs.length === 0) return "Tick at least one tab.";
   if (ids.length === 0) return "Choose at least one company.";
   const ok = (
     await db.query<{ id: string }>(`select id from public.companies where workspace_id = $1 and status = 'active' and id = any($2::uuid[])`, [args.workspaceId, ids])
@@ -101,22 +104,22 @@ export async function inviteUser(
   );
   const id = (
     await db.query<{ id: string }>(
-      `insert into public.company_invitations (workspace_id, email, role, company_ids, invited_by) values ($1, $2, $3, $4, $5) returning id`,
-      [args.workspaceId, args.email, args.role, ok, actorId],
+      `insert into public.company_invitations (workspace_id, email, role, company_ids, invited_by, tabs) values ($1, $2, $3, $4, $5, $6) returning id`,
+      [args.workspaceId, args.email, args.role, ok, actorId, tabs],
     )
   ).rows[0]!.id;
   // Someone who already has an account gets the access right away; others on sign-up.
   const existing = (await db.query<{ id: string | null }>(`select private.user_id_by_email($1, true) as id`, [args.email])).rows[0];
   if (existing?.id) {
     await db.query(
-      `insert into public.company_members (company_id, workspace_id, user_id, role)
-       select c.id, c.workspace_id, $3, $4 from public.companies c where c.workspace_id = $1 and c.id = any($2::uuid[])
-       on conflict (company_id, user_id) do update set role = excluded.role`,
-      [args.workspaceId, ok, existing.id, args.role],
+      `insert into public.company_members (company_id, workspace_id, user_id, role, tabs)
+       select c.id, c.workspace_id, $3, $4, $5 from public.companies c where c.workspace_id = $1 and c.id = any($2::uuid[])
+       on conflict (company_id, user_id) do update set role = excluded.role, tabs = excluded.tabs`,
+      [args.workspaceId, ok, existing.id, args.role, tabs],
     );
     await db.query(`update public.company_invitations set accepted_at = now(), accepted_by = $2 where id = $1`, [id, existing.id]);
   }
-  await audit(db, args.workspaceId, actorId, "invitation.created", id, { role: args.role, companies: ok.length, immediate: Boolean(existing?.id) });
+  await audit(db, args.workspaceId, actorId, "invitation.created", id, { role: args.role, companies: ok.length, tabs, immediate: Boolean(existing?.id) });
   return null;
 }
 
@@ -144,6 +147,66 @@ export async function setMemberAccess(
     ]);
   }
   await audit(db, args.workspaceId, actorId, args.role ? "member.role_changed" : "member.removed", args.userId, { company_id: args.companyId, role: args.role });
+}
+
+/** Sets which tabs of one company a person sees (null = every tab except Access). */
+export async function setMemberTabs(
+  db: Queryable,
+  actorId: string,
+  args: { workspaceId: string; userId: string; companyId: string; tabs: TabKey[] | null },
+): Promise<string | null> {
+  await requireWorkspaceRole(db, actorId, args.workspaceId, ["owner", "admin"]);
+  const tabs = cleanTabs(args.tabs);
+  if (tabs && tabs.length === 0) return "Tick at least one tab.";
+  await db.query(`update public.company_members set tabs = $4 where workspace_id = $1 and user_id = $2 and company_id = $3`, [args.workspaceId, args.userId, args.companyId, tabs]);
+  await audit(db, args.workspaceId, actorId, "member.tabs_changed", args.userId, { company_id: args.companyId, tabs });
+  return null;
+}
+
+export interface CompanyPerson {
+  userId: string;
+  email: string;
+  role: MemberRole;
+  /** null = every tab except Access. */
+  tabs: TabKey[] | null;
+}
+export interface CompanyInvite {
+  id: string;
+  email: string;
+  role: MemberRole;
+  tabs: TabKey[] | null;
+  expiresAt: string;
+}
+
+/** People invited to one company, and its open invitations (the company's Access tab). */
+export async function loadCompanyPeople(
+  db: Queryable,
+  actorId: string,
+  workspaceId: string,
+  companyId: string,
+): Promise<{ members: CompanyPerson[]; invitations: CompanyInvite[] }> {
+  await requireWorkspaceRole(db, actorId, workspaceId, ["owner", "admin"]);
+  const members = (
+    await db.query<{ user_id: string; email: string; role: MemberRole; tabs: string[] | null }>(
+      `with m as (select cm.user_id, cm.role, cm.tabs from public.company_members cm where cm.workspace_id = $1 and cm.company_id = $2)
+       select m.user_id, coalesce(e.email, '(deleted account)') as email, m.role, m.tabs
+         from m left join private.user_emails(array(select user_id from m)) e on e.id = m.user_id
+        order by 2`,
+      [workspaceId, companyId],
+    )
+  ).rows;
+  const invitations = (
+    await db.query<{ id: string; email: string; role: MemberRole; tabs: string[] | null; expires_at: Date }>(
+      `select id, email, role, tabs, expires_at from public.company_invitations
+        where workspace_id = $1 and $2 = any(company_ids) and accepted_at is null and revoked_at is null and expires_at > now()
+        order by created_at desc`,
+      [workspaceId, companyId],
+    )
+  ).rows;
+  return {
+    members: members.map((m) => ({ userId: m.user_id, email: m.email, role: m.role, tabs: cleanTabs(m.tabs) })),
+    invitations: invitations.map((i) => ({ id: i.id, email: i.email, role: i.role, tabs: cleanTabs(i.tabs), expiresAt: new Date(i.expires_at).toISOString().slice(0, 10) })),
+  };
 }
 
 /** Removes a person from every company of the workspace. */

@@ -1,24 +1,14 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { tk } from "@/lib/i18n";
+import { TABS, type TabKey } from "@/lib/tabs";
 import { useT } from "./I18nProvider";
-
-const COMPANY_ITEMS = [
-  { href: "/app", label: tk("Dashboard") },
-  { href: "/app/connections", label: tk("Data Connections") },
-  { href: "/app/analytics", label: tk("Analytics") },
-  { href: "/app/funnel", label: tk("Funnel") },
-  { href: "/app/assistant", label: tk("Assistant") },
-  { href: "/app/studio", label: tk("Ad Studio") },
-  { href: "/app/settings", label: tk("Settings") },
-];
 
 /**
  * Two levels: the Companies list (no company menu), and inside a company its
  * own menu with a way back to the list.
  */
-export function AppNav({ company }: { company: { name: string } | null }) {
+export function AppNav({ company, tabs }: { company: { name: string } | null; tabs: TabKey[] }) {
   const path = usePathname();
   const t = useT();
   const onList = path.startsWith("/app/companies") || path.startsWith("/app/account");
@@ -28,7 +18,7 @@ export function AppNav({ company }: { company: { name: string } | null }) {
       <a href="/app/companies" className="text-sm text-gray-500 hover:text-gray-900">{t("← All companies")}</a>
       <span className="text-lg font-semibold text-gray-900" data-testid="current-company">{company.name}</span>
       <nav aria-label={t("Company")} className="flex flex-wrap gap-1">
-        {COMPANY_ITEMS.map((i) => {
+        {TABS.filter((i) => tabs.includes(i.key)).map((i) => {
           const active = i.href === "/app" ? path === "/app" : path.startsWith(i.href);
           return (
             <a

@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function AssistantPage({ searchParams }: { searchParams: Promise<{ error?: string; connected?: string; removed?: string; change?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("assistant");
   const keys = await listAiKeys(getPool(), ctx.userId);
   const connected = PROVIDER_IDS.filter((p) => keys.some((k) => k.provider === p));
   const showSetup = connected.length === 0 || sp.change === "1";

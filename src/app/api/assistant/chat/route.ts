@@ -3,7 +3,7 @@ import { getUser } from "@/server/supabase/server";
 import { getPool } from "@/server/db";
 import { loadConfig } from "@/server/config";
 import { getWarehouse } from "@/server/warehouse";
-import { AccessDeniedError, requireCompanyAccess } from "@/server/auth/authz";
+import { AccessDeniedError, requireCompanyAccess, requireTab } from "@/server/auth/authz";
 import { getAiKey } from "@/server/assistant/credentials";
 import { TOOLS, runTool } from "@/server/assistant/tools";
 import { companyAllowsConnectors, connectorsForRun, getAiSettings } from "@/server/assistant/settings";
@@ -69,6 +69,7 @@ export async function POST(request: NextRequest) {
   const db = getPool();
   try {
     await requireCompanyAccess(db, user.id, company.id, "read");
+    await requireTab(db, user.id, company.id, ["assistant"]);
   } catch (err) {
     if (err instanceof AccessDeniedError) return NextResponse.json({ error: "not found" }, { status: 404 });
     throw err;

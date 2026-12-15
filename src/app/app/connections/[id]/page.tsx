@@ -37,7 +37,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
   const { id } = await params;
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("connections");
   const db = getPool();
   const c = await loadConnection(db, ctx.userId, id);
   if (!c || c.company_id !== ctx.company.id) notFound();
@@ -92,7 +92,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
       <AutoRefresh active={busy} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <a href="/app/connections" className="text-sm text-brand-700 hover:underline">{t("← Data Connections")}</a>
+          <a href="/app/connections" className="text-sm text-brand-700 hover:underline">{t("← Connectors")}</a>
           <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-semibold">{name} <Badge tone={b.tone}>{t(b.text)}</Badge> {inSetup ? <Badge tone="amber">{t("Needs setup")}</Badge> : <LoadStatus run={current} position={position} tz={tz} />}</h1>
           {c.external_account_name && <p className="text-sm text-gray-600">{c.external_account_name}</p>}
         </div>

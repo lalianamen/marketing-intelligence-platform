@@ -1,4 +1,4 @@
-import { requireCompanyAccess } from "../auth/authz";
+import { requireCompanyAccess, requireTab } from "../auth/authz";
 import type { Queryable } from "../db";
 import { getResourceForCompany, toDatasetRef } from "../registry/registry";
 import type { Warehouse, WarehouseProvider } from "../warehouse/types";
@@ -99,12 +99,68 @@ async function appEventValues(wh: Warehouse, ref: ReturnType<typeof toDatasetRef
   present.add(m.id);
 }
 
+export interface ManualMonth {
+  month: string; // YYYY-MM-01
+  leads: number | null;
+  sales: number | null;
+  revenue: number | null;
+  currency: string | null;
+}
+
+/** Hand-entered monthly results of a company (newest first). Caller has checked access. */
+export async function loadManualResults(db: Queryable, companyId: string): Promise<ManualMonth[]> {
+  const r = await db.query<{ month: string; leads: number | null; sales: number | null; revenue: string | null; currency: string | null }>(
+    `select to_char(month, 'YYYY-MM-DD') as month, leads, sales, revenue::text as revenue, currency
+       from public.company_results where company_id = $1 order by month desc limit 120`,
+    [companyId],
+  );
+  return r.rows.map((x) => ({ month: x.month, leads: x.leads, sales: x.sales, revenue: x.revenue === null ? null : Number(x.revenue), currency: x.currency }));
+}
+
+/**
+ * Spreads each month's typed-in numbers evenly over its days, so any period (a whole month,
+ * the last 28 days) gets its share. A month without a number adds nothing (not zero).
+ */
+export function foldManual(months: ManualMonth[], range: { from: string; to: string }, into: DayValues, present: Set<string>, currencies?: Map<string, Set<string>>): void {
+  const fields = [["leads", "manual.leads"], ["sales", "manual.sales"], ["revenue", "manual.revenue"]] as const;
+  for (const mo of months) {
+    const start = mo.month;
+    const d = new Date(`${start}T00:00:00Z`);
+    const n = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    const end = `${start.slice(0, 8)}${String(n).padStart(2, "0")}`;
+    if (end < range.from || start > range.to) continue;
+    const days = enumerateDates(start > range.from ? start : range.from, end < range.to ? end : range.to);
+    for (const [field, id] of fields) {
+      const v = mo[field];
+      if (v === null || v === undefined) continue;
+      const map = into.get(id) ?? new Map<string, number>();
+      for (const day of days) map.set(day, (map.get(day) ?? 0) + v / n);
+      into.set(id, map);
+      present.add(id);
+      if (field === "revenue" && mo.currency && currencies) {
+        const c = currencies.get(id) ?? new Set<string>();
+        c.add(mo.currency);
+        currencies.set(id, c);
+      }
+    }
+  }
+}
+
 /** Value of a formula over the given days (sum of each metric over those days, then the formula). */
 function evaluate(expr: Expr, days: string[], values: DayValues, present: Set<string>, catalog: Map<string, MetricDef>, depth = 0): number | null {
   return evalFormula(expr, (id) => {
     const m = catalog.get(id);
     if (!m) return null;
     if (m.expr) return depth > 5 ? null : evaluate(parseFormula(m.expr), days, values, present, catalog, depth + 1);
+    if (m.sumOf) {
+      if (depth > 5) return null;
+      let total: number | null = null;
+      for (const p of m.sumOf) {
+        const v = evaluate(parseFormula(p), days, values, present, catalog, depth + 1);
+        if (v !== null) total = (total ?? 0) + v;
+      }
+      return total;
+    }
     if (!present.has(id)) return null;
     const d = values.get(id);
     let s = 0;
@@ -124,6 +180,7 @@ function expandRefs(expr: Expr, catalog: Map<string, MetricDef>, depth = 0): Set
     out.add(r);
     const m = catalog.get(r);
     if (m?.expr && depth < 5) for (const x of expandRefs(parseFormula(m.expr), catalog, depth + 1)) out.add(x);
+    if (m?.sumOf && depth < 5) for (const p of m.sumOf) for (const x of expandRefs(parseFormula(p), catalog, depth + 1)) out.add(x);
   }
   return out;
 }
@@ -188,7 +245,13 @@ export function computeBlock(block: Block, loaded: Loaded, range: { from: string
       notes,
     });
   }
-  const available = block.type === "overview" || series.some((s) => s.missing.length === 0);
+  const ok = (s: SeriesResult) => s.missing.length === 0;
+  const available =
+    block.type === "overview" || block.type === "note" || block.type === "sources"
+      ? true
+      : block.type === "hero"
+        ? series.length >= 2 && ok(series[0]!) && ok(series[1]!)
+        : series.some(ok);
   return { block, available, series };
 }
 
@@ -208,6 +271,7 @@ export async function loadBoardData(
   blocks: Block[],
 ): Promise<BoardData> {
   await requireCompanyAccess(db, userId, companyId, "read");
+  await requireTab(db, userId, companyId, ["dashboard", "analytics"]);
   const resource = await getResourceForCompany(db, companyId);
   if (!resource) return { status: "no_dataset", catalog: [], blocks: [], range };
   if (resource.status !== "ready") return { status: resource.status as BoardData["status"], catalog: [], blocks: [], range };
@@ -223,14 +287,16 @@ export async function loadBoardData(
   const appConn = conns.find((c) => c.provider_id === "app_database");
   const appRunIds = appConn ? (await db.query<{ id: string }>(`select id from public.sync_runs where connection_id = $1`, [appConn.id])).rows.map((r) => r.id) : [];
   const prev = previousPeriod(range.from, range.to);
-  const [cur, old, events] = await Promise.all([wh.queryDaily(ref, range), wh.queryDaily(ref, prev), appEvents(wh, ref, appRunIds)]);
+  const [cur, old, events, manual] = await Promise.all([wh.queryDaily(ref, range), wh.queryDaily(ref, prev), appEvents(wh, ref, appRunIds), loadManualResults(db, companyId)]);
   const origins = [...new Set([...conns.map((c) => PROVIDER_ORIGIN[c.provider_id]).filter((o): o is Origin => Boolean(o)), ...cur.rows.map((r) => r.origin)])];
-  const catalogList = buildCatalog(origins, events);
+  const catalogList = buildCatalog(origins, events, { manual: manual.length > 0 });
   const catalog = new Map(catalogList.map((m) => [m.id, m]));
 
   const loaded: Loaded = { catalog, current: new Map(), previous: new Map(), present: new Set(), presentPrev: new Set(), currencies: new Map(), sample: new Set() };
   fold(cur.rows, catalogList, loaded.current, loaded.present, loaded.currencies, loaded.sample);
   fold(old.rows, catalogList, loaded.previous, loaded.presentPrev);
+  foldManual(manual, range, loaded.current, loaded.present, loaded.currencies);
+  foldManual(manual, prev, loaded.previous, loaded.presentPrev);
 
   // App event metrics used by any block (only those are read).
   const used = new Set<string>();

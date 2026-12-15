@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getUser } from "./supabase/server";
+import { allowedTabs, cleanTabs, homeTab, type TabKey } from "../lib/tabs";
 
 export interface CompanySummary {
   id: string;
@@ -23,9 +24,22 @@ export interface AppContext {
   company: CompanySummary | null;
   /** What the user may do in the selected company: manage (owner/editor) or read (viewer). */
   access: "manage" | "read" | null;
+  /** Tabs of the selected company this person may open (empty without a company). */
+  tabs: TabKey[];
+  /** The agency is looking at the company "as the client" (read only, chosen tabs). */
+  preview: TabKey[] | null;
 }
 
 export const COMPANY_COOKIE = "mip_company";
+/** "<company id>:<tab>,<tab>" — set by "View as client" on the Access tab, owner/admin only. */
+export const PREVIEW_COOKIE = "mip_preview";
+
+export function parsePreview(raw: string | undefined, companyId: string): TabKey[] | null {
+  if (!raw) return null;
+  const i = raw.indexOf(":");
+  if (i < 0 || raw.slice(0, i) !== companyId) return null;
+  return cleanTabs(raw.slice(i + 1).split(",")) ?? null;
+}
 
 /**
  * Resolves the signed-in user's workspace and selected company. All reads go
@@ -64,27 +78,47 @@ export async function getAppContext(companyParam?: string | null): Promise<AppCo
   // No silent fallback: the user picks a company on the Companies page and works inside it.
   const company = list.find((c) => c.id === wanted) ?? null;
   let access: AppContext["access"] = null;
+  let tabs: TabKey[] = [];
+  let preview: TabKey[] | null = null;
   if (company) {
     const wsRole = workspaces.find((w) => w.id === company.workspace_id)?.role;
-    if (wsRole && ["owner", "admin", "member"].includes(wsRole)) access = "manage";
-    else {
-      const { data: cm } = await supabase.from("company_members").select("role").eq("company_id", company.id).eq("user_id", user.id).maybeSingle();
+    if (wsRole && ["owner", "admin", "member"].includes(wsRole)) {
+      access = "manage";
+      tabs = allowedTabs(wsRole, null);
+    } else {
+      const { data: cm } = await supabase.from("company_members").select("role, tabs").eq("company_id", company.id).eq("user_id", user.id).maybeSingle();
       access = cm?.role === "company_admin" ? "manage" : cm?.role === "company_viewer" ? "read" : null;
+      tabs = access ? allowedTabs(null, cm?.tabs ?? null) : [];
+    }
+    // "View as client": only someone who manages the whole workspace, and only for this company.
+    if (wsRole === "owner" || wsRole === "admin") {
+      preview = parsePreview(store.get(PREVIEW_COOKIE)?.value, company.id);
+      if (preview) {
+        access = "read";
+        tabs = preview;
+      }
     }
   }
-  return { userId: user.id, email: user.email ?? "", workspaces, workspace, companies: list, company, access };
+  return { userId: user.id, email: user.email ?? "", workspaces, workspace, companies: list, company, access, tabs, preview };
 }
 
-/** For pages that only make sense inside a company: without one, go to the Companies list. */
-export async function getCompanyContext(): Promise<AppContext & { company: CompanySummary }> {
+/**
+ * For pages inside a company: without one, go to the Companies list; a tab this person may not
+ * open sends them to their first allowed tab (the server refuses it, not only the menu).
+ */
+export async function getCompanyContext(tab: TabKey): Promise<AppContext & { company: CompanySummary }> {
   const ctx = await getAppContext();
   if (!ctx.company) redirect("/app/companies");
+  if (!ctx.tabs.includes(tab)) {
+    const home = homeTab(ctx.tabs);
+    redirect(home ? home.href : "/app/companies");
+  }
   return ctx as AppContext & { company: CompanySummary };
 }
 
 /** For pages that change a company (connect sources, upload): viewers are sent back with a note. */
-export async function getManageContext(): Promise<AppContext & { company: CompanySummary }> {
-  const ctx = await getCompanyContext();
+export async function getManageContext(tab: TabKey): Promise<AppContext & { company: CompanySummary }> {
+  const ctx = await getCompanyContext(tab);
   if (ctx.access !== "manage") redirect("/app/connections?oauth=" + encodeURIComponent("You have view-only access to this company."));
   return ctx;
 }

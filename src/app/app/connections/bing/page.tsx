@@ -11,7 +11,7 @@ import { Rich } from "@/components/Rich";
 export default async function BingConnectPage({ searchParams }: { searchParams: Promise<{ error?: string; key?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("connections");
   if (!ctx.company) return <EmptyState title={t("Add a company first")}>{t("Add a company first.")}</EmptyState>;
   if (bingOAuthConfigured(loadConfig()) && sp.key !== "1") {
     return (

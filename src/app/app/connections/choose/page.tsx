@@ -13,7 +13,7 @@ import { getT } from "@/server/i18n";
 export default async function ChooseAccountsPage({ searchParams }: { searchParams: Promise<{ grant?: string; error?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("connections");
   const grantId = sp.grant ?? "";
   const row = /^[0-9a-f-]{36}$/i.test(grantId)
     ? (
@@ -38,7 +38,7 @@ export default async function ChooseAccountsPage({ searchParams }: { searchParam
   return (
     <div className="max-w-2xl space-y-4">
       <div>
-        <a href="/app/connections" className="text-sm text-brand-700 hover:underline">{t("← Data Connections")}</a>
+        <a href="/app/connections" className="text-sm text-brand-700 hover:underline">{t("← Connectors")}</a>
         <h1 className="mt-1 text-2xl font-semibold">{t("Choose")} {isMeta ? t("Meta ad accounts") : isGa4 ? t("Google Analytics properties") : isGsc || isBing ? sitesWord : t("Google Ads accounts")}</h1>
         <p className="text-sm text-gray-600">
           {t("Your {platform} account has access to {n} {what}.", { platform: isMeta ? "Facebook" : isBing ? "Bing" : "Google", n: row.accounts.length, what: isMeta ? t("ad accounts") : isGa4 ? t("properties") : isGsc || isBing ? t("sites") : t("accounts") })} {t("Pick the ones that belong to")} <strong>{ctx.company.name}</strong>.

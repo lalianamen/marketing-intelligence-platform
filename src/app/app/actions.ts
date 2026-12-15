@@ -742,7 +742,7 @@ export async function reloadProblemDaysAction(form: FormData): Promise<void> {
   const { supabase, user } = await requireUser();
   const id = String(form.get("connection_id") ?? "");
   const backRaw = String(form.get("back") ?? "");
-  const back = backRaw === "/app" || /^\/app\/connections\/[0-9a-f-]{36}$/i.test(backRaw) ? backRaw : `/app/connections/${id}`;
+  const back = backRaw === "/app" || backRaw === "/app/connections" || /^\/app\/connections\/[0-9a-f-]{36}$/i.test(backRaw) ? backRaw : `/app/connections/${id}`;
   const db = getPool();
   const c = await loadConnection(db, user.id, id);
   if (!c || c.access !== "manage") redirect(`${back}?error=` + encodeURIComponent("Not found, or you do not have access."));

@@ -29,8 +29,20 @@ function bucketLabel(b: string, grain: string): string {
   return b.slice(5);
 }
 
+/** Costs (per click, per lead, per sale…) are better when they go down. */
+export function lowerIsBetter(expr: string): boolean {
+  return /(^|\.)(cost_per_[a-z_]+|cpc|cpa|cpl|cpm)$/.test(expr.trim());
+}
+
+/** "Label (Source)" in the interface language, part by part. */
+function translateLabel(label: string, t: TFunction): string {
+  const m = /^(.*) \(([^()]*)\)$/.exec(label);
+  return m ? `${t(m[1]!)} (${t(m[2]!)})` : t(label);
+}
+
 function NumberView({ s, compare, t }: { s: SeriesResult; compare: boolean; t: TFunction }) {
-  const d = fmtDelta(change(s.total, s.previousTotal));
+  const raw = fmtDelta(change(s.total, s.previousTotal));
+  const d = lowerIsBetter(s.expr) && (raw.tone === "up" || raw.tone === "down") ? { ...raw, tone: raw.tone === "up" ? ("down" as const) : ("up" as const) } : raw;
   return (
     <div>
       <p className="text-2xl font-semibold text-gray-900" data-testid="block-number">{fmtValue(s.total, s.unit, s.currency)}</p>
@@ -147,6 +159,41 @@ function BucketBars({ s, grain, wide = false, t }: { s: SeriesResult; grain: str
   );
 }
 
+function GroupedColumns({ series, grain, wide = false, offset = 0, t }: { series: SeriesResult[]; grain: string; wide?: boolean; offset?: number; t: TFunction }) {
+  // Several series (same unit) over time: columns side by side per bucket (e.g. spent vs got back per week).
+  const buckets = series[0]?.points.map((p) => p.bucket) ?? [];
+  const vals = series.flatMap((s) => s.points.map((p) => Math.abs(p.value ?? 0)));
+  if (!vals.some((v) => v > 0)) return <p className="text-sm text-gray-500">{t("No data in this period.")}</p>;
+  const max = Math.max(...vals) || 1;
+  const W = wide ? 1280 : 640, H = 200, P = { l: 64, r: 12, t: 10, b: 26 };
+  const gw = (W - P.l - P.r) / Math.max(1, buckets.length);
+  const bw = Math.max(1, (gw - 6) / series.length);
+  const every = Math.max(1, Math.ceil(buckets.length / 6));
+  const unit = series[0]!.unit;
+  const cur = series[0]!.currency;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${t("Column chart:")} ${series.map((s) => s.label).join(", ")}`}>
+      <line x1={P.l} x2={W - P.r} y1={H - P.b} y2={H - P.b} style={{ stroke: "var(--color-gray-300)" }} />
+      <text x={P.l - 6} y={P.t + 8} textAnchor="end" fontSize="11" style={{ fill: "var(--color-gray-500)" }}>{fmtValue(max, unit, cur)}</text>
+      {buckets.map((b, i) => (
+        <g key={b}>
+          {series.map((s, si) => {
+            const p = s.points[i];
+            const h = (Math.abs(p?.value ?? 0) / max) * (H - P.t - P.b);
+            const color = COLORS[(offset + si) % COLORS.length];
+            return (
+              <rect key={si} x={P.l + i * gw + 3 + si * bw} y={H - P.b - h} width={Math.max(1, bw - 2)} height={h} rx="2" style={p?.partial ? { fill: "var(--color-white)", stroke: color } : { fill: color }} strokeWidth="2">
+                <title>{`${s.label} · ${b}: ${fmtValue(p?.value ?? null, s.unit, s.currency)}${p?.partial ? ` ${t("(part of the week/month only)")}` : ""}`}</title>
+              </rect>
+            );
+          })}
+          {i % every === 0 && <text x={P.l + i * gw + gw / 2} y={H - 8} textAnchor="middle" fontSize="11" style={{ fill: "var(--color-gray-500)" }}>{bucketLabel(b, grain)}</text>}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 function Table({ series, grain, t }: { series: SeriesResult[]; grain: string; t: TFunction }) {
   const buckets = series[0]?.points.map((p) => p.bucket) ?? [];
   return (
@@ -189,7 +236,7 @@ export async function BlockView({ r }: { r: BlockResult }) {
   const t = await getT();
   const b = r.block;
   // Metric names and notes in the interface language.
-  const series = r.series.map((s) => ({ ...s, label: t(s.label), notes: s.notes.map((n) => t(n)) }));
+  const series = r.series.map((s) => ({ ...s, label: translateLabel(s.label, t), notes: s.notes.map((n) => t(n)) }));
   const ok = series.filter((s) => s.missing.length === 0);
   const notes = [...new Set(ok.flatMap((s) => s.notes))];
   const missing = [...new Set(series.flatMap((s) => s.missing))];
@@ -206,8 +253,15 @@ export async function BlockView({ r }: { r: BlockResult }) {
         </div>
       ) : b.chart === "table" ? (
         <Table series={ok} grain={b.grain} t={t} />
-      ) : b.chart === "bar" && ok.length === 1 ? (
+      ) : (b.chart === "bar" || b.chart === "columns") && ok.length === 1 ? (
         <BucketBars s={ok[0]!} grain={b.grain} wide={b.width === "full"} t={t} />
+      ) : b.chart === "columns" ? (
+        byUnit(ok).map((g, gi) => (
+          <div key={gi} className={gi ? "mt-3" : ""}>
+            <Legend series={g} />
+            <GroupedColumns series={g} grain={b.grain} wide={b.width === "full"} offset={ok.indexOf(g[0]!)} t={t} />
+          </div>
+        ))
       ) : b.chart === "bar" ? (
         byUnit(ok).map((g, gi) => <div key={gi} className={gi ? "mt-3" : ""}><Bars series={g} /></div>)
       ) : (

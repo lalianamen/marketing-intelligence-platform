@@ -4,7 +4,8 @@ import { FormulaError, parseFormula } from "./formula";
 // the templates below and can be kept, edited or deleted (and restored); users add their own.
 // Blocks are stored as JSON and always cleaned with sanitizeBlocks before use.
 
-export type ChartKind = "number" | "line" | "bar" | "table";
+/** bar: one series as columns over time, or several series as period totals side by side. columns: several series as columns per day / week / month. */
+export type ChartKind = "number" | "line" | "bar" | "columns" | "table";
 export type Grain = "day" | "week" | "month";
 
 export interface BlockSeries {
@@ -14,16 +15,28 @@ export interface BlockSeries {
   label?: string;
 }
 
+/**
+ * Block kinds. metric: numbers / charts from series. overview: the classic summary cards.
+ * Dashboard widgets: hero ("spent on ads → money back", series[0] = spent, series[1] = got back),
+ * goal (series[0] against `target`), note (the agency's own text), sources (channels table).
+ */
+export type BlockType = "metric" | "overview" | "hero" | "goal" | "note" | "sources";
+export type BlockWidth = "quarter" | "third" | "half" | "full";
+
 export interface Block {
   id: string;
-  type: "metric" | "overview";
+  type: BlockType;
   title: string;
   series: BlockSeries[];
   chart: ChartKind;
   grain: Grain;
   /** Show the change against the previous period of the same length. */
   compare: boolean;
-  width: "half" | "full";
+  width: BlockWidth;
+  /** note: the text (plain, up to 2000 characters). */
+  text?: string;
+  /** goal: the target for the period (same unit as series[0]). */
+  target?: number;
 }
 
 export interface BoardTemplate {
@@ -36,7 +49,11 @@ export const MAX_BLOCKS = 30;
 export const MAX_SERIES = 6;
 export const MAX_BOARDS = 30;
 
-const CHARTS: ChartKind[] = ["number", "line", "bar", "table"];
+const CHARTS: ChartKind[] = ["number", "line", "bar", "columns", "table"];
+const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources"];
+const WIDTHS: BlockWidth[] = ["quarter", "third", "half", "full"];
+/** Blocks that need at least one valid series. */
+const NEEDS_SERIES: BlockType[] = ["metric", "hero", "goal"];
 const GRAINS: Grain[] = ["day", "week", "month"];
 
 function m(title: string, exprs: string[], chart: ChartKind, extra: Partial<Block> = {}): Omit<Block, "id"> {
@@ -100,6 +117,47 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
   },
 ];
 
+// ---------------------------------------------------------------------------
+// Company dashboard: one board per company (kind = 'dashboard'), built from widgets.
+// The default set depends on the business type; business packs (src/lib/packs/, planned)
+// will supply their own list in this same shape.
+// ---------------------------------------------------------------------------
+
+export function dashboardTemplate(_businessType?: string | null): Omit<Block, "id">[] {
+  return [
+    { type: "hero", title: "Spent on ads → money back", series: [{ expr: "x.ad_spend" }, { expr: "x.revenue" }], chart: "number", grain: "day", compare: true, width: "full" },
+    m("Leads and calls", ["x.leads"], "number", { width: "quarter" }),
+    m("Sales", ["x.sales"], "number", { width: "quarter" }),
+    m("Cost per lead", ["x.cost_per_lead"], "number", { width: "quarter" }),
+    m("Cost per sale", ["x.cost_per_sale"], "number", { width: "quarter" }),
+    m("Spent and got back per week", ["x.ad_spend", "x.revenue"], "columns", { grain: "week", width: "full" }),
+    m("Visits per day", ["ga4.sessions"], "line", { width: "half" }),
+    m("Search clicks: Google and Bing", ["gsc.clicks", "bing.clicks"], "line", { width: "half" }),
+    { type: "sources", title: "Where the money came from", series: [], chart: "table", grain: "day", compare: false, width: "half" },
+    { type: "note", title: "What we did this month", series: [], chart: "number", grain: "day", compare: false, width: "half", text: "" },
+  ];
+}
+
+/** Ready widgets offered in the dashboard's "Add a widget" gallery (one click). */
+export const WIDGET_GALLERY: { key: string; title: string; hint: string; block: Omit<Block, "id"> }[] = [
+  { key: "hero", title: "Spent → got back", hint: "Ad spend, money back and what each $1 returned (ROAS).", block: dashboardTemplate()[0]! },
+  { key: "roas", title: "Return on ad spend", hint: "Money back ÷ ad spend.", block: m("Each $1 of ads returned", ["x.roas"], "number", { width: "quarter" }) },
+  { key: "roi", title: "ROI", hint: "(Money back − ad spend) ÷ ad spend.", block: m("ROI", ["x.roi"], "number", { width: "quarter" }) },
+  { key: "spend", title: "Ad spend", hint: "All ad platforms together.", block: m("Ad spend", ["x.ad_spend"], "number", { width: "quarter" }) },
+  { key: "revenue", title: "Money back", hint: "Payments and sales entered by hand.", block: m("Money back", ["x.revenue"], "number", { width: "quarter" }) },
+  { key: "sales", title: "Sales", hint: "Purchases or closed jobs.", block: m("Sales", ["x.sales"], "number", { width: "quarter" }) },
+  { key: "leads", title: "Leads and calls", hint: "Sign-ups, leads, calls.", block: m("Leads and calls", ["x.leads"], "number", { width: "quarter" }) },
+  { key: "cpl", title: "Cost per lead", hint: "Ad spend ÷ leads.", block: m("Cost per lead", ["x.cost_per_lead"], "number", { width: "quarter" }) },
+  { key: "cps", title: "Cost per sale", hint: "Ad spend ÷ sales.", block: m("Cost per sale", ["x.cost_per_sale"], "number", { width: "quarter" }) },
+  { key: "spend_vs_revenue", title: "Spent and got back per week", hint: "Columns side by side.", block: dashboardTemplate()[5]! },
+  { key: "spend_day", title: "Ad spend per day", hint: "Line chart.", block: m("Ad spend per day", ["x.ad_spend"], "line", { width: "half" }) },
+  { key: "sales_week", title: "Sales per week", hint: "Columns.", block: m("Sales per week", ["x.sales"], "bar", { grain: "week", width: "half" }) },
+  { key: "visits", title: "Website visits", hint: "GA4 visits per day.", block: dashboardTemplate()[6]! },
+  { key: "search", title: "Search clicks", hint: "Google and Bing.", block: dashboardTemplate()[7]! },
+  { key: "sources", title: "Channels table", hint: "Spend, leads and money back by channel.", block: dashboardTemplate()[8]! },
+  { key: "note", title: "Agency note", hint: "Your text: what was done, plans.", block: dashboardTemplate()[9]! },
+];
+
 export function newBlockId(): string {
   return Math.random().toString(36).slice(2, 10);
 }
@@ -110,7 +168,7 @@ export function sanitizeBlocks(value: unknown): Block[] {
   const out: Block[] = [];
   for (const raw of value.slice(0, MAX_BLOCKS)) {
     const b = raw as Partial<Block>;
-    const type = b?.type === "overview" ? "overview" : "metric";
+    const type: BlockType = TYPES.includes(b?.type as BlockType) ? (b!.type as BlockType) : "metric";
     const series: BlockSeries[] = [];
     for (const s of Array.isArray(b?.series) ? b.series.slice(0, MAX_SERIES) : []) {
       const expr = String((s as BlockSeries)?.expr ?? "").trim().slice(0, 300);
@@ -118,7 +176,10 @@ export function sanitizeBlocks(value: unknown): Block[] {
       const label = String((s as BlockSeries)?.label ?? "").trim().slice(0, 60);
       series.push(label ? { expr, label } : { expr });
     }
-    if (type === "metric" && series.length === 0) continue;
+    if (NEEDS_SERIES.includes(type) && series.length === 0) continue;
+    if (type === "hero" && series.length < 2) continue;
+    const text = type === "note" ? String(b?.text ?? "").replace(/\r\n/g, "\n").slice(0, 2000) : undefined;
+    const target = type === "goal" && Number.isFinite(Number(b?.target)) && Number(b?.target) > 0 ? Math.min(Number(b!.target), 1e12) : undefined;
     out.push({
       id: /^[a-z0-9]{4,16}$/.test(String(b?.id ?? "")) ? String(b!.id) : newBlockId(),
       type,
@@ -127,7 +188,9 @@ export function sanitizeBlocks(value: unknown): Block[] {
       chart: CHARTS.includes(b?.chart as ChartKind) ? (b!.chart as ChartKind) : "line",
       grain: GRAINS.includes(b?.grain as Grain) ? (b!.grain as Grain) : "day",
       compare: Boolean(b?.compare),
-      width: b?.width === "half" ? "half" : "full",
+      width: WIDTHS.includes(b?.width as BlockWidth) ? (b!.width as BlockWidth) : "full",
+      ...(text !== undefined ? { text } : {}),
+      ...(target !== undefined ? { target } : {}),
     });
   }
   return out;

@@ -6,6 +6,7 @@ import { getPool } from "@/server/db";
 import { isPlatformAdmin } from "@/server/platformKeys";
 import { getT } from "@/server/i18n";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { stopPreviewAction } from "./access/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -29,9 +30,19 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
         <div className="mx-auto max-w-7xl px-4 empty:hidden [&:has(>*)]:pb-2">
-          <AppNav company={ctx.company ? { name: ctx.company.name } : null} />
+          <AppNav company={ctx.company ? { name: ctx.company.name } : null} tabs={ctx.tabs} />
         </div>
       </header>
+      {ctx.preview && (
+        <div className="border-b border-amber-200 bg-amber-50" data-testid="preview-banner">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm text-amber-900">
+            <span>{t("You are viewing this company as your client sees it (view only).")}</span>
+            <form action={stopPreviewAction}>
+              <button className="rounded-lg bg-white px-3 py-1.5 font-medium ring-1 ring-amber-300 hover:bg-amber-100">{t("Back to my view")}</button>
+            </form>
+          </div>
+        </div>
+      )}
       <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
       <footer className="mx-auto max-w-7xl px-4 pb-8 text-xs text-gray-400">{t("Phase 1 · early access")}</footer>
     </div>
