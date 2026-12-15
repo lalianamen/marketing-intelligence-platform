@@ -13,6 +13,7 @@ import { listStudioAccounts, markAccountExpired, usableAccount } from "@/server/
 import { kickStudio } from "@/server/studio/data";
 import { switchCampaign } from "@/server/studio/platformCalls";
 import { StudioError } from "@/server/studio/http";
+import { checkYouTubeWait, type YouTubeWaitResult } from "@/server/studio/youtubeWait";
 
 // Ad Studio actions. Only people who manage the company (owner / editor) change anything here.
 // Every id from the form is checked against the selected company before use.
@@ -346,4 +347,21 @@ export async function setAdsPageAction(form: FormData): Promise<void> {
     [ads!.id, ctx.company.id, JSON.stringify({ page_id: page!.external_id, page_name: page!.name, instagram_id: ig?.external_id ?? null })],
   );
   go("/app/studio/accounts", { saved: "1" });
+}
+
+// ---------------------------------------------------------------------------
+// YouTube: wait for a channel created in another window, then connect it
+// ---------------------------------------------------------------------------
+
+export async function checkYouTubeWaitAction(waitId: string): Promise<YouTubeWaitResult | { status: "error"; error: string }> {
+  const ctx = await getManageContext();
+  if (!UUID.test(waitId)) return { status: "expired" };
+  const cfg = loadConfig();
+  if (!cfg.tokenEncryptionKey || !cfg.google.clientId || !cfg.google.clientSecret) return { status: "error", error: "YouTube is not set up on this server." };
+  try {
+    return await checkYouTubeWait(getPool(), cfg.tokenEncryptionKey, { clientId: cfg.google.clientId, clientSecret: cfg.google.clientSecret }, { companyId: ctx.company.id, userId: ctx.userId }, waitId);
+  } catch (e) {
+    // Only the platform's own words reach the page; anything else is a plain "try again".
+    return { status: "error", error: e instanceof StudioError ? redact(e.message).slice(0, 200) : "YouTube did not answer this time; still trying." };
+  }
 }
