@@ -2,6 +2,7 @@ import pg from "pg";
 import { createHash, randomBytes } from "node:crypto";
 import { addDays, zonedTimeToUtc } from "../../lib/dates";
 import { channelOf, type FunnelStage, PAGE_VIEW } from "../../lib/funnel";
+import { type AppDbSnapshot, SYSTEM_SCHEMAS } from "../../lib/appDbNews";
 import { type Connector, ConnectorError, type FetchContext, type FetchResult, type ProviderDailyRecord } from "./types";
 
 // "Your app's database" connector (Supabase).
@@ -170,6 +171,48 @@ export async function checkAppDb(secret: AppDbSecret, factory?: ClientFactory): 
   );
 }
 
+/**
+ * What the customer's database holds now, for "New in your app's data": event names
+ * (with their first day) and the names of tables and columns outside Supabase's own schemas.
+ * Only names are read from the Postgres catalog (readable by every login); no rows of
+ * those tables are read, and the login still cannot read them.
+ */
+export async function readAppDbSnapshot(
+  secret: AppDbSecret,
+  timezone: string,
+  factory?: ClientFactory,
+): Promise<{ snapshot: AppDbSnapshot; eventFirstDay: Record<string, string> }> {
+  return withAppDb(
+    secret,
+    async (c) => {
+      const ev = (
+        await c.query<{ event: string; first: string }>(
+          `select event, to_char(min(at) at time zone $1, 'YYYY-MM-DD') as first
+             from ${SCHEMA}.events where event is not null group by event order by min(at) limit 1000`,
+          [timezone],
+        )
+      ).rows;
+      const tb = (
+        await c.query<{ t: string; cols: string[] }>(
+          `select n.nspname || '.' || c.relname as t, array_agg(a.attname::text order by a.attnum) as cols
+             from pg_catalog.pg_class c
+             join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+             join pg_catalog.pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+            where c.relkind in ('r', 'p', 'v', 'm', 'f') and not c.relispartition
+              and n.nspname not like 'pg\\_%' and n.nspname <> all($1::text[])
+            group by 1 order by 1 limit 2000`,
+          [SYSTEM_SCHEMAS],
+        )
+      ).rows;
+      return {
+        snapshot: { v: 1, events: ev.map((r) => r.event), tables: Object.fromEntries(tb.map((r) => [r.t, r.cols])) },
+        eventFirstDay: Object.fromEntries(ev.map((r) => [r.event, r.first])),
+      };
+    },
+    factory,
+  );
+}
+
 const SIGNUP_EVENTS = ["account_created", "signup", "sign_up"];
 const PAID_EVENTS = ["purchase", "subscription_started"];
 
@@ -182,6 +225,12 @@ export class AppDatabaseConnector implements Connector {
   readonly lookbackDays = 2;
 
   constructor(private readonly cfg: { factory?: ClientFactory } = {}) {}
+
+  /** Used after a successful load to find new events, tables and columns (never fails the load). */
+  async readSnapshot(ctx: FetchContext): Promise<{ snapshot: AppDbSnapshot; eventFirstDay: Record<string, string> }> {
+    if (!ctx.credentials) throw new ConnectorError("auth_expired", "app database: no stored connection");
+    return readAppDbSnapshot(decodeSecret(ctx.credentials.refreshToken), ctx.companyTimezone, this.cfg.factory);
+  }
 
   async fetchDaily(ctx: FetchContext): Promise<FetchResult> {
     if (!ctx.credentials) throw new ConnectorError("auth_expired", "app database: no stored connection");

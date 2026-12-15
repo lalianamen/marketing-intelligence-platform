@@ -292,6 +292,14 @@ Google user can read and connects it:
   Steps are editable (Funnel → Change the steps, editors only), stored in `company_connections.settings.funnel_stages`.
 - Daily sync (after setup): per day and event counts in the connector table; dashboard gets sign-ups as leads and
   purchases as conversions (money stays with Stripe so it is never counted twice).
+- **New in your app's data** (after every successful load, never fails it): the connector reads event names (with their
+  first day) from `marketing_intel.events` and the **names** of tables and columns outside Supabase's own schemas from
+  the Postgres catalog (`pg_class` / `pg_attribute`, readable by every login; no rows are read and `mi_reader` still
+  cannot read those tables). Compared with `settings.schema_snapshot`; new events, tables and columns are added to
+  `settings.schema_news` (max 50, newest first). The first scan only remembers. The connector page shows them
+  ("event — already counted, add to funnel steps"; "table/field — not used yet") with "Got it, hide" (editors);
+  the connectors list shows "New in your data: N". New tables and fields still need a view in `marketing_intel`
+  (and code that uses the column) before the platform uses them. Code: `src/lib/appDbNews.ts`, `recordAppDbNews`.
 
 ## Automatic data checks (every live connector)
 

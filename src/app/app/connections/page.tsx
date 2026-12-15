@@ -9,6 +9,7 @@ import { getPool } from "@/server/db";
 import { queuePositions } from "@/server/jobs/queue";
 import { syncNowAction } from "../actions";
 import { getT } from "@/server/i18n";
+import { asNews } from "@/lib/appDbNews";
 
 
 export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ error?: string; imported?: string; sample?: string; queued?: string; oauth?: string; connected?: string; deleted?: string }> }) {
@@ -70,6 +71,11 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
                   <div className="flex justify-between gap-2"><dt className="text-gray-500">{t("Loading")}</dt><dd>{c.mode !== "manual" && !c.activated_at ? <a href={`/app/connections/${c.id}#setup`}><Badge tone="amber">{t("Needs setup")}</Badge></a> : <LoadStatus run={r} position={r ? positions.get(r.id) : undefined} tz={company.timezone} />}</dd></div>
                 </dl>
                 {c.last_error && <p className="mt-2 text-xs text-red-700">{t(c.last_error)}</p>}
+                {asNews(c.schema_news).length > 0 && (
+                  <a href={`/app/connections/${c.id}#news`} className="mt-2 block text-xs font-medium text-brand-700 hover:underline" data-testid="app-db-news-badge">
+                    {t("New in your data: {n}", { n: asNews(c.schema_news).length })}
+                  </a>
+                )}
                 <div className="mt-auto flex flex-wrap gap-2 pt-4">
                   {c.mode !== "manual" && !c.activated_at ? <LinkButton href={`/app/connections/${c.id}#setup`}>{t("Finish setup")}</LinkButton> : <LinkButton href={`/app/connections/${c.id}`} variant="secondary">{t("Open")}</LinkButton>}
                   {c.mode === "manual" && <LinkButton href="/app/connections/csv" variant="secondary">{t("Upload new file")}</LinkButton>}

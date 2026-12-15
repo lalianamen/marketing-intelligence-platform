@@ -726,6 +726,17 @@ export async function saveFunnelStagesAction(form: FormData): Promise<void> {
   redirect("/app/funnel?saved=1");
 }
 
+/** "Got it" on "New in your app's data" (owner / admin / editor): clears the list, keeps the snapshot. */
+export async function dismissAppDbNewsAction(form: FormData): Promise<void> {
+  const { user } = await requireUser();
+  const id = String(form.get("connection_id") ?? "");
+  const c = await loadConnection(getPool(), user.id, id);
+  if (!c || c.access !== "manage" || c.provider_id !== "app_database") redirect(`/app/connections/${id}?error=` + encodeURIComponent("Not found, or you do not have access."));
+  await getPool().query(`update public.company_connections set settings = settings || '{"schema_news": []}'::jsonb, updated_at = now() where id = $1`, [id]);
+  revalidatePath("/app", "layout");
+  redirect(`/app/connections/${id}`);
+}
+
 /** "Reload these days" on a connector whose data check found a problem (owner / admin / editor). */
 export async function reloadProblemDaysAction(form: FormData): Promise<void> {
   const { supabase, user } = await requireUser();

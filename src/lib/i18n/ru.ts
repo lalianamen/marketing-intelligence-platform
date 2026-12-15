@@ -5,6 +5,17 @@ import type { Dictionary } from "./index";
 // Do not add texts that name server secrets (e.g. TOKEN_ENCRYPTION_KEY): this file ships to the
 // browser and `npm run check:bundle` rejects them. Such messages stay in English.
 export const ru: Dictionary = {
+  "New in your data: {n}": "Новое в данных: {n}",
+  "New in your app's data": "Новое в данных вашего приложения",
+  "Your database has new things since the platform first looked. New events are already counted and can be funnel steps. New tables and fields are not used yet: they need to be added to the marketing_intel folder first.": "В вашей базе появилось новое. Новые события уже считаются, их можно сделать шагами воронки. Новые таблицы и поля пока не используются: сначала их нужно добавить в папку marketing_intel.",
+  "event": "событие",
+  "table": "таблица",
+  "field": "поле",
+  "first on {date}": "впервые {date}",
+  "found on {date}": "найдено {date}",
+  "Already counted · add to funnel steps": "Уже считается · добавить в шаги воронки",
+  "Not used yet": "Пока не используется",
+  "Got it, hide": "Понятно, скрыть",
   "always on": "всегда включено",
   "{n} of {total}": "{n} из {total}",
   "Remove the whole group": "Убрать всю группу",

@@ -27,6 +27,8 @@ import { reconnectHref } from "@/lib/reconnect";
 import { bingOAuthConfigured } from "@/server/config";
 import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
+import { asNews, shortName } from "@/lib/appDbNews";
+import { dismissAppDbNewsAction } from "../../actions";
 
 const RUN_TONE: Record<string, "green" | "blue" | "red" | "gray"> = { succeeded: "green", running: "blue", queued: "blue", failed: "red", dead: "red", cancelled: "gray" };
 const PAGE_SIZE = 100;
@@ -82,6 +84,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
   const yesterday = addDays(localDate(new Date(), tz), -1);
   const check = (await loadChecks(db, ctx.company.id)).get(c.id);
   const bingOAuth = bingOAuthConfigured(cfg);
+  const news = c.provider_id === "app_database" ? asNews((c.settings as Record<string, unknown> | null)?.schema_news) : [];
   const historyRunning = runs.some((r) => r.trigger === "backfill" && (r.status === "queued" || r.status === "running"));
 
   return (
@@ -133,6 +136,32 @@ export default async function ConnectionPage({ params, searchParams }: { params:
         )}
       </div>
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
+      {news.length > 0 && (
+        <Card title={t("New in your app's data")}>
+          <div id="news" data-testid="app-db-news" />
+          <p className="text-sm text-gray-600">
+            {t("Your database has new things since the platform first looked. New events are already counted and can be funnel steps. New tables and fields are not used yet: they need to be added to the marketing_intel folder first.")}
+          </p>
+          <ul className="mt-3 divide-y divide-gray-100 text-sm">
+            {news.map((n) => (
+              <li key={`${n.kind}:${n.name}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>
+                  <Badge tone={n.kind === "event" ? "green" : "amber"}>{n.kind === "event" ? t("event") : n.kind === "table" ? t("table") : t("field")}</Badge>{" "}
+                  <span className="font-mono">{shortName(n.name)}</span>{" "}
+                  <span className="text-gray-500">{n.kind === "event" ? t("first on {date}", { date: n.since }) : t("found on {date}", { date: n.since })}</span>
+                </span>
+                <span className="text-xs text-gray-600">{n.kind === "event" ? <a href="/app/funnel#stages" className="text-brand-700 hover:underline">{t("Already counted · add to funnel steps")}</a> : t("Not used yet")}</span>
+              </li>
+            ))}
+          </ul>
+          {canManage && (
+            <form action={dismissAppDbNewsAction} className="mt-3">
+              <input type="hidden" name="connection_id" value={c.id} />
+              <SubmitButton pendingText={t("Saving…")}>{t("Got it, hide")}</SubmitButton>
+            </form>
+          )}
+        </Card>
+      )}
       {sp.queued && <Notice tone="green">{t("Update requested.")}</Notice>}
       {sp.reload && <Notice tone="green">{t("Reloading these days. The check runs again when the load finishes.")}</Notice>}
       {sp.restarted && <Notice tone="green">{t("All data of this connector was deleted and loading started again with the new columns for the last 30 days ({from} → {to}).", { from: sp.rfrom ?? "", to: sp.rto ?? "" })}</Notice>}
