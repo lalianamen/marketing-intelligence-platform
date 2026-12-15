@@ -8,7 +8,13 @@ import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, 
 // Google Ads: one atomic mutate (budget, campaign PAUSED, ad group, place, assets, ad). Video
 // campaigns of the "Video" type cannot be created through the API (Google's rule); Demand Gen can.
 
-export const YOUTUBE_SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"];
+// upload: publish videos; force-ssl: manage the channel (look, videos, playlists, comments);
+// yt-analytics.readonly: channel statistics.
+export const YOUTUBE_SCOPES = [
+  "https://www.googleapis.com/auth/youtube.upload",
+  "https://www.googleapis.com/auth/youtube.force-ssl",
+  "https://www.googleapis.com/auth/yt-analytics.readonly",
+];
 export const ADS_SCOPE = "https://www.googleapis.com/auth/adwords";
 
 export function googleStudioError(status: number, body: string): StudioError {

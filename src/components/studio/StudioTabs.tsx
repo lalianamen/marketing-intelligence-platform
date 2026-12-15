@@ -1,11 +1,12 @@
 import { tk } from "@/lib/i18n";
 import { getT } from "@/server/i18n";
 
-// Ad Studio's own sub-menu: Library, Publish, Ads, Accounts.
+// Ad Studio's own sub-menu: Library, Publish, Ads, YouTube, Accounts.
 const TABS = [
   { href: "/app/studio", label: tk("Library") },
   { href: "/app/studio/publish", label: tk("Publish") },
   { href: "/app/studio/ads", label: tk("Ads") },
+  { href: "/app/studio/youtube", label: tk("YouTube") },
   { href: "/app/studio/accounts", label: tk("Accounts") },
 ];
 
