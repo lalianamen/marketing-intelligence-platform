@@ -8,6 +8,7 @@ import { decryptSecret, redact, sha256Hex } from "@/server/crypto";
 import { exchangeCode, listAdsCustomers } from "@/server/connectors/google";
 import { saveDiscoveredAccounts } from "@/server/studio/accounts";
 import { startYouTubeWait } from "@/server/studio/youtubeWait";
+import { metaMissing } from "@/lib/studio/guides";
 import { discoverMetaAccounts, exchangeMetaStudioCode } from "@/server/studio/meta";
 import { discoverTikTokAccount, exchangeTikTokCode } from "@/server/studio/tiktok";
 import { discoverTikTokAdAccounts, exchangeTikTokAdsCode } from "@/server/studio/tiktokAds";
@@ -78,6 +79,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     console.error(JSON.stringify({ level: "warn", msg: "studio.oauth_failed", provider, kind: e.kind ?? e.code, error: redact(String(e.message ?? "")) }));
     return back({ error: `The platform did not accept the sign-in${e.message ? `: ${redact(String(e.message)).slice(0, 200)}` : ""}. Please try again.` });
   }
+  // Facebook: no Page shared → open the step-by-step guide at the Page step.
+  if (provider === "meta" && found.length === 0) return NextResponse.redirect(new URL("/app/studio/accounts/meta?missing=page", cfg.appUrl));
   if (found.length === 0) {
     const hint = {
       meta: "No Facebook Page or ad account was shared. Connect again and tick your Page, Instagram account and ad account.",
@@ -88,5 +91,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return back({ error: hint });
   }
   const n = await saveDiscoveredAccounts(db, cfg.tokenEncryptionKey!, { workspaceId: st.workspace_id, companyId: st.company_id, userId: user.id }, found);
+  if (provider === "meta") {
+    // Ad accounts alone, or Pages without Instagram: save them, then point at the missing step.
+    const missing = metaMissing(found);
+    if (missing === "page") return NextResponse.redirect(new URL("/app/studio/accounts/meta?missing=page", cfg.appUrl));
+    if (missing === "instagram") return back({ connected: String(n), missing: "instagram" });
+  }
   return back({ connected: String(n) });
 }
