@@ -106,7 +106,7 @@ function blockFromForm(form: FormData): Block {
   }
   if (series.length === 0) throw new BoardError("Choose at least one metric or write a formula.");
   if (series.length > MAX_SERIES) throw new BoardError(`A block can show at most ${MAX_SERIES} numbers.`);
-  const chart = (["number", "line", "bar", "table"] as ChartKind[]).find((c) => c === form.get("chart")) ?? "line";
+  const chart = (["number", "line", "bar", "columns", "table"] as ChartKind[]).find((c) => c === form.get("chart")) ?? "line";
   const grain = (["day", "week", "month"] as Grain[]).find((g) => g === form.get("grain")) ?? "day";
   const title = String(form.get("title") ?? "").trim().slice(0, 80) || (series.length === 1 ? (formulaLabel || series[0]!.expr) : "Comparison");
   return { id: newBlockId(), type: "metric", title, series, chart, grain, compare: form.get("compare") === "on", width: chart === "number" ? "half" : "full" };

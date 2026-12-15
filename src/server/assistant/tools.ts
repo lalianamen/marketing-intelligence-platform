@@ -2,7 +2,7 @@ import "server-only";
 import type { Queryable } from "../db";
 import { loadConfig } from "../config";
 import { decryptSecret } from "../crypto";
-import { requireCompanyAccess } from "../auth/authz";
+import { requireCompanyAccess, requireTab } from "../auth/authz";
 import { loadBoardData } from "../analytics/engine";
 import { getDashboardData, resolveRange } from "../metrics/dashboard";
 import { loadChecks } from "../checks/view";
@@ -119,6 +119,7 @@ export async function runTool(ctx: ToolContext, name: string, rawInput: unknown)
 
 async function dispatch(ctx: ToolContext, name: string, input: Record<string, unknown>): Promise<unknown> {
   await requireCompanyAccess(ctx.db, ctx.userId, ctx.company.id, "read");
+  await requireTab(ctx.db, ctx.userId, ctx.company.id, ["assistant"]);
   switch (name) {
     case "list_metrics":
       return listMetrics(ctx);

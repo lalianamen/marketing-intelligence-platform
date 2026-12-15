@@ -1,7 +1,7 @@
 import { addDays, daysBetweenInclusive, isValidDate, localDate, previousPeriod } from "../../lib/dates";
 import { type PeriodSummary, summarizePeriod } from "../../lib/kpi";
 import type { CampaignRow, MartRow } from "../../lib/model";
-import { requireCompanyAccess } from "../auth/authz";
+import { requireCompanyAccess, requireTab } from "../auth/authz";
 import type { Queryable } from "../db";
 import { getResourceForCompany, toDatasetRef } from "../registry/registry";
 import { recordUsage } from "../usage/usage";
@@ -42,6 +42,7 @@ export async function getDashboardData(
   range: DashboardRange,
 ): Promise<DashboardData> {
   const { workspaceId } = await requireCompanyAccess(db, userId, companyId, "read");
+  await requireTab(db, userId, companyId, ["dashboard", "analytics"]);
   const resource = await getResourceForCompany(db, companyId);
   const empty = { current: null, previous: null, campaigns: [], dailyRows: [] };
   if (!resource) return { status: "no_dataset", isSimulatedWarehouse: false, ...empty };

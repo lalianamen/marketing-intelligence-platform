@@ -21,6 +21,10 @@ export interface MetricDef {
   appEvent?: { event: string; value: "count" | "amount" };
   /** Derived metric: a formula over other metrics. */
   expr?: string;
+  /** Total of several metrics, counting only those with data (one missing source is not "—"). */
+  sumOf?: string[];
+  /** Monthly number typed in by hand (company_results), spread evenly over the month's days. */
+  manual?: "leads" | "sales" | "revenue";
 }
 
 export type MartField = "impressions" | "clicks" | "spend" | "sessions" | "conversions" | "leads" | "attributed_revenue" | "billed_revenue";
@@ -116,6 +120,39 @@ export const CROSS_FORMULAS: MetricDef[] = [
   { id: "x.clicks_per_signup", label: "Search clicks per sign-up", source: "Formula", unit: "number", expr: "gsc.clicks / app.signups", description: "Google search clicks ÷ sign-ups." },
 ];
 
+/** Hand-entered monthly results (Dashboard → Results entered by hand). */
+export const MANUAL_METRICS: MetricDef[] = [
+  { id: "manual.leads", label: "Leads (entered by hand)", source: "Entered by hand", unit: "count", manual: "leads", description: "Leads or calls typed in per month, spread evenly over the month's days." },
+  { id: "manual.sales", label: "Sales (entered by hand)", source: "Entered by hand", unit: "count", manual: "sales", description: "Sales or closed jobs typed in per month, spread evenly over the month's days." },
+  { id: "manual.revenue", label: "Money received (entered by hand)", source: "Entered by hand", unit: "money", manual: "revenue", description: "Money from sales typed in per month, spread evenly over the month's days." },
+];
+
+/**
+ * Totals across sources for the results dashboard ("spent vs got back"). Each total counts the
+ * parts that exist for the company; ratios are formulas over the totals.
+ */
+function resultTotals(have: Set<string>): MetricDef[] {
+  const out: MetricDef[] = [];
+  const pick = (ids: string[]) => ids.filter((id) => have.has(id));
+  const add = (id: string, label: string, unit: MetricUnit, parts: string[], description: string) => {
+    const p = pick(parts);
+    if (p.length) out.push({ id, label, source: "Results", unit, sumOf: p, description: `${description} (${p.join(" + ")})` });
+  };
+  add("x.ad_spend", "Ad spend, all platforms", "money", ["gads.spend", "meta.spend", "csv.spend"], "Money spent on ads");
+  add("x.revenue", "Money back", "money", ["stripe.revenue", "manual.revenue", "csv.billed_revenue"], "Money received from customers");
+  add("x.leads", "Leads and calls", "count", ["app.signups", "manual.leads", "csv.leads"], "Leads, sign-ups and calls");
+  add("x.sales", "Sales", "count", ["app.purchases", "manual.sales"], "Purchases or closed jobs");
+  const ids = new Set(out.map((m) => m.id));
+  const f = (id: string, label: string, unit: MetricUnit, expr: string, needs: string[], description: string) => {
+    if (needs.every((n) => ids.has(n))) out.push({ id, label, source: "Results", unit, expr, description });
+  };
+  f("x.roas", "Each $1 of ads returned", "number", "x.revenue / x.ad_spend", ["x.revenue", "x.ad_spend"], "Money back ÷ ad spend (ROAS).");
+  f("x.roi", "ROI", "percent", "(x.revenue - x.ad_spend) / x.ad_spend * 100", ["x.revenue", "x.ad_spend"], "(Money back − ad spend) ÷ ad spend.");
+  f("x.cost_per_lead", "Cost per lead", "money", "x.ad_spend / x.leads", ["x.ad_spend", "x.leads"], "Ad spend ÷ leads.");
+  f("x.cost_per_sale", "Cost per sale", "money", "x.ad_spend / x.sales", ["x.ad_spend", "x.sales"], "Ad spend ÷ sales.");
+  return out;
+}
+
 /** Safe id piece for an app event name. */
 export function eventKey(event: string): string {
   return event.toLowerCase().replace(/[^a-z0-9_:-]/g, "_").slice(0, 60);
@@ -126,7 +163,7 @@ export function eventKey(event: string): string {
  * (one count metric per event name, plus amount where money is recorded), per-source formulas,
  * and cross-source formulas whose metrics all exist.
  */
-export function buildCatalog(origins: Origin[], appEvents: { event: string; hasAmount: boolean }[] = []): MetricDef[] {
+export function buildCatalog(origins: Origin[], appEvents: { event: string; hasAmount: boolean }[] = [], opts: { manual?: boolean } = {}): MetricDef[] {
   const out: MetricDef[] = [];
   for (const origin of origins) {
     const p = ORIGIN_PREFIX[origin];
@@ -142,8 +179,10 @@ export function buildCatalog(origins: Origin[], appEvents: { event: string; hasA
       if (e.hasAmount) out.push({ id: `app.amount:${k}`, label: `Amount: ${e.event}`, source: "Your app", unit: "money", description: `Money recorded with "${e.event}".`, appEvent: { event: e.event, value: "amount" } });
     }
   }
+  if (opts.manual) out.push(...MANUAL_METRICS);
   const have = new Set(out.map((m) => m.id));
   for (const f of CROSS_FORMULAS) if ([...formulaRefs(parseFormula(f.expr!))].every((r) => have.has(r))) out.push(f);
+  out.push(...resultTotals(have));
   return out;
 }
 
@@ -154,6 +193,7 @@ export function baseRefs(expr: string, catalog: Map<string, MetricDef>, depth = 
   for (const r of formulaRefs(parseFormula(expr))) {
     const m = catalog.get(r);
     if (m?.expr) for (const x of baseRefs(m.expr, catalog, depth + 1)) out.add(x);
+    else if (m?.sumOf) for (const p of m.sumOf) for (const x of baseRefs(p, catalog, depth + 1)) out.add(x);
     else out.add(r);
   }
   return out;

@@ -8,7 +8,7 @@ import { Rich } from "@/components/Rich";
 export default async function CsvPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("connections");
   if (!ctx.company) return <EmptyState title={t("Add a company first")}>{t("Upload data for a company.")} <a className="text-brand-700" href="/app/companies">{t("Add a company")}</a>.</EmptyState>;
   return (
     <div className="grid gap-6 lg:grid-cols-3">

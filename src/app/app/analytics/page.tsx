@@ -20,7 +20,7 @@ type SP = { from?: string; to?: string; days?: string; board?: string; edit?: st
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("analytics");
   if (!ctx.company) return <EmptyState title={t("No company selected")}>{t("Add a company to see analytics.")} <a className="text-brand-700" href="/app/companies">{t("Add a company")}</a>.</EmptyState>;
   const db = getPool();
   const cfg = loadConfig();
@@ -209,6 +209,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                   <option value="number">{t("Number (total)")}</option>
                   <option value="line">{t("Line over time")}</option>
                   <option value="bar">{t("Columns / side by side")}</option>
+                  <option value="columns">{t("Columns per day / week / month (several numbers)")}</option>
                   <option value="table">{t("Table")}</option>
                 </select>
               </label>

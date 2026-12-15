@@ -22,7 +22,7 @@ function toBoard(r: { id: string; name: string; position: number; template_key: 
 }
 
 async function insertTemplates(db: Queryable, workspaceId: string, companyId: string, userId: string, keys: string[]): Promise<void> {
-  const start = Number((await db.query<{ n: number }>(`select coalesce(max(position), -1)::int + 1 as n from public.analytics_boards where company_id = $1`, [companyId])).rows[0]?.n ?? 0);
+  const start = Number((await db.query<{ n: number }>(`select coalesce(max(position), -1)::int + 1 as n from public.analytics_boards where company_id = $1 and kind = 'board'`, [companyId])).rows[0]?.n ?? 0);
   let pos = start;
   for (const t of BOARD_TEMPLATES.filter((x) => keys.includes(x.key))) {
     await db.query(
@@ -42,7 +42,7 @@ export async function listBoards(db: Queryable, userId: string, companyId: strin
   );
   if (seeded.rows.length) await insertTemplates(db, workspaceId, companyId, userId, BOARD_TEMPLATES.map((t) => t.key));
   const rows = await db.query(
-    `select id, name, position, template_key, blocks, updated_at from public.analytics_boards where company_id = $1 order by position, created_at`,
+    `select id, name, position, template_key, blocks, updated_at from public.analytics_boards where company_id = $1 and kind = 'board' order by position, created_at`,
     [companyId],
   );
   return { boards: rows.rows.map(toBoard), access };
@@ -54,7 +54,7 @@ async function manage(db: Queryable, userId: string, companyId: string): Promise
 
 async function boardOf(db: Queryable, companyId: string, boardId: string): Promise<Board> {
   if (!/^[0-9a-f-]{36}$/i.test(boardId)) throw new BoardError("Board not found.");
-  const r = await db.query(`select id, name, position, template_key, blocks, updated_at from public.analytics_boards where id = $1 and company_id = $2`, [boardId, companyId]);
+  const r = await db.query(`select id, name, position, template_key, blocks, updated_at from public.analytics_boards where id = $1 and company_id = $2 and kind = 'board'`, [boardId, companyId]);
   if (!r.rows[0]) throw new BoardError("Board not found.");
   return toBoard(r.rows[0]);
 }
@@ -68,12 +68,12 @@ function cleanName(name: string): string {
 /** New board: empty, or a copy of another board of the same company. */
 export async function createBoard(db: Queryable, userId: string, companyId: string, args: { name: string; copyOf?: string | null }): Promise<string> {
   const workspaceId = await manage(db, userId, companyId);
-  const count = Number((await db.query<{ n: string }>(`select count(*) n from public.analytics_boards where company_id = $1`, [companyId])).rows[0]?.n ?? 0);
+  const count = Number((await db.query<{ n: string }>(`select count(*) n from public.analytics_boards where company_id = $1 and kind = 'board'`, [companyId])).rows[0]?.n ?? 0);
   if (count >= MAX_BOARDS) throw new BoardError(`A company can have at most ${MAX_BOARDS} boards.`);
   const blocks = args.copyOf ? (await boardOf(db, companyId, args.copyOf)).blocks.map((b) => ({ ...b, id: newBlockId() })) : [];
   const r = await db.query<{ id: string }>(
     `insert into public.analytics_boards (workspace_id, company_id, name, position, blocks, created_by, updated_by)
-     values ($1, $2, $3, (select coalesce(max(position), -1) + 1 from public.analytics_boards where company_id = $2), $4, $5, $5) returning id`,
+     values ($1, $2, $3, (select coalesce(max(position), -1) + 1 from public.analytics_boards where company_id = $2 and kind = 'board'), $4, $5, $5) returning id`,
     [workspaceId, companyId, cleanName(args.name), JSON.stringify(blocks), userId],
   );
   return r.rows[0]!.id;
@@ -94,7 +94,7 @@ export async function deleteBoard(db: Queryable, userId: string, companyId: stri
 /** Moves a board one place left (-1) or right (+1). */
 export async function moveBoard(db: Queryable, userId: string, companyId: string, boardId: string, dir: -1 | 1): Promise<void> {
   await manage(db, userId, companyId);
-  const ids = (await db.query<{ id: string }>(`select id from public.analytics_boards where company_id = $1 order by position, created_at`, [companyId])).rows.map((r) => r.id);
+  const ids = (await db.query<{ id: string }>(`select id from public.analytics_boards where company_id = $1 and kind = 'board' order by position, created_at`, [companyId])).rows.map((r) => r.id);
   const i = ids.indexOf(boardId);
   const j = i + dir;
   if (i < 0 || j < 0 || j >= ids.length) return;

@@ -16,7 +16,7 @@ const btn = "inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-medium
 // that found no Page (?missing=page) or no Instagram (?missing=instagram) the missing step is marked.
 export default async function MetaSetupPage({ searchParams }: { searchParams: Promise<{ missing?: string }> }) {
   const sp = await searchParams;
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("studio");
   const t = await getT();
   const ready = studioProviders(await loadConfigWithKeys()).meta;
   const missing = parseMissing(sp.missing);

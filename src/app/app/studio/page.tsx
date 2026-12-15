@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 export default async function StudioLibraryPage({ searchParams }: { searchParams: Promise<{ removed?: string; kind?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("studio");
   const cfg = loadConfig();
   const ready = studioStorageConfigured(cfg);
   const all = ready ? await listMedia(getPool(), ctx.company.id) : [];

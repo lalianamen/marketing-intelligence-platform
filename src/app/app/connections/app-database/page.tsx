@@ -16,7 +16,7 @@ import type { TFunction } from "@/lib/i18n";
 export default async function AppDatabasePage({ searchParams }: { searchParams: Promise<{ error?: string; connection?: string; grant?: string; auto?: string; missing?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("connections");
   const cfg = loadConfig();
   let pending: { id: string; ref: string; script: string } | null = null;
   if (sp.connection && /^[0-9a-f-]{36}$/i.test(sp.connection) && cfg.tokenEncryptionKey) {

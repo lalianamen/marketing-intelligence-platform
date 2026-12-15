@@ -36,7 +36,7 @@ function back(account: string, view: string, q: Record<string, string>): never {
 }
 
 async function channelFrom(form: FormData) {
-  const ctx = await getManageContext();
+  const ctx = await getManageContext("studio");
   const accountId = String(form.get("account") ?? "");
   const view = String(form.get("view") ?? "look");
   if (!UUID.test(accountId)) redirect("/app/studio/youtube");

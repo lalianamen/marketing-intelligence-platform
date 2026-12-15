@@ -13,7 +13,7 @@ const btn = "inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-medium
 // TikTok from zero: account, switch to Business, connect for posting; then (optional) TikTok Ads
 // Manager with a payment method and the TikTok account as the ad identity, connect for ads.
 export default async function TikTokSetupPage() {
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("studio");
   const t = await getT();
   const ready = studioProviders(await loadConfigWithKeys());
   const manage = ctx.access === "manage";

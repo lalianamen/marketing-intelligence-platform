@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 export default async function StudioPublishPage({ searchParams }: { searchParams: Promise<{ error?: string; created?: string; media?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("studio");
   const db = getPool();
   const cfg = loadConfig();
   const ready = studioStorageConfigured(cfg);

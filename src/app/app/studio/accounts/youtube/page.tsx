@@ -13,7 +13,7 @@ const btn = "inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-medium
 // channel (?wait=…), the page connects a new personal channel by itself.
 export default async function YouTubeCreatePage({ searchParams }: { searchParams: Promise<{ wait?: string }> }) {
   const sp = await searchParams;
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("studio");
   const t = await getT();
   const wait = sp.wait && UUID.test(sp.wait) ? sp.wait : null;
   const connect = `/api/studio/oauth/google/start?company=${ctx.company.id}`;

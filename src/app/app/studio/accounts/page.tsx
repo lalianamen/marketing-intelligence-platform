@@ -63,7 +63,7 @@ const CONNECT: {
 export default async function StudioAccountsPage({ searchParams }: { searchParams: Promise<{ error?: string; connected?: string; removed?: string; saved?: string; missing?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("studio");
   const cfg = await loadConfigWithKeys();
   const ready = studioProviders(cfg);
   const accounts = await listStudioAccounts(getPool(), ctx.company.id);

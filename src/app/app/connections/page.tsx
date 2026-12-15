@@ -10,12 +10,15 @@ import { queuePositions } from "@/server/jobs/queue";
 import { syncNowAction } from "../actions";
 import { getT } from "@/server/i18n";
 import { asNews } from "@/lib/appDbNews";
+import { loadChecks } from "@/server/checks/view";
+import { DataCheck } from "@/components/DataCheck";
+import { bingOAuthConfigured, loadConfig } from "@/server/config";
 
 
-export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ error?: string; imported?: string; sample?: string; queued?: string; oauth?: string; connected?: string; deleted?: string }> }) {
+export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ reload?: string; error?: string; imported?: string; sample?: string; queued?: string; oauth?: string; connected?: string; deleted?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("connections");
   const canManage = ctx.access === "manage";
   const { supabase } = await getUser();
   const company = ctx.company;
@@ -25,17 +28,20 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const lastRun = new Map<string, SyncRunRow>();
   for (const r of runs) if (!lastRun.has(r.connection_id) && r.status !== "cancelled") lastRun.set(r.connection_id, r);
   const positions = await queuePositions(getPool(), [...lastRun.values()].filter((r) => r.status === "queued").map((r) => r.id));
+  const checks = await loadChecks(getPool(), company.id);
+  const bingOAuth = bingOAuthConfigured(loadConfig());
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{t("Data Connections")}</h1>
+          <h1 className="text-2xl font-semibold">{t("Connectors")}</h1>
           <p className="text-sm text-gray-600">{t("Connected sources update automatically every night ({tz}).", { tz: company.timezone })}</p>
         </div>
         {canManage ? <LinkButton href="/app/connections/new">{t("+ Add connector")}</LinkButton> : <span className="text-xs text-gray-500">{t("View-only access")}</span>}
       </div>
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
+      {sp.reload && <Notice tone="green">{t("Reloading these days. The check runs again when the load finishes.")}</Notice>}
       {sp.oauth && <Notice tone="amber">{t(sp.oauth)}</Notice>}
       {sp.imported && <Notice tone="green">{t("Import started. Your data will appear in the dashboard in a moment.")}</Notice>}
       {sp.sample && <Notice tone="green">{t("Sample data connection added.")}</Notice>}
@@ -71,6 +77,11 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
                   <div className="flex justify-between gap-2"><dt className="text-gray-500">{t("Loading")}</dt><dd>{c.mode !== "manual" && !c.activated_at ? <a href={`/app/connections/${c.id}#setup`}><Badge tone="amber">{t("Needs setup")}</Badge></a> : <LoadStatus run={r} position={r ? positions.get(r.id) : undefined} tz={company.timezone} />}</dd></div>
                 </dl>
                 {c.last_error && <p className="mt-2 text-xs text-red-700">{t(c.last_error)}</p>}
+                {c.mode === "live" && c.activated_at && (
+                  <div className="mt-3 border-t border-gray-100 pt-2">
+                    <DataCheck check={checks.get(c.id)} canManage={canManage} connectionId={c.id} providerId={c.provider_id} companyId={company.id} tz={company.timezone} back="/app/connections" bingOAuth={bingOAuth} t={t} />
+                  </div>
+                )}
                 {asNews(c.schema_news).length > 0 && (
                   <a href={`/app/connections/${c.id}#news`} className="mt-2 block text-xs font-medium text-brand-700 hover:underline" data-testid="app-db-news-badge">
                     {t("New in your data: {n}", { n: asNews(c.schema_news).length })}

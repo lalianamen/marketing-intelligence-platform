@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function AiSettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; added?: string; removed?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("assistant");
   const db = getPool();
   const [settings, connectors, allowed] = await Promise.all([getAiSettings(db, ctx.userId), listConnectors(db, ctx.userId), companyAllowsConnectors(db, ctx.company.id)]);
   const canManage = ctx.access === "manage";

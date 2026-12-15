@@ -21,7 +21,7 @@ const PERIODS: Record<string, number | null> = { "30": 30, "90": 90, "180": 180,
 export default async function FunnelPage({ searchParams }: { searchParams: Promise<{ period?: string; testers?: string; error?: string; saved?: string; connected?: string; person?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("funnel");
   const cfg = loadConfig();
   const conn = (
     await getPool().query<{ id: string; ciphertext: string; settings: Record<string, unknown> | null }>(

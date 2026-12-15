@@ -101,7 +101,7 @@ function localInput(iso: string | null, tz: string): string {
 // Ad Studio → YouTube: manage a connected channel (statistics, look, videos and playlists, comments).
 export default async function YouTubePage({ searchParams }: { searchParams: Promise<{ ch?: string; view?: string; ok?: string; error?: string; page?: string; days?: string }> }) {
   const sp = await searchParams;
-  const ctx = await getCompanyContext();
+  const ctx = await getCompanyContext("studio");
   const t = await getT();
   const tag = INTL_TAG[await getLocale()];
   const n = (v: number) => v.toLocaleString(tag);
