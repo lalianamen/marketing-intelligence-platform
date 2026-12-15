@@ -1,35 +1,19 @@
 import { tk } from "@/lib/i18n";
 import { getT } from "@/server/i18n";
 
-// Ad Studio's own sub-menu: Library, Publish, Ads, YouTube, Accounts.
-const TABS = [
-  { href: "/app/studio", label: tk("Library") },
-  { href: "/app/studio/publish", label: tk("Publish") },
-  { href: "/app/studio/ads", label: tk("Ads") },
-  { href: "/app/studio/youtube", label: tk("YouTube") },
-  { href: "/app/studio/accounts", label: tk("Accounts") },
-];
-
-export async function StudioTabs({ current, companyName }: { current: string; companyName: string }) {
+// Page header for the Media library and the channel pages under Connectors.
+// back: a link shown above the title (e.g. "← Connectors").
+export async function StudioHeader({ title, subtitle, back }: { title: string; subtitle?: string; back?: { href: string; label: string } }) {
   const t = await getT();
   return (
-    <div className="space-y-3">
-      <div>
-        <h1 className="text-2xl font-semibold">{t("Ad Studio")} — {companyName}</h1>
-        <p className="text-sm text-gray-600">{t("Your ad pictures and videos in one place. Post them to your pages, or turn them into paid ads with a daily budget and dates.")}</p>
-      </div>
-      <nav aria-label="Ad Studio" className="flex flex-wrap gap-1 border-b border-gray-200">
-        {TABS.map((tab) => (
-          <a
-            key={tab.href}
-            href={tab.href}
-            aria-current={tab.href === current ? "page" : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab.href === current ? "border-brand-600 text-brand-700" : "border-transparent text-gray-600 hover:text-gray-900"}`}
-          >
-            {t(tab.label)}
-          </a>
-        ))}
-      </nav>
+    <div className="space-y-1">
+      {back && (
+        <a href={back.href} className="text-sm text-brand-700 hover:underline">
+          ← {t(back.label)}
+        </a>
+      )}
+      <h1 className="text-2xl font-semibold">{title}</h1>
+      {subtitle && <p className="text-sm text-gray-600">{subtitle}</p>}
     </div>
   );
 }

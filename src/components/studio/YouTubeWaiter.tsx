@@ -23,7 +23,7 @@ export function YouTubeWaiter({ waitId }: { waitId: string }) {
         if (r.status === "connected") {
           setState("connected");
           setText(r.names.join(", "));
-          setTimeout(() => window.location.assign(`/app/studio/accounts?connected=${r.count}`), 1500);
+          setTimeout(() => window.location.assign(`/app/connections?channels=${r.count}#channels`), 1500);
         } else if (r.status === "expired") setState("expired");
         else if (r.status === "error") setText(r.error);
       } catch {

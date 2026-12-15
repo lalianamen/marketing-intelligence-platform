@@ -81,3 +81,11 @@
 - `/app/studio/accounts/tiktok` — аккаунт TikTok, бизнес-аккаунт, Ads Manager, подключение публикаций и рекламы.
 - `/app/studio/accounts/youtube` — создать личный или бизнес-канал YouTube.
 
+## Медиатека и Коннекторы (с 2026-12-15)
+
+- Меню компании: «Медиатека» (`/app/studio`) и «Коннекторы» (`/app/connections`). Вкладок «Публикация», «Реклама»,
+  «YouTube», «Аккаунты» больше нет.
+- Разместить файл: `/app/studio/place?media=<id>` (пост и/или реклама на несколько аккаунтов сразу).
+- Каналы подключаются в Коннекторах (раздел `#channels`); Meta Ads и Google Ads сразу становятся и источниками данных.
+- Пути: инструкции `/app/connections/channels/{meta,tiktok,youtube}`, управление YouTube `/app/connections/channels/youtube/manage`.
+

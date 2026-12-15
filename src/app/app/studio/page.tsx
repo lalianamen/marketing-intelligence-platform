@@ -1,9 +1,10 @@
 import { getCompanyContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { loadConfig, studioStorageConfigured } from "@/server/config";
-import { listMedia } from "@/server/studio/data";
+import { listCampaigns, listMedia, listPosts } from "@/server/studio/data";
 import { signedDownloadUrls } from "@/server/studio/storage";
-import { StudioTabs, MediaThumb, fmtSize } from "@/components/studio/StudioTabs";
+import { StudioHeader, MediaThumb, fmtSize } from "@/components/studio/StudioTabs";
+import { PLATFORMS } from "@/lib/studio/platforms";
 import { MediaUploader } from "@/components/studio/MediaUploader";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { EmptyState, Notice } from "@/components/ui";
@@ -13,8 +14,9 @@ import { tk } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
-// Ad Studio → Library: every ad picture and video of the company, ready to post or advertise.
-export default async function StudioLibraryPage({ searchParams }: { searchParams: Promise<{ removed?: string; kind?: string }> }) {
+// Media library: every ad picture and video of the company. Each file has one "Place" button:
+// tick where to post and where to advertise (with budget and dates) on the next page.
+export default async function StudioLibraryPage({ searchParams }: { searchParams: Promise<{ removed?: string; kind?: string; error?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("studio");
@@ -24,11 +26,20 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
   const kind = sp.kind === "image" || sp.kind === "video" ? sp.kind : null;
   const media = kind ? all.filter((m) => m.kind === kind) : all;
   const urls = ready ? await signedDownloadUrls(media.map((m) => m.storage_path)).catch(() => new Map<string, string>()) : new Map<string, string>();
+  const [posts, campaigns] = ready ? await Promise.all([listPosts(getPool(), ctx.company.id), listCampaigns(getPool(), ctx.company.id)]) : [[], []];
+  // Where each file already is: platforms it was posted to, and its ads (running or not).
+  const placed = (id: string) => {
+    const where = new Set<string>();
+    for (const p of posts) if (p.media_ids.includes(id) && p.status !== "cancelled") for (const tg of p.targets) where.add(PLATFORMS[tg.platform as keyof typeof PLATFORMS]?.label ?? tg.platform);
+    const ads = campaigns.filter((c) => c.media_ids.includes(id));
+    return { where: [...where], ads: ads.length, running: ads.filter((c) => c.status === "active").length };
+  };
   const manage = ctx.access === "manage";
 
   return (
     <div className="space-y-5">
-      <StudioTabs current="/app/studio" companyName={ctx.company.name} />
+      <StudioHeader title={`${t("Media library")} — ${ctx.company.name}`} subtitle={t("Upload pictures and videos. Under each file press Place: tick where to publish and where to advertise, set the budget, done.")} />
+      {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {!ready && <Notice tone="amber">{t("File storage is not set up on this server yet (the administrator adds the Supabase service key).")}</Notice>}
       {sp.removed && <Notice tone="blue">{t("The file was removed from the library.")}</Notice>}
       {ready && manage && <MediaUploader maxMb={cfg.studio.maxUploadMb} />}
@@ -47,7 +58,7 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
         </div>
       )}
       {ready && media.length === 0 && (
-        <EmptyState title={t("The library is empty")}>{t("Add your ad pictures and videos above. Then publish them on the Publish page or turn them into ads on the Ads page.")}</EmptyState>
+        <EmptyState title={t("The library is empty")}>{t("Add your ad pictures and videos above. Then press Place under a file to publish it or turn it into an ad.")}</EmptyState>
       )}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5" data-testid="media-grid">
         {media.map((m) => (
@@ -60,10 +71,22 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
                 {m.width && m.height ? ` · ${m.width}×${m.height}` : ""}
                 {m.duration_sec ? ` · ${Math.round(m.duration_sec)} ${t("s")}` : ""}
               </p>
+              {(() => {
+                const pl = placed(m.id);
+                if (pl.where.length === 0 && pl.ads === 0) return null;
+                return (
+                  <p className="text-gray-600" data-testid="placed-summary">
+                    {pl.where.length > 0 && <>{t("Posted:")} {pl.where.join(", ")}</>}
+                    {pl.where.length > 0 && pl.ads > 0 && " · "}
+                    {pl.ads > 0 && t("Ads: {n} (running: {r})", { n: pl.ads, r: pl.running })}
+                  </p>
+                );
+              })()}
+              <a href={`/app/studio/place?media=${m.id}`} className="mt-1 block rounded-lg bg-brand-600 px-3 py-1.5 text-center text-sm font-medium text-white hover:bg-brand-700" data-testid="place-btn">
+                {manage ? t("Place") : t("Where it is placed")}
+              </a>
               {manage && (
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <a href={`/app/studio/publish?media=${m.id}`} className="font-medium text-brand-700 hover:underline">{t("Publish")}</a>
-                  <a href={`/app/studio/ads?media=${m.id}`} className="font-medium text-brand-700 hover:underline">{t("Advertise")}</a>
+                <div className="flex items-center justify-end gap-2 pt-1">
                   <ConfirmButton
                     action={deleteMediaAction}
                     fields={{ media: m.id }}

@@ -2,7 +2,6 @@ import { getCompanyContext } from "@/server/appContext";
 import { getT } from "@/server/i18n";
 import { studioProviders } from "@/server/config";
 import { loadConfigWithKeys } from "@/server/platformKeys";
-import { StudioTabs } from "@/components/studio/StudioTabs";
 import { SetupGuide, type GuideSection } from "@/components/studio/SetupGuide";
 import { Card, Notice } from "@/components/ui";
 import { parseMissing } from "@/lib/studio/guides";
@@ -16,7 +15,7 @@ const btn = "inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-medium
 // that found no Page (?missing=page) or no Instagram (?missing=instagram) the missing step is marked.
 export default async function MetaSetupPage({ searchParams }: { searchParams: Promise<{ missing?: string }> }) {
   const sp = await searchParams;
-  const ctx = await getCompanyContext("studio");
+  const ctx = await getCompanyContext("connections");
   const t = await getT();
   const ready = studioProviders(await loadConfigWithKeys()).meta;
   const missing = parseMissing(sp.missing);
@@ -114,7 +113,7 @@ export default async function MetaSetupPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-5">
-      <StudioTabs current="/app/studio/accounts" companyName={ctx.company.name} />
+      <a href="/app/connections#channels" className="text-sm text-brand-700 hover:underline">← {t("Connectors")}</a>
       <div className="max-w-3xl space-y-5">
         <div>
           <h1 className="text-xl font-semibold">{t("Facebook and Instagram: step by step")}</h1>
@@ -148,8 +147,8 @@ export default async function MetaSetupPage({ searchParams }: { searchParams: Pr
         <SetupGuide sections={sections} />
 
         <p className="text-xs text-gray-500">{t("Your Facebook password stays with Facebook. The platform only gets the access you tick, and you can remove it any time in Ad Studio → Accounts.")}</p>
-        <a href="/app/studio/accounts" className="text-sm text-brand-700 hover:underline">
-          ← {t("Back to accounts")}
+        <a href="/app/connections#channels" className="text-sm text-brand-700 hover:underline">
+          ← {t("Back to connectors")}
         </a>
       </div>
     </div>
