@@ -15,6 +15,8 @@ export interface ConnectionRow {
   last_error: string | null;
   /** null while the connector is still being set up (nothing loads yet). */
   activated_at: string | null;
+  /** App database only: "New in your app's data" items not yet dismissed. */
+  schema_news?: unknown;
 }
 
 export interface SyncRunRow {
@@ -60,7 +62,7 @@ export async function loadConnections(supabase: SupabaseClient, companyId: strin
   const [{ data: connections }, { data: runs }, { data: issues }] = await Promise.all([
     supabase
       .from("company_connections")
-      .select("id,provider_id,mode,status,external_account_name,last_synced_at,data_as_of,last_error,activated_at")
+      .select("id,provider_id,mode,status,external_account_name,last_synced_at,data_as_of,last_error,activated_at,schema_news:settings->schema_news")
       .eq("company_id", companyId)
       .neq("status", "disconnected")
       .order("created_at"),

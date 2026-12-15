@@ -17,6 +17,7 @@ import { retryPendingAccessRemoval } from "../ga4export/retry";
 import { addDays } from "../../lib/dates";
 import { checkAfterLoad, CHECKED_PROVIDERS } from "../checks/checks";
 import type { ProviderDailyRecord } from "../connectors/types";
+import { asNews, asSnapshot, diffSnapshots, mergeNews, type AppDbSnapshot } from "../../lib/appDbNews";
 
 // Shared sync engine for every source:
 // fetch → RAW → NORMALIZED (upsert by grain) → MART rebuild for touched dates →
@@ -332,6 +333,10 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
         now,
       });
     }
+    // "New in your app's data": events, tables and columns that appeared (never fails the load).
+    if (connector && fetchCtx && conn.mode === "live" && conn.provider_id === "app_database") {
+      await recordAppDbNews(db, conn.id, connector, fetchCtx, today).catch(() => undefined);
+    }
     // "Rows" in the update history = rows of the connector's table (dashboard rows when there is no table, e.g. older runs).
     return { rowsRead: normalized.length, rowsWritten: rawCount > 0 ? rawCount : upsert.written, window, dataAsOf };
   } catch (err) {
@@ -348,6 +353,28 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
     if (err instanceof SyncError) throw err;
     throw new SyncError("unexpected", (err as Error).message, true);
   }
+}
+
+type SnapshotReader = { readSnapshot?: (ctx: FetchContext) => Promise<{ snapshot: AppDbSnapshot; eventFirstDay: Record<string, string> }> };
+
+/**
+ * Compares the customer's database with the last snapshot and adds what is new to the
+ * list shown on the connector ("New in your app's data"). The first scan only remembers.
+ */
+export async function recordAppDbNews(db: Queryable, connectionId: string, connector: Connector, ctx: FetchContext, today: string): Promise<number> {
+  const reader = (connector as Connector & SnapshotReader).readSnapshot;
+  if (!reader) return 0;
+  const { snapshot, eventFirstDay } = await reader.call(connector, ctx);
+  const current = (await db.query<{ settings: Record<string, unknown> | null }>(`select settings from public.company_connections where id = $1`, [connectionId])).rows[0];
+  if (!current) return 0;
+  const prev = asSnapshot(current.settings?.schema_snapshot);
+  const added = diffSnapshots(prev, snapshot, today, eventFirstDay);
+  const news = mergeNews(asNews(current.settings?.schema_news), added);
+  await db.query(`update public.company_connections set settings = coalesce(settings, '{}'::jsonb) || $2::jsonb where id = $1`, [
+    connectionId,
+    JSON.stringify({ schema_snapshot: snapshot, schema_news: news }),
+  ]);
+  return added.length;
 }
 
 /** Called when a run ends in failed/dead so the UI shows a plain status. */
