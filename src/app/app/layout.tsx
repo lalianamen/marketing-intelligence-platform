@@ -26,7 +26,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             {platformAdmin && <a href="/app/platform" className="text-sm text-gray-600 hover:text-gray-900">{t("Platform setup")}</a>}
             <a href="/app/companies" className="text-sm text-gray-600 hover:text-gray-900">{t("Companies")}</a>
             <LanguageSwitcher />
-            <AccountMenu email={ctx.email} workspace={ctx.workspace.name} />
+            <AccountMenu email={ctx.email} name={ctx.profile.name} avatarUrl={ctx.profile.avatarUrl} workspace={ctx.workspace.name} />
           </div>
         </div>
         <div className="mx-auto max-w-7xl px-4 empty:hidden [&:has(>*)]:pb-2">
