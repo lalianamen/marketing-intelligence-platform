@@ -20,7 +20,7 @@ type Provider = (typeof PROVIDERS)[number];
 export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
   const { provider: raw } = await params;
   const cfg = await loadConfigWithKeys();
-  const back = (msg: string) => NextResponse.redirect(new URL(`/app/connections?channel_error=${encodeURIComponent(msg)}#channels`, cfg.appUrl));
+  const back = (msg: string) => NextResponse.redirect(new URL(`/app/studio/channels?channel_error=${encodeURIComponent(msg)}`, cfg.appUrl));
   if (!PROVIDERS.includes(raw as Provider)) return back("Unknown platform.");
   const provider = raw as Provider;
   const ready = studioProviders(cfg);

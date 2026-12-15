@@ -100,7 +100,7 @@ function localInput(iso: string | null, tz: string): string {
 // Ad Studio → YouTube: manage a connected channel (statistics, look, videos and playlists, comments).
 export default async function YouTubePage({ searchParams }: { searchParams: Promise<{ ch?: string; view?: string; ok?: string; error?: string; page?: string; days?: string }> }) {
   const sp = await searchParams;
-  const ctx = await getCompanyContext("connections");
+  const ctx = await getCompanyContext("studio");
   const t = await getT();
   const tag = INTL_TAG[await getLocale()];
   const n = (v: number) => v.toLocaleString(tag);
@@ -112,12 +112,12 @@ export default async function YouTubePage({ searchParams }: { searchParams: Prom
   if (channels.length === 0) {
     return (
       <div className="space-y-5">
-        <a href="/app/connections#channels" className="text-sm text-brand-700 hover:underline">← {t("Connectors")}</a>
+        <a href="/app/studio/channels" className="text-sm text-brand-700 hover:underline">← {t("Connectors")}</a>
         <Card title={t("No YouTube channel connected yet")}>
           <p className="text-sm text-gray-600">{t("Connect your channel or create a new one; then you can manage it here.")}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <a href="/app/connections#channels" className="inline-flex items-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700">{t("Connect YouTube")}</a>
-            <a href="/app/connections/channels/youtube" className="inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50">{t("Create a new channel")}</a>
+            <a href="/app/studio/channels" className="inline-flex items-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700">{t("Connect YouTube")}</a>
+            <a href="/app/studio/channels/youtube" className="inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50">{t("Create a new channel")}</a>
           </div>
         </Card>
       </div>
@@ -136,12 +136,12 @@ export default async function YouTubePage({ searchParams }: { searchParams: Prom
   } catch (e) {
     loadError = e instanceof StudioError ? e.message.replace(/^youtube: /, "") : t("YouTube did not answer. Please try again.");
   }
-  const href = (q: Record<string, string>) => `/app/connections/channels/youtube/manage?${new URLSearchParams({ ch: account.id, ...q })}`;
+  const href = (q: Record<string, string>) => `/app/studio/channels/youtube/manage?${new URLSearchParams({ ch: account.id, ...q })}`;
   const reconnect = (msg: string) => msg === YT_MANAGE_RECONNECT.replace(/^youtube: /, "") || /reconnect|sign-in expired/i.test(msg);
 
   return (
     <div className="space-y-5">
-      <a href="/app/connections#channels" className="text-sm text-brand-700 hover:underline">← {t("Connectors")}</a>
+      <a href="/app/studio/channels" className="text-sm text-brand-700 hover:underline">← {t("Connectors")}</a>
       {sp.ok && <Notice tone="green">{t(sp.ok)}</Notice>}
       {sp.error && (
         <Notice tone="red">

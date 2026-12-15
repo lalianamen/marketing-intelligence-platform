@@ -38,7 +38,7 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
 
   return (
     <div className="space-y-5">
-      <StudioHeader title={`${t("Media library")} — ${ctx.company.name}`} subtitle={t("Upload pictures and videos. Under each file press Place: tick where to publish and where to advertise, set the budget, done.")} />
+      <StudioHeader section="content" title={`${t("Media library")} — ${ctx.company.name}`} subtitle={t("Upload pictures and videos. Under each file press Place: tick where to publish and where to advertise, set the budget, done.")} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {!ready && <Notice tone="amber">{t("File storage is not set up on this server yet (the administrator adds the Supabase service key).")}</Notice>}
       {sp.removed && <Notice tone="blue">{t("The file was removed from the library.")}</Notice>}

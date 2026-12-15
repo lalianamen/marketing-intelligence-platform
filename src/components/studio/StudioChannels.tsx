@@ -31,7 +31,7 @@ const CONNECT: {
     how: tk("Have a Facebook Page? Press Connect, sign in and tick the Page, Instagram and ad account. Starting from zero? Press Create new: a step-by-step guide shows the account, business portfolio, Page and Instagram, with a button for each."),
     need: tk("Instagram must be a Business or Creator account linked to your Facebook Page (Instagram app → Settings → Account type)."),
     have: tk("I have a Page: Connect"),
-    create: { href: "/app/connections/channels/meta", label: tk("Create new: step by step") },
+    create: { href: "/app/studio/channels/meta", label: tk("Create new: step by step") },
   },
   {
     provider: "google", key: "google", anchor: "google", title: tk("YouTube and Google Ads"),
@@ -45,14 +45,14 @@ const CONNECT: {
     how: tk("Have TikTok? Press Connect, sign in and press Authorize. Starting from zero? Press Create new: a guide shows the account, the switch to Business and the ad account."),
     need: tk("Until TikTok approves this platform, new posts are visible only to you (TikTok’s rule)."),
     have: tk("I have TikTok: Connect"),
-    create: { href: "/app/connections/channels/tiktok", label: tk("Create new: step by step") },
+    create: { href: "/app/studio/channels/tiktok", label: tk("Create new: step by step") },
   },
   {
     provider: "tiktok_ads", key: "tiktokAds", anchor: "tiktok-ads", title: tk("TikTok ads"),
     brings: tk("Create paid campaigns in your TikTok Ads Manager."),
     how: tk("Press Connect, sign in to TikTok for Business and tick your ad accounts."),
     need: tk("A TikTok Ads Manager account. To show ads as your TikTok profile, link it in Ads Manager → Assets → Identities."),
-    create: { href: "/app/connections/channels/tiktok#ads", label: tk("No ad account yet: how to create") },
+    create: { href: "/app/studio/channels/tiktok#ads", label: tk("No ad account yet: how to create") },
   },
 ];
 
@@ -64,12 +64,12 @@ export interface ChannelNotices {
   missing?: string;
 }
 
-// Connectors → Channels: where to publish and advertise (Facebook/Instagram, YouTube, TikTok, TikTok ads).
+// Media library → Connectors: where to publish and advertise (Facebook/Instagram, YouTube, TikTok, TikTok ads).
 // Each card: "I have one: Connect" or "Create new: step by step". One sign-in also feeds the ad
 // numbers into Analytics (see linkStudioDataSources).
 export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
   const t = await getT();
-  const ctx = await getCompanyContext("connections");
+  const ctx = await getCompanyContext("studio");
   const cfg = await loadConfigWithKeys();
   const ready = studioProviders(cfg);
   const accounts = await listStudioAccounts(getPool(), ctx.company.id);
@@ -80,15 +80,11 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
 
   return (
     <section id="channels" className="scroll-mt-20 space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">{t("Channels: publishing and ads")}</h2>
-        <p className="text-sm text-gray-600">{t("Connect once: publish and advertise from the Media library, and the ad numbers flow into Analytics by themselves.")}</p>
-      </div>
       {sp.channel_error && <Notice tone="red">{t(sp.channel_error)}</Notice>}
       {sp.channels && <Notice tone="green">{t("Connected: {n} account(s). You can publish and advertise with them now.", { n: sp.channels })}</Notice>}
       {sp.missing === "instagram" && (
         <Notice tone="amber">
-          <Rich text={t("No Instagram business account is linked to your Page yet, so Instagram was not connected. [How to link it](/app/connections/channels/meta#instagram), then press Connect again.")} />
+          <Rich text={t("No Instagram business account is linked to your Page yet, so Instagram was not connected. [How to link it](/app/studio/channels/meta#instagram), then press Connect again.")} />
         </Notice>
       )}
       {sp.channel_removed && <Notice tone="blue">{t("The account was removed from Ad Studio.")}</Notice>}
@@ -112,7 +108,7 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
                       </a>
                     )}
                     {c.provider === "google" && (
-                      <a href="/app/connections/channels/youtube" className="inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50" data-testid="yt-create-new">
+                      <a href="/app/studio/channels/youtube" className="inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50" data-testid="yt-create-new">
                         {t("Create a new channel")}
                       </a>
                     )}
@@ -158,7 +154,7 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
               <span className="min-w-0 flex-1 truncate text-gray-700">{a.name}</span>
               {a.status === "expired" ? <Badge tone="red" title={a.last_error ? t(a.last_error) : undefined}>{t("Sign-in expired")}</Badge> : <Badge tone="green">{t("Connected")}</Badge>}
               {a.platform === "youtube" && (
-                <a href={`/app/connections/channels/youtube/manage?ch=${a.id}`} className="text-xs font-medium text-brand-700 hover:underline" data-testid="yt-manage">
+                <a href={`/app/studio/channels/youtube/manage?ch=${a.id}`} className="text-xs font-medium text-brand-700 hover:underline" data-testid="yt-manage">
                   {t("Manage channel")}
                 </a>
               )}

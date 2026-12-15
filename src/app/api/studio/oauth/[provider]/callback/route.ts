@@ -26,7 +26,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     // Old names → Connectors' channel notices.
     const map: Record<string, string> = { error: "channel_error", connected: "channels", missing: "missing" };
     const out = new URLSearchParams(Object.entries(q).map(([k, v]) => [map[k] ?? k, v]));
-    return NextResponse.redirect(new URL(`/app/connections?${out}#channels`, cfg.appUrl));
+    return NextResponse.redirect(new URL(`/app/studio/channels?${out}`, cfg.appUrl));
   };
   const ready = studioProviders(cfg);
   if (!["meta", "tiktok", "google", "tiktok_ads"].includes(provider)) return back({ error: "Unknown platform." });
@@ -71,7 +71,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       if (found.length === 0 && !(ready.googleAds && tok.scopes.includes(ADS_SCOPE))) {
         // No channel yet: keep the sign-in for an hour, let them create one, connect it by itself.
         const wait = await startYouTubeWait(db, cfg.tokenEncryptionKey!, { workspaceId: st.workspace_id, companyId: st.company_id, userId: user.id }, tok.refreshToken);
-        return NextResponse.redirect(new URL(`/app/connections/channels/youtube?wait=${wait}`, cfg.appUrl));
+        return NextResponse.redirect(new URL(`/app/studio/channels/youtube?wait=${wait}`, cfg.appUrl));
       }
       if (ready.googleAds && tok.scopes.includes(ADS_SCOPE)) {
         const ads = await listAdsCustomers(tok.accessToken, { apiVersion: cfg.google.adsApiVersion, developerToken: cfg.google.adsDeveloperToken, loginCustomerId: cfg.google.adsLoginCustomerId });
@@ -86,7 +86,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return back({ error: `The platform did not accept the sign-in${e.message ? `: ${redact(String(e.message)).slice(0, 200)}` : ""}. Please try again.` });
   }
   // Facebook: no Page shared → open the step-by-step guide at the Page step.
-  if (provider === "meta" && found.length === 0) return NextResponse.redirect(new URL("/app/connections/channels/meta?missing=page", cfg.appUrl));
+  if (provider === "meta" && found.length === 0) return NextResponse.redirect(new URL("/app/studio/channels/meta?missing=page", cfg.appUrl));
   if (found.length === 0) {
     const hint = {
       meta: "No Facebook Page or ad account was shared. Connect again and tick your Page, Instagram account and ad account.",
@@ -102,7 +102,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (provider === "meta") {
     // Ad accounts alone, or Pages without Instagram: save them, then point at the missing step.
     const missing = metaMissing(found);
-    if (missing === "page") return NextResponse.redirect(new URL("/app/connections/channels/meta?missing=page", cfg.appUrl));
+    if (missing === "page") return NextResponse.redirect(new URL("/app/studio/channels/meta?missing=page", cfg.appUrl));
     if (missing === "instagram") return back({ connected: String(n), missing: "instagram" });
   }
   return back({ connected: String(n) });

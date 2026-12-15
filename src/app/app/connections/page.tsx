@@ -1,4 +1,5 @@
 import { getCompanyContext } from "@/server/appContext";
+import { Rich } from "@/components/Rich";
 import { getUser } from "@/server/supabase/server";
 import { dataSpaceStatus, loadConnections, modeBadge, PROVIDER_LABEL, type SyncRunRow } from "@/server/companyStatus";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -13,10 +14,9 @@ import { asNews } from "@/lib/appDbNews";
 import { loadChecks } from "@/server/checks/view";
 import { DataCheck } from "@/components/DataCheck";
 import { bingOAuthConfigured, loadConfig } from "@/server/config";
-import { StudioChannels, type ChannelNotices } from "@/components/studio/StudioChannels";
 
 
-export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ reload?: string; error?: string; imported?: string; sample?: string; queued?: string; oauth?: string; connected?: string; deleted?: string } & ChannelNotices> }) {
+export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ reload?: string; error?: string; imported?: string; sample?: string; queued?: string; oauth?: string; connected?: string; deleted?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("connections");
@@ -52,12 +52,11 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
       {space.status !== "ready" && <Notice tone="blue">{t("This company's data space is still being prepared ({status}). You can add data once it is ready.", { status: t(space.status) })}</Notice>}
       <AutoRefresh active={running || space.status === "pending" || space.status === "preparing"} />
 
-      <StudioChannels sp={sp} />
-
-      <div className="border-t border-gray-200 pt-5">
-        <h2 className="text-lg font-semibold">{t("Data sources")}</h2>
-        <p className="text-sm text-gray-600">{t("Analytics, search, payments and your own database. Ad accounts connected above appear here by themselves.")}</p>
-      </div>
+      {ctx.tabs.includes("studio") && (
+        <Notice tone="blue">
+          <Rich text={t("Facebook, Instagram, TikTok, YouTube and ad accounts are connected in [Media library → Connectors](/app/studio/channels). Ad accounts connected there appear here by themselves.")} />
+        </Notice>
+      )}
 
       {connections.length === 0 ? (
         <EmptyState title={t("No connectors yet")}>

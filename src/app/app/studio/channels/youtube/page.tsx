@@ -12,14 +12,14 @@ const btn = "inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-medium
 // channel (?wait=…), the page connects a new personal channel by itself.
 export default async function YouTubeCreatePage({ searchParams }: { searchParams: Promise<{ wait?: string }> }) {
   const sp = await searchParams;
-  const ctx = await getCompanyContext("connections");
+  const ctx = await getCompanyContext("studio");
   const t = await getT();
   const wait = sp.wait && UUID.test(sp.wait) ? sp.wait : null;
   const connect = `/api/studio/oauth/google/start?company=${ctx.company.id}`;
 
   return (
     <div className="space-y-5">
-      <a href="/app/connections#channels" className="text-sm text-brand-700 hover:underline">← {t("Connectors")}</a>
+      <a href="/app/studio/channels" className="text-sm text-brand-700 hover:underline">← {t("Connectors")}</a>
       <div className="max-w-3xl space-y-5">
         <div>
           <h1 className="text-xl font-semibold">{wait ? t("This Google account has no YouTube channel yet") : t("Create a YouTube channel")}</h1>
@@ -72,7 +72,7 @@ export default async function YouTubeCreatePage({ searchParams }: { searchParams
         </Card>
 
         <p className="text-xs text-gray-500">{t("Until YouTube reviews this platform, videos published from here stay private; you can make them public in YouTube Studio.")}</p>
-        <a href="/app/connections#channels" className="text-sm text-brand-700 hover:underline">← {t("Back to connectors")}</a>
+        <a href="/app/studio/channels" className="text-sm text-brand-700 hover:underline">← {t("Back to connectors")}</a>
       </div>
     </div>
   );
