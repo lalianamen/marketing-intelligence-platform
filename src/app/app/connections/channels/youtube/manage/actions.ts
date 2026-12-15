@@ -32,14 +32,14 @@ const PRIVACY = ["public", "unlisted", "private"] as const;
 type Privacy = (typeof PRIVACY)[number];
 
 function back(account: string, view: string, q: Record<string, string>): never {
-  redirect(`/app/studio/youtube?${new URLSearchParams({ ch: account, view, ...q })}`);
+  redirect(`/app/connections/channels/youtube/manage?${new URLSearchParams({ ch: account, view, ...q })}`);
 }
 
 async function channelFrom(form: FormData) {
-  const ctx = await getManageContext("studio");
+  const ctx = await getManageContext("connections");
   const accountId = String(form.get("account") ?? "");
   const view = String(form.get("view") ?? "look");
-  if (!UUID.test(accountId)) redirect("/app/studio/youtube");
+  if (!UUID.test(accountId)) redirect("/app/connections/channels/youtube/manage");
   const cfg = await loadConfigWithKeys();
   return { ctx, accountId, view, cfg };
 }

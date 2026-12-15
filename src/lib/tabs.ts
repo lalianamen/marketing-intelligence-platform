@@ -14,7 +14,7 @@ export const TABS: { key: TabKey; href: string; label: string }[] = [
   { key: "analytics", href: "/app/analytics", label: tk("Analytics") },
   { key: "funnel", href: "/app/funnel", label: tk("Funnel") },
   { key: "assistant", href: "/app/assistant", label: tk("Assistant") },
-  { key: "studio", href: "/app/studio", label: tk("Ad Studio") },
+  { key: "studio", href: "/app/studio", label: tk("Media library") },
   { key: "connections", href: "/app/connections", label: tk("Connectors") },
   { key: "access", href: "/app/access", label: tk("Access") },
   { key: "settings", href: "/app/settings", label: tk("Settings") },

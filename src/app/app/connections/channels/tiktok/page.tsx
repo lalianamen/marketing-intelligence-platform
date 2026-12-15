@@ -2,7 +2,6 @@ import { getCompanyContext } from "@/server/appContext";
 import { getT } from "@/server/i18n";
 import { studioProviders } from "@/server/config";
 import { loadConfigWithKeys } from "@/server/platformKeys";
-import { StudioTabs } from "@/components/studio/StudioTabs";
 import { SetupGuide, type GuideSection } from "@/components/studio/SetupGuide";
 import { Card } from "@/components/ui";
 
@@ -13,7 +12,7 @@ const btn = "inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-medium
 // TikTok from zero: account, switch to Business, connect for posting; then (optional) TikTok Ads
 // Manager with a payment method and the TikTok account as the ad identity, connect for ads.
 export default async function TikTokSetupPage() {
-  const ctx = await getCompanyContext("studio");
+  const ctx = await getCompanyContext("connections");
   const t = await getT();
   const ready = studioProviders(await loadConfigWithKeys());
   const manage = ctx.access === "manage";
@@ -80,7 +79,7 @@ export default async function TikTokSetupPage() {
 
   return (
     <div className="space-y-5">
-      <StudioTabs current="/app/studio/accounts" companyName={ctx.company.name} />
+      <a href="/app/connections#channels" className="text-sm text-brand-700 hover:underline">← {t("Connectors")}</a>
       <div className="max-w-3xl space-y-5">
         <div>
           <h1 className="text-xl font-semibold">{t("TikTok: step by step")}</h1>
@@ -107,8 +106,8 @@ export default async function TikTokSetupPage() {
         <SetupGuide sections={sections} />
 
         <p className="text-xs text-gray-500">{t("Until TikTok approves this platform, new posts are visible only to you (TikTok’s rule).")}</p>
-        <a href="/app/studio/accounts" className="text-sm text-brand-700 hover:underline">
-          ← {t("Back to accounts")}
+        <a href="/app/connections#channels" className="text-sm text-brand-700 hover:underline">
+          ← {t("Back to connectors")}
         </a>
       </div>
     </div>

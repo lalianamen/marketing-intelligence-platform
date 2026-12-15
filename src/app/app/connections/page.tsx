@@ -13,9 +13,10 @@ import { asNews } from "@/lib/appDbNews";
 import { loadChecks } from "@/server/checks/view";
 import { DataCheck } from "@/components/DataCheck";
 import { bingOAuthConfigured, loadConfig } from "@/server/config";
+import { StudioChannels, type ChannelNotices } from "@/components/studio/StudioChannels";
 
 
-export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ reload?: string; error?: string; imported?: string; sample?: string; queued?: string; oauth?: string; connected?: string; deleted?: string }> }) {
+export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ reload?: string; error?: string; imported?: string; sample?: string; queued?: string; oauth?: string; connected?: string; deleted?: string } & ChannelNotices> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("connections");
@@ -50,6 +51,13 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
       {sp.connected && <Notice tone="green">{t("Connected: {name}. The first import is running — numbers appear on the dashboard in a minute or two.", { name: sp.connected })}</Notice>}
       {space.status !== "ready" && <Notice tone="blue">{t("This company's data space is still being prepared ({status}). You can add data once it is ready.", { status: t(space.status) })}</Notice>}
       <AutoRefresh active={running || space.status === "pending" || space.status === "preparing"} />
+
+      <StudioChannels sp={sp} />
+
+      <div className="border-t border-gray-200 pt-5">
+        <h2 className="text-lg font-semibold">{t("Data sources")}</h2>
+        <p className="text-sm text-gray-600">{t("Analytics, search, payments and your own database. Ad accounts connected above appear here by themselves.")}</p>
+      </div>
 
       {connections.length === 0 ? (
         <EmptyState title={t("No connectors yet")}>
