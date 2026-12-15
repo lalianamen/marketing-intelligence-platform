@@ -24,8 +24,8 @@ const CONNECT: { provider: "meta" | "google" | "tiktok" | "tiktok_ads"; title: s
   {
     provider: "google", key: "google", anchor: "google", title: tk("YouTube and Google Ads"),
     brings: tk("Publish videos to your YouTube channel (and, when switched on, run Google Ads)."),
-    how: tk("Press Connect, choose your Google account and allow access. If Google says the app is not verified, press Advanced → Continue."),
-    need: tk("A YouTube channel on that Google account."),
+    how: tk("Have a channel? Press Connect and choose the Google account or the business channel. No channel yet? Press Create a new channel: YouTube opens, and the new channel connects by itself. If Google says the app is not verified, press Advanced → Continue."),
+    need: tk("Until YouTube reviews this platform, videos published from here stay private; you can make them public in YouTube Studio."),
   },
   {
     provider: "tiktok", key: "tiktok", anchor: "tiktok", title: "TikTok",
@@ -71,8 +71,13 @@ export default async function StudioAccountsPage({ searchParams }: { searchParam
                 {ready[c.key] ? (
                   <>
                     <a href={`/api/studio/oauth/${c.provider}/start?company=${ctx.company.id}`} className="inline-flex items-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700" data-testid={`connect-${c.provider}`}>
-                      {t("Connect {name}", { name: t(c.title) })}
+                      {c.provider === "google" ? t("I have a channel: Connect") : t("Connect {name}", { name: t(c.title) })}
                     </a>
+                    {c.provider === "google" && (
+                      <a href="/app/studio/accounts/youtube" className="ml-2 inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50" data-testid="yt-create-new">
+                        {t("Create a new channel")}
+                      </a>
+                    )}
                     <p className="text-xs text-gray-600"><b>{t("How:")}</b> {t(c.how)}</p>
                     <p className="text-xs text-gray-500"><b>{t("Good to know:")}</b> {t(c.need)}</p>
                   </>

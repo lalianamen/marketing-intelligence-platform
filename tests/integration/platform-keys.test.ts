@@ -1,10 +1,14 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cfg, createVerifiedUser, pool } from "./helpers";
 import { deletePlatformKey, forgetPlatformKeyCache, isPlatformAdmin, listPlatformKeyStatus, loadConfigWithKeys, readPlatformKeys, savePlatformKey } from "@/server/platformKeys";
 
 const KEY = cfg.tokenEncryptionKey ?? Buffer.alloc(32, 3).toString("base64");
 
 describe("platform app keys", () => {
+  beforeAll(async () => {
+    await pool.query("delete from public.platform_app_keys");
+    forgetPlatformKeyCache();
+  });
   afterAll(async () => {
     await pool.query("delete from public.platform_app_keys");
     forgetPlatformKeyCache();

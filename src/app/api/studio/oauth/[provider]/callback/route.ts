@@ -7,6 +7,7 @@ import { getCompanyAccess } from "@/server/auth/authz";
 import { decryptSecret, redact, sha256Hex } from "@/server/crypto";
 import { exchangeCode, listAdsCustomers } from "@/server/connectors/google";
 import { saveDiscoveredAccounts } from "@/server/studio/accounts";
+import { startYouTubeWait } from "@/server/studio/youtubeWait";
 import { discoverMetaAccounts, exchangeMetaStudioCode } from "@/server/studio/meta";
 import { discoverTikTokAccount, exchangeTikTokCode } from "@/server/studio/tiktok";
 import { discoverTikTokAdAccounts, exchangeTikTokAdsCode } from "@/server/studio/tiktokAds";
@@ -60,6 +61,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       const tok = await exchangeCode({ clientId: cfg.google.clientId!, clientSecret: cfg.google.clientSecret!, redirectUri: cfg.studio.googleRedirectUri }, code, verifier);
       if (!tok.refreshToken || !tok.accessToken) return back({ error: "Google did not keep the sign-in. Please connect again and allow all requested access." });
       found = await discoverYouTubeChannels(fetch, tok.accessToken, tok.refreshToken);
+      if (found.length === 0 && !(ready.googleAds && tok.scopes.includes(ADS_SCOPE))) {
+        // No channel yet: keep the sign-in for an hour, let them create one, connect it by itself.
+        const wait = await startYouTubeWait(db, cfg.tokenEncryptionKey!, { workspaceId: st.workspace_id, companyId: st.company_id, userId: user.id }, tok.refreshToken);
+        return NextResponse.redirect(new URL(`/app/studio/accounts/youtube?wait=${wait}`, cfg.appUrl));
+      }
       if (ready.googleAds && tok.scopes.includes(ADS_SCOPE)) {
         const ads = await listAdsCustomers(tok.accessToken, { apiVersion: cfg.google.adsApiVersion, developerToken: cfg.google.adsDeveloperToken, loginCustomerId: cfg.google.adsLoginCustomerId });
         found.push(...ads.map((a) => ({ platform: "google_ads" as const, external_id: a.id, name: a.name, details: {}, token: tok.refreshToken! })));

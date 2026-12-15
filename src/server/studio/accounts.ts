@@ -47,7 +47,7 @@ export async function saveDiscoveredAccounts(
   if (list.length) {
     await db.query(
       `insert into public.audit_logs (workspace_id, company_id, actor_user_id, action, target_type, target_id, metadata)
-       values ($1, $2, $3, 'studio.accounts_connected', 'company', $2, $4)`,
+       values ($1, $2::uuid, $3, 'studio.accounts_connected', 'company', $2::text, $4)`,
       [who.workspaceId, who.companyId, who.userId, JSON.stringify({ platforms: [...new Set(list.map((a) => a.platform))], count: list.length })],
     );
   }

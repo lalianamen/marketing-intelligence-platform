@@ -64,7 +64,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       response_type: "code",
       scope: [...YOUTUBE_SCOPES, ...(ready.googleAds ? [ADS_SCOPE] : [])].join(" "),
       access_type: "offline",
-      prompt: "consent",
+      prompt: "select_account consent",
       include_granted_scopes: "false",
       state,
       code_challenge: createHash("sha256").update(verifier!).digest("base64url"),
