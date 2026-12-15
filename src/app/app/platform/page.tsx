@@ -15,6 +15,21 @@ import type { TFunction } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
+/** English text for YouTube's API audit form: what the platform does with the YouTube API. */
+function youtubeAuditText(site: string): string {
+  return [
+    `Marketing Intelligence (${site}) is a marketing dashboard for small local businesses.`,
+    "Each business connects its own YouTube channel with Google sign-in (OAuth) and uses the platform to:",
+    "1) upload its own ad and promo videos (videos.insert) and set title, description, tags, thumbnail, privacy and scheduled release;",
+    "2) edit its channel look: description, keywords, banner, watermark, trailer; manage its playlists;",
+    "3) read and reply to comments on its own videos and hold spam for review;",
+    "4) see its own channel statistics (YouTube Analytics: views, watch time, subscribers, top videos, traffic sources).",
+    "Only the channel owner's data is used, only inside their own account; nothing is shared with other users or sold.",
+    "Tokens are stored encrypted; the user can disconnect at any time, which deletes the stored sign-in.",
+    `Privacy policy: ${site}/privacy. Terms: ${site}/terms.`,
+  ].join(" ");
+}
+
 interface Step {
   text: ReactNode;
   link?: { href: string; label: string };
@@ -197,27 +212,38 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
         title={t("YouTube (Google)")}
         ready={googleReady}
         minutes={t("about 5 minutes")}
-        intro={t("Uses the same Google sign-in client as Data Connections. Three settings in Google Cloud switch on YouTube uploads.")}
+        intro={t("Uses the same Google sign-in client as Data Connections. A few settings in Google Cloud switch on YouTube publishing, channel management and statistics.")}
       >
         <Steps
           steps={[
             { text: <Rich text={t("Switch on **YouTube Data API v3**: open the link and press **Enable**.")} />, link: { href: "https://console.cloud.google.com/apis/library/youtube.googleapis.com", label: "YouTube Data API v3" } },
+            { text: <Rich text={t("Switch on **YouTube Analytics API** the same way (for channel statistics).")} />, link: { href: "https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com", label: "YouTube Analytics API" } },
             {
               text: <Rich text={t("Open **Clients**, click your web client and add this address under **Authorized redirect URIs**. Press Save.")} />,
               link: { href: "https://console.cloud.google.com/auth/clients", label: t("Google Auth Platform → Clients") },
               copy: [{ label: t("Return address"), value: `${site}/api/studio/oauth/google/callback` }],
             },
             {
-              text: <Rich text={t("Open **Data Access** → **Add or remove scopes**, paste both scopes into “Manually add scopes”, press Add to table, Update, then Save.")} />,
+              text: <Rich text={t("Open **Data Access** → **Add or remove scopes**, paste the three scopes into “Manually add scopes”, press Add to table, Update, then Save.")} />,
               link: { href: "https://console.cloud.google.com/auth/scopes", label: t("Google Auth Platform → Data Access") },
               copy: [
                 { label: t("Scope 1"), value: "https://www.googleapis.com/auth/youtube.upload" },
-                { label: t("Scope 2"), value: "https://www.googleapis.com/auth/youtube.readonly" },
+                { label: t("Scope 2"), value: "https://www.googleapis.com/auth/youtube.force-ssl" },
+                { label: t("Scope 3"), value: "https://www.googleapis.com/auth/yt-analytics.readonly" },
               ],
             },
             {
               text: <Rich text={t("Open **Audience**. If the app is in **Testing**, add the Google accounts that will connect under Test users, or press **Publish app**. Until Google verifies the app, people see “Google hasn’t verified this app”: press **Advanced → Continue**.")} />,
               link: { href: "https://console.cloud.google.com/auth/audience", label: t("Google Auth Platform → Audience") },
+            },
+            {
+              text: <Rich text={t("Ask YouTube for the **API audit** (free). Until it passes, videos published from the platform stay private. Open the form, choose “I would like to request an audit”, and paste the text below into the description.")} />,
+              link: { href: "https://support.google.com/youtube/contact/yt_api_form", label: t("YouTube API Services audit form") },
+              copy: [
+                { label: t("Website"), value: site },
+                { label: t("Privacy Policy URL"), value: `${site}/privacy` },
+                { label: t("Text for the description"), value: youtubeAuditText(site) },
+              ],
             },
           ]}
         />
