@@ -128,4 +128,46 @@ describe("Your app's database (marketing_intel, read-only login)", () => {
       { date: "2026-11-02", event: "page_view", count: 2, amount: 0 },
     ]));
   });
+
+  it("reconciled views: first payments are the conversions, renewals and early cancels get their own rows, failed self-checks become notes", async () => {
+    await pool.query(`
+      insert into mi_test_app.app_events values
+        (10, '2026-11-05T18:00:00Z', null, '00000000-0000-0000-0000-00000000000a', 'purchase', '{"amount_paid":1999,"currency":"usd","livemode":true,"billing_reason":"subscription_cycle"}');
+      create view marketing_intel.payments as
+        select e.id as event_id, e.at as paid_at, e.user_id as person_id, (meta->>'amount_paid')::numeric / 100 as amount, upper(meta->>'currency') as currency,
+               case when meta->>'billing_reason' = 'subscription_cycle' then 'renewal' else 'first' end as payment_kind,
+               coalesce((meta->>'livemode')::boolean, true) as livemode, coalesce(p.is_tester, false) as is_tester
+          from mi_test_app.app_events e left join mi_test_app.profiles p on p.id = e.user_id where e.name = 'purchase';
+      create view marketing_intel.subscription_lifecycle as
+        select * from (values
+          ('2026-11-05T19:00:00Z'::timestamptz, 3.0, false, true, false),
+          ('2026-11-05T19:00:00Z'::timestamptz, 0.0, true, true, false),
+          ('2026-11-05T20:00:00Z'::timestamptz, 40.0, false, true, false)) v(cancelled_at, days_to_cancel, likely_course_swap, livemode, is_tester);
+      create view marketing_intel.reconciliation_checks as
+        select * from (values ('purchase_has_person', 'every live payment is tied to a person_id', 0::bigint, 2::bigint, 'fail')) v(check_name, rule, expected, actual, status);
+    `);
+    try {
+      const out = await new AppDatabaseConnector({ factory }).fetchDaily({
+        window: { from: "2026-11-01", to: "2026-11-05" }, externalAccountId: "abcdefghijklmnopqrst", companyId: "c", companyTimezone: "UTC",
+        credentials: { refreshToken: encodeSecret(secret) }, now: new Date("2026-11-27T00:00:00Z"),
+      });
+      const n = normalizeProviderRecords(out.records, { syncRunId: "r", origin: "app_database", isSimulated: false, today: "2026-11-27", finalizationDays: 1, now: new Date() });
+      // Tess (tester) no longer counts; Ann's renewal on Nov 5 is not a new conversion.
+      expect(n.normalized.map((r) => [r.metric_date, r.leads, r.conversions]).sort()).toEqual([
+        ["2026-11-02", 1, 0],
+        ["2026-11-03", 0, 0],
+        ["2026-11-04", 0, 1],
+        ["2026-11-05", 0, 0],
+      ]);
+      expect(out.records.filter((r) => r.role === "table").map((r) => r.raw)).toEqual(expect.arrayContaining([
+        { date: "2026-11-04", event: "payment_first", count: 1, amount: 19.99 },
+        { date: "2026-11-05", event: "payment_renewal", count: 1, amount: 19.99 },
+        { date: "2026-11-05", event: "subscription_cancelled_reconciled", count: 2, amount: 0 },
+        { date: "2026-11-05", event: "subscription_cancelled_within_30d", count: 1, amount: 0 },
+      ]));
+      expect(out.notes).toEqual(["app database self-check failed: purchase_has_person (every live payment is tied to a person_id): expected 0, got 2"]);
+    } finally {
+      await pool.query(`drop view marketing_intel.payments, marketing_intel.subscription_lifecycle, marketing_intel.reconciliation_checks; delete from mi_test_app.app_events where id = 10;`);
+    }
+  });
 });
