@@ -5,6 +5,7 @@ import { getResourceForCompany, toDatasetRef } from "./registry/registry";
 import type { Warehouse, WarehouseProvider } from "./warehouse/types";
 import { selectedColumns } from "./connections/manage";
 import { countryName, placeOf } from "./geo/places";
+import { getTracker, latestRanks, STATES } from "./rank/tracker";
 import type { ReachMapData, ReachPlace, ReachRow } from "../lib/reachMap";
 
 // Reach map: where the people who visit, act and buy are, from the location columns the
@@ -48,7 +49,7 @@ export async function loadReachMap(
   const [ga4Runs, metaRuns, gscRuns] = await Promise.all([runIds(db, ga4.map((c) => c.id)), runIds(db, meta.map((c) => c.id)), runIds(db, gsc.map((c) => c.id))]);
   // All three warehouse reads at once (each BigQuery query takes seconds).
   const mapSet = ga4.some((c) => (c.settings as { ga4_map?: boolean } | null)?.ga4_map === true);
-  const [mapRows, ga4TableRows, metaRows, gscRows, daily] = await Promise.all([
+  const [mapRows, ga4TableRows, metaRows, gscRows, daily, tracker, ranks] = await Promise.all([
     // The map's own GA4 set (every day, whatever the table holds); the table's rows as a fallback.
     wh.rawGroupSums(ref, {
       syncRunIds: ga4Runs,
@@ -85,6 +86,8 @@ export async function loadReachMap(
       limit: MAX_ROWS,
     }),
     wh.queryDaily(ref, range),
+    getTracker(db, companyId),
+    latestRanks(db, companyId, range),
   ]);
   const ga4Rows = mapRows.length ? mapRows : ga4TableRows;
 
@@ -142,6 +145,33 @@ export async function loadReachMap(
     rows.push({ p, src: "gsc", campaign: query || "", m: { searchImpr, searchClicks, posW } });
   }
 
+  // Google positions by city / ZIP: each place is the exact point Google was asked from.
+  // Not found in the checked results counts as one past the depth (shown as "10+").
+  let lastChecked: string | null = null;
+  for (const r of ranks.rows) {
+    const key = `rank\u001f${r.placeKey}`;
+    let p = placeIdx.get(key);
+    if (p === undefined) {
+      const zip = r.placeKey.startsWith("zip:") ? r.placeKey.slice(4) : null;
+      const st = (r.placeLabel.match(/,\s*([A-Z]{2})$/) ?? [])[1] ?? "";
+      const city = zip ? r.placeLabel.replace(/^\d{5} · /, "").replace(/,\s*[A-Z]{2}$/, "") : r.placeLabel.replace(/,\s*[A-Z]{2}$/, "");
+      places.push({
+        country: "United States",
+        region: STATES[st] ?? st,
+        city: zip ? `${city} ${zip}` : city,
+        lat: r.lat,
+        lng: r.lng,
+        precision: "city",
+        adQuery: zip ?? r.placeLabel,
+      });
+      p = places.length - 1;
+      placeIdx.set(key, p);
+    }
+    const pos = r.position ?? r.depth + 1;
+    rows.push({ p, src: "rank", campaign: r.keyword, m: { rankW: pos, rankN: 1, mapsW: r.localPosition ?? 4, mapsN: 1 } });
+    if (!lastChecked || r.checkedOn > lastChecked) lastChecked = r.checkedOn;
+  }
+
   const hasCols = (c: { provider_id: string; settings: unknown }, names: string[]) => names.every((n) => selectedColumns(c).includes(n));
   const currency = daily.rows.find((r) => r.origin === "ga4" && r.currency)?.currency ?? daily.rows.find((r) => r.currency)?.currency ?? null;
   return {
@@ -154,6 +184,7 @@ export async function loadReachMap(
       ? { connectionId: ga4[0]!.id, locationOn: mapSet || ga4.some((c) => hasCols(c, ["country", "region", "city"])), mapSet, hasData: placedGa4 > 0, unplacedVisits: unplacedGa4 }
       : null,
     meta: meta.length ? { connectionId: meta[0]!.id, locationOn: meta.some((c) => hasCols(c, ["country"])), hasData: metaRows.length > 0 } : null,
+    rank: { configured: Boolean(tracker), pending: ranks.pending, lastChecked },
     gsc: gsc.length ? { connectionId: gsc[0]!.id, locationOn: gsc.some((c) => hasCols(c, ["country"])), hasData: placedGsc > 0 } : null,
     truncated: ga4Rows.length >= MAX_ROWS || metaRows.length >= MAX_ROWS || gscRows.length >= MAX_ROWS,
   };

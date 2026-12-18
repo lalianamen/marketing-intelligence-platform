@@ -84,3 +84,15 @@ export async function checkGoogleClient(clientId: string, clientSecret: string, 
     return net(e);
   }
 }
+
+/** DataForSEO: the account data call works only with a correct API login + password; it also tells the balance. */
+export async function checkDataForSeoKeys(login: string, password: string, f: FetchLike = fetch): Promise<CheckResult> {
+  const { dfsBalance, DfsError } = await import("./rank/dataforseo");
+  try {
+    const balance = await dfsBalance({ login, password }, f);
+    return { ok: true, message: `DataForSEO accepted the login. Balance: $${balance.toFixed(2)}.` };
+  } catch (e) {
+    if (e instanceof DfsError) return { ok: false, message: e.auth ? "DataForSEO did not accept this API login and password. Copy them from API Access (not the site password)." : e.message };
+    return net(e);
+  }
+}
