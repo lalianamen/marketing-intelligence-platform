@@ -44,12 +44,9 @@ export async function loadReachMap(
   const ga4 = conns.filter((c) => c.provider_id === "ga4");
   const meta = conns.filter((c) => c.provider_id === "meta_ads");
 
-  const [ga4Runs, metaRuns, daily] = await Promise.all([
-    runIds(db, ga4.map((c) => c.id)),
-    runIds(db, meta.map((c) => c.id)),
-    wh.queryDaily(ref, range),
-  ]);
-  const [ga4Rows, metaRows] = await Promise.all([
+  const [ga4Runs, metaRuns] = await Promise.all([runIds(db, ga4.map((c) => c.id)), runIds(db, meta.map((c) => c.id))]);
+  // All three warehouse reads at once (each BigQuery query takes seconds).
+  const [ga4Rows, metaRows, daily] = await Promise.all([
     wh.rawGroupSums(ref, {
       syncRunIds: ga4Runs,
       source: "ga4",
@@ -66,6 +63,7 @@ export async function loadReachMap(
       sums: ["clicks", "impressions", "spend", "leads", "purchases", "purchase_value"],
       limit: MAX_ROWS,
     }),
+    wh.queryDaily(ref, range),
   ]);
 
   const places: ReachPlace[] = [];

@@ -11,6 +11,7 @@ import { getPool } from "@/server/db";
 import { loadChecks } from "@/server/checks/view";
 import { loadConfig } from "@/server/config";
 import { getWarehouse } from "@/server/warehouse";
+import { cachedWarehouseFor } from "@/server/warehouse/readCache";
 import { loadBoardData, type BlockResult, type SeriesResult } from "@/server/analytics/engine";
 import { getDashboard, listResults } from "@/server/dashboard/dashboard";
 import { addDays, localDate } from "@/lib/dates";
@@ -183,12 +184,18 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   // "View as client" (ctx.access = read) hides editing even for the agency.
   const canEdit = dash.access === "manage" && ctx.access === "manage";
   const edit = canEdit && sp.edit === "1";
-  const data = space.status === "ready" ? await loadBoardData(db, (p) => getWarehouse(p, cfg), ctx.userId, company.id, range, dash.blocks) : null;
+  // Warehouse reads are remembered until the company's data changes, and the parts load side by side:
+  // each BigQuery query takes seconds, so one after another made every reload slow.
+  const ready = space.status === "ready";
+  const wh = await cachedWarehouseFor(db, company.id, (p) => getWarehouse(p, cfg));
   const needsSources = dash.blocks.some((b) => b.type === "sources");
-  const overview = needsSources && space.status === "ready" ? await loadAnalytics(ctx.userId, company, { from: range.from, to: range.to }) : null;
   const needsMap = dash.blocks.some((b) => b.type === "map");
-  const reach = needsMap && data?.status === "ready" ? await loadReachMap(db, (p) => getWarehouse(p, cfg), ctx.userId, company.id, range) : null;
-  const results = canEdit ? await listResults(db, ctx.userId, company.id) : [];
+  const [data, overview, reach, results] = await Promise.all([
+    ready ? loadBoardData(db, wh, ctx.userId, company.id, range, dash.blocks) : null,
+    needsSources && ready ? loadAnalytics(ctx.userId, company, { from: range.from, to: range.to }, wh) : null,
+    needsMap && ready ? loadReachMap(db, wh, ctx.userId, company.id, range) : null,
+    canEdit ? listResults(db, ctx.userId, company.id) : [],
+  ]);
   const busy = space.status === "pending" || space.status === "preparing" || conns.runs.some((r) => r.status === "queued" || r.status === "running");
 
   // Connectors in one line (the details live on the Connectors tab).
@@ -286,7 +293,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 ) : b.type === "goal" ? (
                   <Goal r={r} t={t} canEdit={canEdit} />
                 ) : b.type === "map" ? (
-                  reach ? <ReachMap data={reach} setupHref={reach.ga4 && canEdit && seeConnectors ? `/app/connections/${reach.ga4.connectionId}#setup` : null} /> : null
+                  reach && data?.status === "ready" ? <ReachMap data={reach} setupHref={reach.ga4 && canEdit && seeConnectors ? `/app/connections/${reach.ga4.connectionId}#setup` : null} /> : null
                 ) : b.type === "sources" ? (
                   <Sources current={overview?.data.current ?? null} t={t} />
                 ) : b.type === "note" ? (
@@ -333,7 +340,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <section className="space-y-4 rounded-xl border border-dashed border-brand-300 bg-brand-50/40 p-4 text-sm" data-testid="widget-gallery">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold">{t("Add a widget")}</h2>
-            <form action={dashboardAction}>{hidden({ op: "reset" })}<button className={btn}>{t("Back to standard widgets")}</button></form>
+            <div className="flex flex-wrap items-center gap-2">
+              <form action={dashboardAction}>{hidden({ op: "reset" })}<button className={btn}>{t("Back to standard widgets")}</button></form>
+              {/* Every change is saved at once; "Done" only leaves the editing view (also here, not only at the top). */}
+              <a href={`/app?p=${period}`} className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700" data-testid="customize-done">{t("Done")}</a>
+            </div>
           </div>
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {WIDGET_GALLERY.map((w) => (
