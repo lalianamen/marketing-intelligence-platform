@@ -119,7 +119,7 @@ export function normalizeProviderRecords(
       });
     }
     if (rec.role === "dashboard") continue;
-    const rawGrain = rec.rawKey === undefined ? key : `${key}\u001f${rec.rawKey}`;
+    const rawGrain = (rec.rawKey === undefined ? key : `${key}\u001f${rec.rawKey}`) + (rec.rawSource ? `\u001f${rec.rawSource}` : "");
     const occurrence = seen.get(rawGrain) ?? 0;
     seen.set(rawGrain, occurrence + 1);
     raw.push({
@@ -127,7 +127,7 @@ export function normalizeProviderRecords(
       record_id: rawRecordId(rawGrain, ctx.isSimulated, occurrence),
       sync_run_id: ctx.syncRunId,
       origin: ctx.origin,
-      source: ctx.origin,
+      source: rec.rawSource ?? ctx.origin,
       record_date: rec.date,
       ingested_at: updatedAt,
       payload_json: JSON.stringify(rec.raw),

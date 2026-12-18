@@ -1,5 +1,6 @@
 import "server-only";
 import data from "./places.json";
+import iso3 from "./iso3.json";
 
 // Map coordinates for the place names analytics sources report (GA4: "United States" /
 // "California" / "Los Angeles"; Meta: "US"). Built by scripts/build-places.mjs from GeoNames
@@ -35,6 +36,8 @@ function index() {
   // Names GA4 spells differently from GeoNames.
   for (const [alias, cc] of Object.entries({ "united states of america": "US", usa: "US", "south korea": "KR", russia: "RU", czechia: "CZ", turkiye: "TR", "north macedonia": "MK", "cote d ivoire": "CI", "myanmar burma": "MM", "hong kong": "HK" }))
     codeByName.set(alias, cc);
+  // Search Console reports three-letter codes ("usa", "gbr").
+  for (const [code3, cc] of Object.entries(iso3 as Record<string, string>)) if (!codeByName.has(code3) && P.countries[cc]) codeByName.set(code3, cc);
   regionIndex = new Map();
   for (const [cc, regions] of Object.entries(P.places)) {
     const byRegion = new Map<string, { name: string; cities: Map<string, [number, number]> }>();

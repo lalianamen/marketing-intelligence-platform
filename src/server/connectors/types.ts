@@ -37,6 +37,8 @@ export interface ProviderDailyRecord {
    * Used when table rows do not add up to the total (Search Console hides rare queries).
    */
   role?: "table" | "dashboard";
+  /** Raw layer source name when not the connector's own (e.g. "ga4_map": GA4's own small set for the reach map). */
+  rawSource?: string;
 }
 
 export interface FetchContext {
@@ -49,7 +51,7 @@ export interface FetchContext {
   now: Date;
   signal?: AbortSignal;
   /** Per-connection options, e.g. the GA4 groups the user switched on. */
-  options?: { ga4Reports?: string[]; columns?: string[] };
+  options?: { ga4Reports?: string[]; columns?: string[]; ga4Map?: boolean };
   /**
    * GA4 only: days already in GA4's own BigQuery export (ADR 0006) and how to read them.
    * Returns rows with the requested GA4 columns by name, values as strings.

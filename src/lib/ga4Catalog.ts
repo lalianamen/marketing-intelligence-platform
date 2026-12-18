@@ -176,6 +176,35 @@ export function ga4Fields(selection: unknown): { dimensions: string[]; metrics: 
   return { dimensions, metrics };
 }
 
+/**
+ * The reach map's own small GA4 set (switched on from the map): fits one Data API request, so every
+ * past day loads, whatever the connector's table has. Stored apart (raw source "ga4_map").
+ */
+export const GA4_MAP_FIELDS = {
+  dimensions: ["date", "sessionCampaignName", "country", "region", "city"],
+  metrics: ["sessions", "keyEvents", "totalRevenue", "transactions", "engagedSessions"],
+};
+
+/** Which chosen breakdowns to keep first when a request must be cut down to GA4's limits. */
+const FIT_ORDER = ["country", "region", "city", "sessionCampaignId", "sessionDefaultChannelGroup", "sessionSource", "sessionMedium", "landingPage", "deviceCategory", "operatingSystem", "browser", "language"];
+
+/**
+ * The chosen fields cut down to what one Data API request allows (9 breakdowns, 10 numbers):
+ * base fields always, then the chosen ones by FIT_ORDER (location first: the reach map needs it).
+ * `dropped` lists what had to be left out (those columns stay empty for these days).
+ */
+export function ga4FitFields(selection: unknown): { dimensions: string[]; metrics: string[]; dropped: string[] } {
+  const all = ga4Fields(selection);
+  const base = ga4Fields([]);
+  const extraDims = all.dimensions.filter((d) => !base.dimensions.includes(d));
+  const rank = (d: string) => (FIT_ORDER.includes(d) ? FIT_ORDER.indexOf(d) : FIT_ORDER.length);
+  const keptDims = [...extraDims].sort((a, b) => rank(a) - rank(b)).slice(0, GA4_MAX_DIMENSIONS - base.dimensions.length);
+  const dimensions = all.dimensions.filter((d) => base.dimensions.includes(d) || keptDims.includes(d));
+  const metrics = all.metrics.slice(0, GA4_MAX_METRICS);
+  const dropped = [...all.dimensions.filter((d) => !dimensions.includes(d)), ...all.metrics.filter((m) => !metrics.includes(m))];
+  return { dimensions, metrics, dropped };
+}
+
 /** null when the selection fits in one GA4 request, otherwise a plain explanation. */
 export function ga4SelectionProblem(selection: unknown): string | null {
   const { dimensions, metrics } = ga4Fields(selection);

@@ -27,7 +27,7 @@ export async function loadReachMap(
 ): Promise<ReachMapData> {
   await requireCompanyAccess(db, userId, companyId, "read");
   await requireTab(db, userId, companyId, ["dashboard", "analytics"]);
-  const empty = (status: ReachMapData["status"]): ReachMapData => ({ status, range, places: [], rows: [], currency: null, ga4: null, meta: null, truncated: false });
+  const empty = (status: ReachMapData["status"]): ReachMapData => ({ status, range, places: [], rows: [], currency: null, ga4: null, meta: null, gsc: null, truncated: false });
   const resource = await getResourceForCompany(db, companyId);
   if (!resource) return empty("no_dataset");
   if (resource.status !== "ready") return empty("preparing");
@@ -37,19 +37,27 @@ export async function loadReachMap(
   const conns = (
     await db.query<{ id: string; provider_id: string; settings: unknown }>(
       `select id, provider_id, settings from public.company_connections
-        where company_id = $1 and status <> 'disconnected' and provider_id in ('ga4', 'meta_ads')`,
+        where company_id = $1 and status <> 'disconnected' and provider_id in ('ga4', 'meta_ads', 'google_search_console')`,
       [companyId],
     )
   ).rows;
   const ga4 = conns.filter((c) => c.provider_id === "ga4");
   const meta = conns.filter((c) => c.provider_id === "meta_ads");
+  const gsc = conns.filter((c) => c.provider_id === "google_search_console");
 
-  const [ga4Runs, metaRuns, daily] = await Promise.all([
-    runIds(db, ga4.map((c) => c.id)),
-    runIds(db, meta.map((c) => c.id)),
-    wh.queryDaily(ref, range),
-  ]);
-  const [ga4Rows, metaRows] = await Promise.all([
+  const [ga4Runs, metaRuns, gscRuns] = await Promise.all([runIds(db, ga4.map((c) => c.id)), runIds(db, meta.map((c) => c.id)), runIds(db, gsc.map((c) => c.id))]);
+  // All three warehouse reads at once (each BigQuery query takes seconds).
+  const mapSet = ga4.some((c) => (c.settings as { ga4_map?: boolean } | null)?.ga4_map === true);
+  const [mapRows, ga4TableRows, metaRows, gscRows, daily] = await Promise.all([
+    // The map's own GA4 set (every day, whatever the table holds); the table's rows as a fallback.
+    wh.rawGroupSums(ref, {
+      syncRunIds: ga4Runs,
+      source: "ga4_map",
+      range,
+      dims: ["country", "region", "city", "sessionCampaignName"],
+      sums: ["sessions", "keyEvents", "transactions", "totalRevenue", "engagedSessions"],
+      limit: MAX_ROWS,
+    }),
     wh.rawGroupSums(ref, {
       syncRunIds: ga4Runs,
       source: "ga4",
@@ -66,7 +74,19 @@ export async function loadReachMap(
       sums: ["clicks", "impressions", "spend", "leads", "purchases", "purchase_value"],
       limit: MAX_ROWS,
     }),
+    // Search Console: clicks, impressions and position by country and search query (country is its finest place).
+    wh.rawGroupSums(ref, {
+      syncRunIds: gscRuns,
+      source: "google_search_console",
+      range,
+      dims: ["country", "query"],
+      sums: ["impressions", "clicks"],
+      products: [["position", "impressions"]],
+      limit: MAX_ROWS,
+    }),
+    wh.queryDaily(ref, range),
   ]);
+  const ga4Rows = mapRows.length ? mapRows : ga4TableRows;
 
   const places: ReachPlace[] = [];
   const placeIdx = new Map<string, number>();
@@ -79,7 +99,7 @@ export async function loadReachMap(
     if (!at) return null;
     const clean = (s: string) => (/^\(not set\)$/i.test(s) ? "" : s);
     places.push({
-      country: at.countryCode && country.length === 2 ? countryName(at.countryCode) : country,
+      country: at.countryCode && country.length <= 3 ? countryName(at.countryCode) : country,
       region: clean(region),
       city: clean(city),
       lat: at.lat,
@@ -112,6 +132,16 @@ export async function loadReachMap(
     rows.push({ p, src: "meta", campaign: campaign || "", m: { adClicks: clicks, impressions, spend, leads, adPurchases: purchases, adRevenue: purchaseValue } });
   }
 
+  let placedGsc = 0;
+  for (const r of gscRows) {
+    const [country, query] = r.keys as [string, string];
+    const [searchImpr, searchClicks, posW] = r.values as [number, number, number];
+    const p = placeFor(country, "", "");
+    if (p === null || searchImpr <= 0) continue;
+    placedGsc++;
+    rows.push({ p, src: "gsc", campaign: query || "", m: { searchImpr, searchClicks, posW } });
+  }
+
   const hasCols = (c: { provider_id: string; settings: unknown }, names: string[]) => names.every((n) => selectedColumns(c).includes(n));
   const currency = daily.rows.find((r) => r.origin === "ga4" && r.currency)?.currency ?? daily.rows.find((r) => r.currency)?.currency ?? null;
   return {
@@ -121,9 +151,10 @@ export async function loadReachMap(
     rows,
     currency,
     ga4: ga4.length
-      ? { connectionId: ga4[0]!.id, locationOn: ga4.some((c) => hasCols(c, ["country", "region", "city"])), hasData: placedGa4 > 0, unplacedVisits: unplacedGa4 }
+      ? { connectionId: ga4[0]!.id, locationOn: mapSet || ga4.some((c) => hasCols(c, ["country", "region", "city"])), mapSet, hasData: placedGa4 > 0, unplacedVisits: unplacedGa4 }
       : null,
     meta: meta.length ? { connectionId: meta[0]!.id, locationOn: meta.some((c) => hasCols(c, ["country"])), hasData: metaRows.length > 0 } : null,
-    truncated: ga4Rows.length >= MAX_ROWS || metaRows.length >= MAX_ROWS,
+    gsc: gsc.length ? { connectionId: gsc[0]!.id, locationOn: gsc.some((c) => hasCols(c, ["country"])), hasData: placedGsc > 0 } : null,
+    truncated: ga4Rows.length >= MAX_ROWS || metaRows.length >= MAX_ROWS || gscRows.length >= MAX_ROWS,
   };
 }
