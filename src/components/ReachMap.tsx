@@ -11,6 +11,7 @@ import {
   grandTotal,
   placeLabel,
   radiusFor,
+  maxZoomFor,
   REACH_METRICS,
   totalsByPlace,
   type ReachFilter,
@@ -46,6 +47,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
   const layer = useRef<LayerGroup | null>(null);
   const L = useRef<typeof import("leaflet") | null>(null);
   const [ready, setReady] = useState(false);
+  const lastFit = useRef<string | null>(null);
 
   const list = useMemo(() => totalsByPlace(data, f, metric), [data, f, metric]);
   const all = useMemo(() => totalsByPlace(data, { campaign: f.campaign }, metric), [data, f.campaign, metric]);
@@ -118,7 +120,11 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
       c.addTo(layer.current);
       markers.push(c);
     }
-    if (markers.length) {
+    // Reframe only when the person changes the metric or filters, or the first places appear.
+    // The page refreshes every few seconds while data loads; that must not undo the person's own zoom.
+    const fitKey = JSON.stringify([metric, f]);
+    if (markers.length && fitKey !== lastFit.current) {
+      lastFit.current = fitKey;
       // Frame the places that hold 90% of the number, so a few far-away visits do not zoom the map out.
       const sum = list.reduce((a, p) => a + p.m[metric], 0);
       let acc = 0;
@@ -128,10 +134,13 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
         return take;
       });
       const b = mod.latLngBounds(main.map((p) => [p.place.lat, p.place.lng] as [number, number]));
-      if (f.city && list.length === 1) map.current.setView(b.getCenter(), 11);
-      else map.current.fitBounds(b.pad(0.2), { maxZoom: 10 });
+      // A circle at a country or state centre stands for the whole area, so never zoom in past that area.
+      const zoom = maxZoomFor(main.map((p) => p.place.precision));
+      if (f.city && list.length === 1 && list[0]?.place.precision === "city") map.current.setView(b.getCenter(), 11);
+      else if (main.length === 1) map.current.setView(b.getCenter(), zoom);
+      else map.current.fitBounds(b.pad(0.2), { maxZoom: zoom });
     }
-  }, [ready, list, metric, isGa4, data.currency, f.city, t]);
+  }, [ready, list, metric, isGa4, data.currency, f, t]);
 
   const sel = "rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm";
   const ga4Off = data.ga4 && !data.ga4.hasData;
@@ -211,6 +220,15 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
         <div className="relative lg:col-span-2">
           <style>{".reach-tiles{filter:grayscale(1) brightness(1.06) contrast(.9)}"}</style>
           <div ref={mapEl} style={{ height }} className="z-0 w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-100" aria-label={t("Reach map")} />
+          {list.length > 0 && list.every((p) => p.place.precision === "country") && (
+            <div className="pointer-events-none absolute inset-x-0 top-2 z-[500] flex justify-center px-12" data-testid="map-country-only">
+              <p className="rounded-lg bg-white/95 px-3 py-2 text-center text-xs text-gray-700 shadow">
+                {offerMapSet
+                  ? t("Only countries are known so far: one circle is the whole country, drawn at its centre. Press \"Switch on map data\" above to see cities.")
+                  : t("Only countries are known so far: one circle is the whole country, drawn at its centre. Cities appear once the data has loaded.")}
+              </p>
+            </div>
+          )}
           {list.length === 0 && (
             <div className="pointer-events-none absolute inset-0 z-[500] flex items-center justify-center p-6 text-center">
               <p className="rounded-lg bg-white/90 px-4 py-3 text-sm text-gray-700 shadow">{all.length === 0 ? t("No places with this number in the period.") : t("Nothing here with these filters.")}</p>
