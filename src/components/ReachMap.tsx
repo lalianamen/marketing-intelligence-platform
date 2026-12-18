@@ -6,6 +6,9 @@ import type { Layer, LayerGroup, Map as LeafletMap } from "leaflet";
 import { useT } from "./I18nProvider";
 import { enableMapDataAction } from "@/app/app/dashboard-actions";
 import { fmtInt, fmtMoney, fmtNumber } from "@/lib/format";
+import { US_STATES } from "@/lib/rankPlaces";
+
+const STATE_CENTRES: Record<string, [number, number]> = Object.fromEntries(US_STATES.map((s) => [s.label, [s.lat, s.lng]]));
 import {
   filterOptions,
   grandTotal,
@@ -19,6 +22,7 @@ import {
   REACH_SOURCES,
   KIND_SOURCES,
   totalsByPlace,
+  rollUpRegions,
   type ReachMapKind,
   type ReachSource,
   type ReachFilter,
@@ -87,7 +91,12 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
   const [ready, setReady] = useState(false);
   const lastFit = useRef<string | null>(null);
 
-  const list = useMemo(() => totalsByPlace(srcData, f, metric), [srcData, f, metric]);
+  // Activity map: states first; picking a state shows its cities.
+  const byState = kind === "activity" && !f.region && !f.city;
+  const list = useMemo(() => {
+    const raw = totalsByPlace(srcData, f, metric);
+    return byState ? rollUpRegions(raw, metric, STATE_CENTRES) : raw;
+  }, [srcData, f, metric, byState]);
   const all = useMemo(() => totalsByPlace(srcData, { campaign: f.campaign }, metric), [srcData, f.campaign, metric]);
   const total = useMemo(() => grandTotal(list), [list]);
   const opts = useMemo(() => filterOptions(srcData, f), [srcData, f]);
@@ -164,8 +173,8 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
               color: colour,
               weight: 1,
               fillColor: colour,
-              fillOpacity: p.place.precision === "city" ? 0.55 : 0.25,
-              dashArray: p.place.precision === "city" ? undefined : "4 3",
+              fillOpacity: p.place.precision === "city" || byState ? 0.55 : 0.25,
+              dashArray: p.place.precision === "city" || byState ? undefined : "4 3",
             });
       const lines = src === "rank"
         ? [
@@ -215,7 +224,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
       });
       // Alaska and Hawaii are far away: frame the mainland when there are mainland points too.
       const mainland = list.filter((p) => !(p.place.country === "United States" && (p.place.lng < -129 || p.place.lat < 23)));
-      const framed = isAvg ? (mainland.length ? mainland : list) : main;
+      const framed = isAvg || byState ? (mainland.length ? mainland : list) : main;
       const b = mod.latLngBounds(framed.map((p) => [p.place.lat, p.place.lng] as [number, number]));
       // A circle at a country or state centre stands for the whole area, so never zoom in past that area.
       const zoom = maxZoomFor(framed.map((p) => p.place.precision));
@@ -223,7 +232,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
       else if (framed.length === 1) map.current.setView(b.getCenter(), zoom);
       else map.current.fitBounds(b.pad(0.2), { maxZoom: zoom });
     }
-  }, [ready, list, metric, sizeOf, isAvg, src, srcData, isGa4, data.currency, f, t]);
+  }, [ready, list, metric, sizeOf, isAvg, src, srcData, isGa4, data.currency, f, t, byState]);
 
   const sel = "rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm";
   const ga4Off = data.ga4 && !data.ga4.hasData;
@@ -377,6 +386,16 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
             {metric === "position" && <span>· {t("Circle size = impressions")}</span>}
           </div>
           {src === "rank" && <p className="mt-1 text-xs text-gray-500">{t("Weakest places first. Pick a place to advertise there.")}</p>}
+          {kind === "activity" && list.length > 0 && (
+            <p className="mt-1 text-xs text-gray-500" data-testid="map-level">
+              {byState ? t("By state. Click a state to see its cities.") : (
+                <>
+                  {t("Cities in {state}.", { state: f.region ?? f.city ?? "" })}{" "}
+                  <button type="button" className="text-brand-700 hover:underline" onClick={() => setF((x) => ({ campaign: x.campaign, country: x.country }))}>{t("← All states")}</button>
+                </>
+              )}
+            </p>
+          )}
           {(f.city || f.region || f.country) && list[0] && (
             <a
               href={`/app/studio?where=${encodeURIComponent(adPlace(list.length === 1 ? list[0].place : { country: f.country ?? "", region: f.region ?? "", city: f.city ?? "" }))}`}

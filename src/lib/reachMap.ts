@@ -153,6 +153,32 @@ export function totalsByPlace(data: Pick<ReachMapData, "places" | "rows">, f: Re
   return out.filter((t) => t.m[metric] > 0).sort((a, b) => b.m[sortBy] - a.m[sortBy]);
 }
 
+/** One circle per state (region): cities and state-level rows added up, drawn at the state's centre
+ * (US states from the bundled list, elsewhere the middle of its places weighted by the metric). Places with no state stay. */
+export function rollUpRegions(list: PlaceTotal[], metric: ReachMetric, centres: Record<string, [number, number]> = {}): PlaceTotal[] {
+  const groups = new Map<string, PlaceTotal[]>();
+  const out: PlaceTotal[] = [];
+  for (const t of list) {
+    if (!t.place.region) {
+      out.push(t);
+      continue;
+    }
+    const k = `${t.place.country}\u001f${t.place.region}`;
+    groups.set(k, [...(groups.get(k) ?? []), t]);
+  }
+  let i = 0;
+  for (const ts of groups.values()) {
+    const first = ts[0]!.place;
+    const m = grandTotal(ts);
+    const w = ts.reduce((a, t) => a + (t.m[AVERAGE_METRICS[metric] ?? metric] || 0), 0) || ts.length;
+    const at = (k: "lat" | "lng") => ts.reduce((a, t) => a + t.place[k] * ((t.m[AVERAGE_METRICS[metric] ?? metric] || 0) || (w === ts.length ? 1 : 0)), 0) / w;
+    const c = first.country === "United States" ? centres[first.region] : undefined;
+    out.push({ index: -1 - i++, m, place: { country: first.country, region: first.region, city: "", lat: c ? c[0] : at("lat"), lng: c ? c[1] : at("lng"), precision: "region" } });
+  }
+  const sortBy = metric === "position" ? "searchImpr" : metric;
+  return out.filter((t) => t.m[metric] > 0).sort((a, b) => b.m[sortBy] - a.m[sortBy]);
+}
+
 /** Sum of every metric over the given places. */
 export function grandTotal(list: PlaceTotal[]): Record<ReachMetric, number> {
   const out = zero();
