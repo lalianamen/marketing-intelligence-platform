@@ -340,7 +340,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <section className="space-y-4 rounded-xl border border-dashed border-brand-300 bg-brand-50/40 p-4 text-sm" data-testid="widget-gallery">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold">{t("Add a widget")}</h2>
-            <form action={dashboardAction}>{hidden({ op: "reset" })}<button className={btn}>{t("Back to standard widgets")}</button></form>
+            <div className="flex flex-wrap items-center gap-2">
+              <form action={dashboardAction}>{hidden({ op: "reset" })}<button className={btn}>{t("Back to standard widgets")}</button></form>
+              {/* Every change is saved at once; "Done" only leaves the editing view (also here, not only at the top). */}
+              <a href={`/app?p=${period}`} className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700" data-testid="customize-done">{t("Done")}</a>
+            </div>
           </div>
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {WIDGET_GALLERY.map((w) => (
