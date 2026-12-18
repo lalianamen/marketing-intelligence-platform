@@ -46,3 +46,21 @@ describe("buyer path in the universal block", () => {
     expect(b).toMatchObject({ type: "metric", chart: "journey", series: [] });
   });
 });
+
+describe("purchases by channel", () => {
+  it("adds up each channel and puts ad spend on the right channel", async () => {
+    const { channelTotals, spendChannel } = await import("@/lib/journey");
+    const rows = toJourneyRows([
+      { keys: ["facebook", "paid", "google", "organic"], values: [10, 2, 2, 200] },
+      { keys: ["google", "organic", "google", "organic"], values: [20, 1, 1, 50] },
+      { keys: ["chatgpt.com", "referral", "chatgpt.com", "referral"], values: [5, 1, 1, 30] },
+    ]);
+    const last = channelTotals(rows, "last");
+    expect(last[0]).toMatchObject({ channel: CHANNELS.googleSearch, m: { purchases: 3, revenue: 250, visits: 30 } });
+    expect(last[1]!.channel).toBe(CHANNELS.ai);
+    expect(channelTotals(rows, "first")[0]!.channel).toBe(CHANNELS.metaAds);
+    expect(spendChannel("meta_ads", "meta_ads")).toBe(CHANNELS.metaAds);
+    expect(spendChannel("google_ads", "google_ads")).toBe(CHANNELS.googleAds);
+    expect(spendChannel("csv", "tiktok")).toBe(CHANNELS.tiktokAds);
+  });
+});

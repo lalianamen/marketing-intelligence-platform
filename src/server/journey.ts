@@ -3,7 +3,7 @@ import { requireCompanyAccess, requireTab } from "./auth/authz";
 import type { Queryable } from "./db";
 import { getResourceForCompany, toDatasetRef } from "./registry/registry";
 import type { Warehouse, WarehouseProvider } from "./warehouse/types";
-import { toJourneyRows, type JourneyData } from "../lib/journey";
+import { spendChannel, toJourneyRows, type JourneyData } from "../lib/journey";
 
 // Buyer journey: the person's first source × the source of the visit, from GA4's own small set
 // (raw source "ga4_journey", switched on from the widget). Added up in the warehouse per source
@@ -20,7 +20,7 @@ export async function loadJourney(
 ): Promise<JourneyData> {
   await requireCompanyAccess(db, userId, companyId, "read");
   await requireTab(db, userId, companyId, ["dashboard", "analytics"]);
-  const empty = (status: JourneyData["status"]): JourneyData => ({ status, range, rows: [], currency: null, ga4: null, truncated: false });
+  const empty = (status: JourneyData["status"]): JourneyData => ({ status, range, rows: [], currency: null, spend: {}, ga4: null, truncated: false });
   const resource = await getResourceForCompany(db, companyId);
   if (!resource) return empty("no_dataset");
   if (resource.status !== "ready") return empty("preparing");
@@ -50,12 +50,19 @@ export async function loadJourney(
     wh.queryDaily(ref, range),
   ]);
   const rows = toJourneyRows(raw);
+  const spend: Record<string, number> = {};
+  for (const r of daily.rows) {
+    if (!r.spend) continue;
+    const ch = spendChannel(r.origin, r.source);
+    spend[ch] = (spend[ch] ?? 0) + r.spend;
+  }
   const currency = daily.rows.find((r) => r.origin === "ga4" && r.currency)?.currency ?? daily.rows.find((r) => r.currency)?.currency ?? null;
   return {
     status: "ready",
     range,
     rows,
     currency,
+    spend,
     ga4: { connectionId: ga4[0]!.id, setOn, hasData: raw.length > 0 },
     truncated: raw.length >= MAX_ROWS,
   };
