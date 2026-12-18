@@ -1,0 +1,255 @@
+"use client";
+
+import "leaflet/dist/leaflet.css";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CircleMarker, LayerGroup, Map as LeafletMap } from "leaflet";
+import { useT } from "./I18nProvider";
+import { fmtInt, fmtMoney, fmtNumber } from "@/lib/format";
+import {
+  filterOptions,
+  grandTotal,
+  placeLabel,
+  radiusFor,
+  REACH_METRICS,
+  totalsByPlace,
+  type ReachFilter,
+  type ReachMapData,
+  type ReachMetric,
+} from "@/lib/reachMap";
+
+// Interactive reach map: one circle per place (bigger = more), colour by metric, a click on a
+// circle or a row zooms to that city. Filters: country → state → city, and campaign.
+
+const COLOR: Record<ReachMetric, string> = {
+  visits: "#2563eb",
+  engaged: "#0891b2",
+  actions: "#d97706",
+  purchases: "#16a34a",
+  revenue: "#15803d",
+  adClicks: "#7c3aed",
+  impressions: "#6366f1",
+  spend: "#db2777",
+  leads: "#ea580c",
+  adPurchases: "#16a34a",
+  adRevenue: "#15803d",
+};
+
+export function ReachMap({ data, setupHref, height = 440 }: { data: ReachMapData; setupHref: string | null; height?: number }) {
+  const t = useT();
+  const available = REACH_METRICS.filter((m) => data.rows.some((r) => r.src === m.src && (r.m[m.id] ?? 0) > 0));
+  const [metric, setMetric] = useState<ReachMetric>(available[0]?.id ?? "visits");
+  const [f, setF] = useState<ReachFilter>({});
+  const mapEl = useRef<HTMLDivElement>(null);
+  const map = useRef<LeafletMap | null>(null);
+  const layer = useRef<LayerGroup | null>(null);
+  const L = useRef<typeof import("leaflet") | null>(null);
+  const [ready, setReady] = useState(false);
+
+  const list = useMemo(() => totalsByPlace(data, f, metric), [data, f, metric]);
+  const all = useMemo(() => totalsByPlace(data, { campaign: f.campaign }, metric), [data, f.campaign, metric]);
+  const total = useMemo(() => grandTotal(list), [list]);
+  const opts = useMemo(() => filterOptions(data, f), [data, f]);
+  const def = REACH_METRICS.find((m) => m.id === metric)!;
+  const fmt = (v: number, id: ReachMetric = metric) => (REACH_METRICS.find((m) => m.id === id)?.money ? fmtMoney(v, data.currency) : fmtInt(v));
+  const isGa4 = def.src === "ga4";
+
+  // Leaflet needs the browser: load it after the first render.
+  useEffect(() => {
+    let off = false;
+    void import("leaflet").then((mod) => {
+      if (off || !mapEl.current || map.current) return;
+      L.current = mod;
+      const m = mod.map(mapEl.current, { scrollWheelZoom: false, worldCopyJump: true }).setView([37.5, -96], 4);
+      // OpenStreetMap's own tiles: free, no key, attribution required (tile usage policy: normal browser use).
+      // Shown in soft grey so the circles stand out.
+      mod.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        className: "reach-tiles",
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · <a href="https://www.geonames.org">GeoNames</a>',
+      }).addTo(m);
+      layer.current = mod.layerGroup().addTo(m);
+      map.current = m;
+      setReady(true);
+    });
+    return () => {
+      off = true;
+      map.current?.remove();
+      map.current = null;
+    };
+  }, []);
+
+  // Circles for the filtered places; the view follows the filter.
+  useEffect(() => {
+    const mod = L.current;
+    if (!ready || !mod || !map.current || !layer.current) return;
+    layer.current.clearLayers();
+    const max = list[0]?.m[metric] ?? 0;
+    const markers: CircleMarker[] = [];
+    for (const p of [...list].reverse()) {
+      const v = p.m[metric];
+      const c = mod.circleMarker([p.place.lat, p.place.lng], {
+        radius: radiusFor(v, max),
+        color: COLOR[metric],
+        weight: 1,
+        fillColor: COLOR[metric],
+        fillOpacity: p.place.precision === "city" ? 0.45 : 0.18,
+        dashArray: p.place.precision === "city" ? undefined : "4 3",
+      });
+      const lines = isGa4
+        ? [
+            `${t("Visits")}: ${fmtInt(p.m.visits)}`,
+            `${t("Leads and actions")}: ${fmtInt(p.m.actions)}`,
+            p.m.purchases ? `${t("Purchases")}: ${fmtInt(p.m.purchases)}` : "",
+            p.m.revenue ? `${t("Revenue")}: ${fmtMoney(p.m.revenue, data.currency)}` : "",
+            p.m.visits ? `${t("Actions per 100 visits")}: ${fmtNumber((p.m.actions / p.m.visits) * 100, 1)}` : "",
+          ]
+        : [
+            `${t("Ad clicks")}: ${fmtInt(p.m.adClicks)}`,
+            `${t("Ad impressions")}: ${fmtInt(p.m.impressions)}`,
+            p.m.spend ? `${t("Ad spend")}: ${fmtMoney(p.m.spend, data.currency)}` : "",
+            p.m.leads ? `${t("Ad leads")}: ${fmtInt(p.m.leads)}` : "",
+          ];
+      const where = p.place.precision === "city" ? "" : `<br><i>${t(p.place.precision === "region" ? "Shown at the centre of the state" : "Shown at the centre of the country")}</i>`;
+      const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+      c.bindTooltip(`<b>${esc(placeLabel(p.place))}</b><br>${lines.filter(Boolean).map(esc).join("<br>")}${where}`, { sticky: true });
+      c.on("click", () => setF((x) => ({ ...x, country: p.place.country, region: p.place.region || undefined, city: p.place.city || undefined })));
+      c.addTo(layer.current);
+      markers.push(c);
+    }
+    if (markers.length) {
+      // Frame the places that hold 90% of the number, so a few far-away visits do not zoom the map out.
+      const sum = list.reduce((a, p) => a + p.m[metric], 0);
+      let acc = 0;
+      const main = list.filter((p) => {
+        const take = acc < sum * 0.9;
+        acc += p.m[metric];
+        return take;
+      });
+      const b = mod.latLngBounds(main.map((p) => [p.place.lat, p.place.lng] as [number, number]));
+      if (f.city && list.length === 1) map.current.setView(b.getCenter(), 11);
+      else map.current.fitBounds(b.pad(0.2), { maxZoom: 10 });
+    }
+  }, [ready, list, metric, isGa4, data.currency, f.city, t]);
+
+  const sel = "rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm";
+  const ga4Off = data.ga4 && !data.ga4.hasData;
+  const filtered = Boolean(f.country || f.region || f.city || f.campaign);
+
+  return (
+    <div className="space-y-3" data-testid="reach-map">
+      <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t("Show on the map")}>
+        {(available.length ? available : REACH_METRICS.slice(0, 1)).map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            role="radio"
+            aria-checked={m.id === metric}
+            title={t(m.hint)}
+            onClick={() => setMetric(m.id)}
+            className={`rounded-full px-3 py-1 text-sm ring-1 ${m.id === metric ? "bg-gray-900 text-white ring-gray-900" : "bg-white text-gray-700 ring-gray-300 hover:bg-gray-50"}`}
+          >
+            <span className="mr-1.5 inline-block h-2 w-2 rounded-full align-middle" style={{ background: COLOR[m.id] }} />
+            {t(m.label)}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-end gap-2 text-xs text-gray-600">
+        <label>{t("Country")}
+          <select className={`${sel} mt-0.5 block`} value={f.country ?? ""} onChange={(e) => setF((x) => ({ campaign: x.campaign, country: e.target.value || undefined }))} data-testid="map-country">
+            <option value="">{t("All")}</option>
+            {opts.countries.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+        <label>{t("State / region")}
+          <select className={`${sel} mt-0.5 block`} value={f.region ?? ""} onChange={(e) => setF((x) => ({ campaign: x.campaign, country: x.country, region: e.target.value || undefined }))} data-testid="map-region">
+            <option value="">{t("All")}</option>
+            {opts.regions.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+        <label>{t("City")}
+          <select className={`${sel} mt-0.5 block max-w-56`} value={f.city ?? ""} onChange={(e) => setF((x) => ({ ...x, city: e.target.value || undefined }))} data-testid="map-city">
+            <option value="">{t("All")}</option>
+            {opts.cities.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+        {opts.campaigns.length > 1 && (
+          <label>{t("Campaign")}
+            <select className={`${sel} mt-0.5 block max-w-64`} value={f.campaign ?? ""} onChange={(e) => setF((x) => ({ ...x, campaign: e.target.value || undefined }))} data-testid="map-campaign">
+              <option value="">{t("All")}</option>
+              {opts.campaigns.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+        )}
+        {filtered && (
+          <button type="button" onClick={() => setF({})} className="rounded-lg px-2 py-1 text-sm text-brand-700 hover:underline">{t("Reset")}</button>
+        )}
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-3">
+        <div className="relative lg:col-span-2">
+          <style>{".reach-tiles{filter:grayscale(1) brightness(1.06) contrast(.9)}"}</style>
+          <div ref={mapEl} style={{ height }} className="z-0 w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-100" aria-label={t("Reach map")} />
+          {list.length === 0 && (
+            <div className="pointer-events-none absolute inset-0 z-[500] flex items-center justify-center p-6 text-center">
+              <p className="rounded-lg bg-white/90 px-4 py-3 text-sm text-gray-700 shadow">{all.length === 0 ? t("No places with this number in the period.") : t("Nothing here with these filters.")}</p>
+            </div>
+          )}
+        </div>
+        <div className="min-w-0">
+          <p className="text-sm text-gray-600">
+            {t(def.label)}{filtered ? ` · ${t("filtered")}` : ""}
+          </p>
+          <p className="text-2xl font-semibold text-gray-900" data-testid="map-total">{fmt(total[metric])}</p>
+          {isGa4 && total.visits > 0 && (
+            <p className="text-xs text-gray-500">
+              {t("{a} leads and actions from {v} visits", { a: fmtInt(total.actions), v: fmtInt(total.visits) })}
+              {total.revenue ? ` · ${fmtMoney(total.revenue, data.currency)}` : ""}
+            </p>
+          )}
+          <div className="mt-2 max-h-[360px] overflow-auto">
+            <table className="w-full text-sm" data-testid="map-table">
+              <thead>
+                <tr className="text-left text-xs text-gray-500">
+                  <th className="py-1 pr-2 font-medium">{t("City or area")}</th>
+                  <th className="py-1 pr-2 text-right font-medium">{t(def.label)}</th>
+                  {isGa4 && metric !== "actions" && <th className="py-1 text-right font-medium" title={t("Leads and actions per 100 visits")}>{t("Actions")}</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {list.slice(0, 50).map((p) => (
+                  <tr key={p.index} className="cursor-pointer border-t border-gray-100 hover:bg-gray-50" onClick={() => setF((x) => ({ ...x, country: p.place.country, region: p.place.region || undefined, city: p.place.city || undefined }))}>
+                    <td className="py-1 pr-2">
+                      {placeLabel(p.place)}
+                      {p.place.precision !== "city" && <span className="ml-1 text-xs text-gray-400" title={t("Exact city unknown")}>≈</span>}
+                    </td>
+                    <td className="py-1 pr-2 text-right tabular-nums">{fmt(p.m[metric])}</td>
+                    {isGa4 && metric !== "actions" && <td className="py-1 text-right tabular-nums">{fmtInt(p.m.actions)}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {list.length > 50 && <p className="mt-1 text-xs text-gray-500">{t("Top 50 of {n} places. Narrow the filters to see the rest.", { n: list.length })}</p>}
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-1 text-xs text-gray-500">
+        {ga4Off && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900" data-testid="map-enable-location">
+            {data.ga4!.locationOn
+              ? t("Location is switched on in GA4. The map fills in after the next load, or reload past days on the connector page.")
+              : t("To see visits and leads by city, switch on \"Location and language\" in the GA4 connector, then reload past days.")}{" "}
+            {setupHref && <a className="font-medium underline" href={setupHref}>{t("Open GA4 setup")}</a>}
+          </p>
+        )}
+        {!data.ga4 && <p>{t("Connect Google Analytics (GA4) to see visits, leads and purchases by city.")}</p>}
+        {data.meta && !data.meta.hasData && <p>{t("Facebook / Instagram ads appear by country when the \"Country\" breakdown is switched on in the Meta Ads connector.")}</p>}
+        {data.ga4?.hasData ? (
+          <p>{t("GA4 places people by their internet connection (city level, not street). Circles with a dashed edge are placed at the centre of the state or country because the city is unknown.")}</p>
+        ) : null}
+        {data.truncated && <p>{t("Very many places: the smallest ones are not shown. Choose a shorter period.")}</p>}
+      </div>
+    </div>
+  );
+}

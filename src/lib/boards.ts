@@ -18,9 +18,10 @@ export interface BlockSeries {
 /**
  * Block kinds. metric: numbers / charts from series. overview: the classic summary cards.
  * Dashboard widgets: hero ("spent on ads → money back", series[0] = spent, series[1] = got back),
- * goal (series[0] against `target`), note (the agency's own text), sources (channels table).
+ * goal (series[0] against `target`), note (the agency's own text), sources (channels table),
+ * map (reach map: where visitors, leads and buyers are).
  */
-export type BlockType = "metric" | "overview" | "hero" | "goal" | "note" | "sources";
+export type BlockType = "metric" | "overview" | "hero" | "goal" | "note" | "sources" | "map";
 export type BlockWidth = "quarter" | "third" | "half" | "full";
 
 export interface Block {
@@ -50,7 +51,7 @@ export const MAX_SERIES = 6;
 export const MAX_BOARDS = 30;
 
 const CHARTS: ChartKind[] = ["number", "line", "bar", "columns", "table"];
-const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources"];
+const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources", "map"];
 const WIDTHS: BlockWidth[] = ["quarter", "third", "half", "full"];
 /** Blocks that need at least one valid series. */
 const NEEDS_SERIES: BlockType[] = ["metric", "hero", "goal"];
@@ -123,6 +124,9 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
 // will supply their own list in this same shape.
 // ---------------------------------------------------------------------------
 
+/** Reach map widget: where visitors, leads and buyers are, with filters by place. */
+export const REACH_MAP_BLOCK: Omit<Block, "id"> = { type: "map", title: "Reach map", series: [], chart: "number", grain: "day", compare: false, width: "full" };
+
 export function dashboardTemplate(_businessType?: string | null): Omit<Block, "id">[] {
   return [
     { type: "hero", title: "Spent on ads → money back", series: [{ expr: "x.ad_spend" }, { expr: "x.revenue" }], chart: "number", grain: "day", compare: true, width: "full" },
@@ -135,6 +139,7 @@ export function dashboardTemplate(_businessType?: string | null): Omit<Block, "i
     m("Search clicks: Google and Bing", ["gsc.clicks", "bing.clicks"], "line", { width: "half" }),
     { type: "sources", title: "Where the money came from", series: [], chart: "table", grain: "day", compare: false, width: "half" },
     { type: "note", title: "What we did this month", series: [], chart: "number", grain: "day", compare: false, width: "half", text: "" },
+    REACH_MAP_BLOCK,
   ];
 }
 
@@ -155,6 +160,7 @@ export const WIDGET_GALLERY: { key: string; title: string; hint: string; block: 
   { key: "visits", title: "Website visits", hint: "GA4 visits per day.", block: dashboardTemplate()[6]! },
   { key: "search", title: "Search clicks", hint: "Google and Bing.", block: dashboardTemplate()[7]! },
   { key: "sources", title: "Channels table", hint: "Spend, leads and money back by channel.", block: dashboardTemplate()[8]! },
+  { key: "map", title: "Reach map", hint: "Where visitors, leads and buyers are: map with filters by country, state, city.", block: REACH_MAP_BLOCK },
   { key: "note", title: "Agency note", hint: "Your text: what was done, plans.", block: dashboardTemplate()[9]! },
 ];
 

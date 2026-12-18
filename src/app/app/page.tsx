@@ -21,6 +21,8 @@ import { getT } from "@/server/i18n";
 import type { TFunction } from "@/lib/i18n";
 import type { PeriodSummary } from "@/lib/kpi";
 import { dashboardAction, saveResultsAction } from "./dashboard-actions";
+import { loadReachMap } from "@/server/reachMap";
+import { ReachMap } from "@/components/ReachMap";
 
 // The company's home: a dashboard the agency builds from widgets ("spent on ads → money back",
 // sales, leads, charts, a goal, a note), so the client sees the result of the work at a glance.
@@ -184,6 +186,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const data = space.status === "ready" ? await loadBoardData(db, (p) => getWarehouse(p, cfg), ctx.userId, company.id, range, dash.blocks) : null;
   const needsSources = dash.blocks.some((b) => b.type === "sources");
   const overview = needsSources && space.status === "ready" ? await loadAnalytics(ctx.userId, company, { from: range.from, to: range.to }) : null;
+  const needsMap = dash.blocks.some((b) => b.type === "map");
+  const reach = needsMap && data?.status === "ready" ? await loadReachMap(db, (p) => getWarehouse(p, cfg), ctx.userId, company.id, range) : null;
   const results = canEdit ? await listResults(db, ctx.userId, company.id) : [];
   const busy = space.status === "pending" || space.status === "preparing" || conns.runs.some((r) => r.status === "queued" || r.status === "running");
 
@@ -281,6 +285,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                   <Hero r={r} t={t} catalog={catalogMap} />
                 ) : b.type === "goal" ? (
                   <Goal r={r} t={t} canEdit={canEdit} />
+                ) : b.type === "map" ? (
+                  reach ? <ReachMap data={reach} setupHref={reach.ga4 && canEdit && seeConnectors ? `/app/connections/${reach.ga4.connectionId}#setup` : null} /> : null
                 ) : b.type === "sources" ? (
                   <Sources current={overview?.data.current ?? null} t={t} />
                 ) : b.type === "note" ? (
@@ -290,7 +296,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 ) : (
                   <BlockView r={r} />
                 )}
-                {edit && (b.type === "note" || b.type === "goal" || b.type === "metric" || b.type === "hero" || b.type === "sources") && (
+                {edit && (b.type === "note" || b.type === "goal" || b.type === "metric" || b.type === "hero" || b.type === "sources" || b.type === "map") && (
                   <form action={dashboardAction} className="mt-3 space-y-2 border-t border-gray-200 pt-3 text-gray-900">
                     {hidden({ op: "edit", block_id: b.id })}
                     <label className="block text-xs text-gray-600">{t("Title")}

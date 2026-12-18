@@ -247,7 +247,7 @@ export function computeBlock(block: Block, loaded: Loaded, range: { from: string
   }
   const ok = (s: SeriesResult) => s.missing.length === 0;
   const available =
-    block.type === "overview" || block.type === "note" || block.type === "sources"
+    block.type === "overview" || block.type === "note" || block.type === "sources" || block.type === "map"
       ? true
       : block.type === "hero"
         ? series.length >= 2 && ok(series[0]!) && ok(series[1]!)
