@@ -293,7 +293,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 ) : b.type === "goal" ? (
                   <Goal r={r} t={t} canEdit={canEdit} />
                 ) : b.type === "map" ? (
-                  reach && data?.status === "ready" ? <ReachMap data={reach} setupHref={reach.ga4 && canEdit && seeConnectors ? `/app/connections/${reach.ga4.connectionId}#setup` : null} /> : null
+                  reach && data?.status === "ready" ? (
+                    <div id="map">
+                      <ReachMap data={reach} setupHref={reach.ga4 && canEdit && seeConnectors ? `/app/connections/${reach.ga4.connectionId}#history` : null} enable={canEdit ? { companyId: company.id, period } : null} />
+                    </div>
+                  ) : null
                 ) : b.type === "sources" ? (
                   <Sources current={overview?.data.current ?? null} t={t} />
                 ) : b.type === "note" ? (

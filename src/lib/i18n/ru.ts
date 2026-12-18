@@ -2044,4 +2044,10 @@ export const ru: Dictionary = {
   "Shown at the centre of the state": "Показано в центре штата",
   "Shown at the centre of the country": "Показано в центре страны",
   "Where visitors, leads and buyers are: map with filters by country, state, city.": "Где посетители, заявки и покупатели: карта с фильтрами по стране, штату, городу.",
+  "Switch on the map's own GA4 data: visits, leads and purchases by city for every day, separately from the GA4 table (its column limit does not apply). The last 90 days load right away.": "Включите собственные данные карты из GA4: визиты, заявки и покупки по городам за каждый день, отдельно от таблицы GA4 (её лимит столбцов не мешает). Последние 90 дней загрузятся сразу.",
+  "Switch on map data": "Включить данные для карты",
+  "The agency can switch this on.": "Включить может агентство.",
+  "Map data switched on. The last 90 days are loading; the map fills in within a few minutes.": "Данные для карты включены. Загружаются последние 90 дней; карта заполнится за несколько минут.",
+  "Map data is on, but loading past days did not start. Use Load history on the GA4 connector.": "Данные для карты включены, но загрузка прошлых дней не началась. Нажмите «Загрузить историю» в коннекторе GA4.",
+  "Only the owner, admins and editors can switch on map data.": "Включать данные для карты могут только владелец, администраторы и редакторы.",
 };

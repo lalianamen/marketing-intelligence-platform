@@ -85,6 +85,25 @@ describe("GA4 connector with the export", () => {
   });
 });
 
+describe("GA4 reach map set", () => {
+  it("loads its own small set for every day, stored apart and not counted on the dashboard", async () => {
+    const mapRow = { dimensionValues: ["20261118", "hvac", "United States", "California", "Glendale"].map((value) => ({ value })), metricValues: ["4", "1", "0", "0", "3"].map((value) => ({ value })) };
+    const f = vi.fn()
+      .mockResolvedValueOnce(json(200, { access_token: "ya29" }))
+      .mockResolvedValueOnce(json(200, { rowCount: 0, metadata: {}, rows: [] }))
+      .mockResolvedValueOnce(json(200, { access_token: "ya29" }))
+      .mockResolvedValueOnce(json(200, { rowCount: 1, metadata: {}, rows: [mapRow] }));
+    const c = new Ga4Connector({ clientId: "id", clientSecret: "s", fetch: f });
+    const out = await c.fetchDaily({ ...ctx, window: { from: "2026-11-18", to: "2026-11-18" }, options: { ga4Map: true } });
+    const body = JSON.parse((f.mock.calls[3]![1] as RequestInit).body as string);
+    expect(body.dimensions.map((d: { name: string }) => d.name)).toEqual(["date", "sessionCampaignName", "country", "region", "city"]);
+    const map = out.records.filter((r) => r.rawSource === "ga4_map");
+    expect(map).toHaveLength(1);
+    expect(map[0]!.role).toBe("table");
+    expect(map[0]!.raw).toMatchObject({ city: "Glendale", sessions: "4" });
+  });
+});
+
 describe("GA4 Admin API requests", () => {
   it("adds the service account as Editor and creates a daily export link without advertising ids", async () => {
     const f = vi.fn().mockResolvedValueOnce(json(200, { name: "properties/1/accessBindings/abc" })).mockResolvedValueOnce(json(200, { name: "properties/1/bigQueryLinks/x", project: "projects/42" }));

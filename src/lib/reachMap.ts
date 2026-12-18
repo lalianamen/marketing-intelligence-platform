@@ -29,7 +29,7 @@ export interface ReachMapData {
   places: ReachPlace[];
   rows: ReachRow[];
   currency: string | null;
-  ga4: { connectionId: string; locationOn: boolean; hasData: boolean; unplacedVisits: number } | null;
+  ga4: { connectionId: string; locationOn: boolean; mapSet: boolean; hasData: boolean; unplacedVisits: number } | null;
   meta: { connectionId: string; locationOn: boolean; hasData: boolean } | null;
   truncated: boolean;
 }

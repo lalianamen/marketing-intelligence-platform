@@ -1,5 +1,5 @@
 import { GA4_SCOPE, type FetchLike, postJson, refreshAccessToken } from "./google";
-import { GA4_MAX_DIMENSIONS, GA4_MAX_METRICS, ga4FitFields, ga4Fields, ga4SelectionProblem } from "../../lib/ga4Catalog";
+import { GA4_MAP_FIELDS, GA4_MAX_DIMENSIONS, GA4_MAX_METRICS, ga4FitFields, ga4Fields, ga4SelectionProblem } from "../../lib/ga4Catalog";
 import { type Connector, ConnectorError, type FetchContext, type FetchResult, type ProviderDailyRecord, type SourceTotals } from "./types";
 
 // GA4 LIVE connector — Google Analytics Data API v1beta `runReport`.
@@ -105,6 +105,27 @@ export class Ga4Connector implements Connector {
         }
         notes.push(...r.notes);
         if (!r.complete) complete = false;
+      }
+    }
+    // The reach map's own set (switched on from the map): place × campaign × day, every day.
+    if (ctx.options?.ga4Map) {
+      const asMap = (r: ProviderDailyRecord): ProviderDailyRecord => ({ ...r, role: "table", rawSource: "ga4_map", rawKey: `map\u001f${r.rawKey ?? ""}` });
+      if (exportPart) {
+        const rows = await exp!.query(exportPart, GA4_MAP_FIELDS);
+        apiCalls += 1;
+        for (const values of rows) records.push(asMap(this.toRecord(values, GA4_MAP_FIELDS, ctx, null, ctx.companyTimezone)));
+      }
+      if (apiParts.length) {
+        const f = this.cfg.fetch ?? fetch;
+        const accessToken = await refreshAccessToken(this.cfg, ctx.credentials.refreshToken);
+        apiCalls += 1;
+        for (const part of apiParts) {
+          const r = await this.fetchApi(f, accessToken, ctx, GA4_MAP_FIELDS, part);
+          apiCalls += r.apiCalls;
+          records.push(...r.records.map(asMap));
+          notes.push(...r.notes);
+          if (!r.complete) complete = false;
+        }
       }
     }
     return { records, apiCalls, complete, notes };
