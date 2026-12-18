@@ -47,6 +47,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
   const layer = useRef<LayerGroup | null>(null);
   const L = useRef<typeof import("leaflet") | null>(null);
   const [ready, setReady] = useState(false);
+  const lastFit = useRef<string | null>(null);
 
   const list = useMemo(() => totalsByPlace(data, f, metric), [data, f, metric]);
   const all = useMemo(() => totalsByPlace(data, { campaign: f.campaign }, metric), [data, f.campaign, metric]);
@@ -119,7 +120,11 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
       c.addTo(layer.current);
       markers.push(c);
     }
-    if (markers.length) {
+    // Reframe only when the person changes the metric or filters, or the first places appear.
+    // The page refreshes every few seconds while data loads; that must not undo the person's own zoom.
+    const fitKey = JSON.stringify([metric, f]);
+    if (markers.length && fitKey !== lastFit.current) {
+      lastFit.current = fitKey;
       // Frame the places that hold 90% of the number, so a few far-away visits do not zoom the map out.
       const sum = list.reduce((a, p) => a + p.m[metric], 0);
       let acc = 0;
@@ -135,7 +140,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
       else if (main.length === 1) map.current.setView(b.getCenter(), zoom);
       else map.current.fitBounds(b.pad(0.2), { maxZoom: zoom });
     }
-  }, [ready, list, metric, isGa4, data.currency, f.city, t]);
+  }, [ready, list, metric, isGa4, data.currency, f, t]);
 
   const sel = "rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm";
   const ga4Off = data.ga4 && !data.ga4.hasData;
