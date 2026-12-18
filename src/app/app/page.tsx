@@ -196,7 +196,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const wh = await cachedWarehouseFor(db, company.id, (p) => getWarehouse(p, cfg));
   const needsSources = dash.blocks.some((b) => b.type === "sources");
   const needsMap = dash.blocks.some((b) => b.type === "map" || b.type === "reach");
-  const needsJourney = dash.blocks.some((b) => b.type === "metric" && b.chart === "journey");
+  const needsJourney = dash.blocks.some((b) => b.type === "metric" && (b.chart === "journey" || b.chart === "channels"));
   const [data, overview, reach, journey, results] = await Promise.all([
     ready ? loadBoardData(db, wh, ctx.userId, company.id, range, dash.blocks) : null,
     needsSources && ready ? loadAnalytics(ctx.userId, company, { from: range.from, to: range.to }, wh) : null,
@@ -288,10 +288,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                     <form action={dashboardAction}>{hidden({ op: "remove", block_id: b.id })}<button className={`${btn} text-red-700`} data-testid="remove-widget">{t("Remove")}</button></form>
                   )}
                 </div>
-                {b.type === "metric" && b.chart === "journey" ? (
+                {b.type === "metric" && (b.chart === "journey" || b.chart === "channels") ? (
                   journey ? (
                     <div id="journey">
-                      <JourneyView data={journey} enable={canEdit ? { companyId: company.id, period } : null} />
+                      <JourneyView data={journey} mode={b.chart === "channels" ? "channels" : "path"} enable={canEdit ? { companyId: company.id, period } : null} />
                     </div>
                   ) : null
                 ) : b.type === "metric" && b.series.length === 0 ? (

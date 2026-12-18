@@ -153,7 +153,7 @@ function universalBlock(json: string): Omit<Block, "id"> {
     const label = String(s?.label ?? "").trim().slice(0, 60);
     series.push(label ? { expr, label } : { expr });
   }
-  const chart = (["number", "line", "bar", "columns", "share", "table", "journey"] as ChartKind[]).find((c) => c === raw.chart) ?? "line";
+  const chart = (["number", "line", "bar", "columns", "share", "table", "journey", "channels"] as ChartKind[]).find((c) => c === raw.chart) ?? "line";
   const grain = (["day", "week", "month"] as Grain[]).find((g) => g === raw.grain) ?? "week";
   const width = WIDTH_CYCLE.find((w) => w === raw.width) ?? "half";
   return { type: "metric", title: String(raw.title ?? "").trim().slice(0, 80) || "My block", series, chart, grain, compare: Boolean(raw.compare), width, own };
