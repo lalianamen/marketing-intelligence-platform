@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { countryCode, placeOf } from "@/server/geo/places";
-import { filterOptions, grandTotal, placeLabel, radiusFor, maxZoomFor, positionBand, totalsByPlace, KIND_SOURCES, type ReachMapData } from "@/lib/reachMap";
+import { filterOptions, grandTotal, placeLabel, radiusFor, maxZoomFor, positionBand, totalsByPlace, rollUpRegions, KIND_SOURCES, type ReachMapData } from "@/lib/reachMap";
 import { ACTIVITY_MAP_BLOCK, REACH_MAP_BLOCK, sanitizeBlocks, WIDGET_GALLERY } from "@/lib/boards";
 
 describe("place lookup", () => {
@@ -111,5 +111,24 @@ describe("search position", () => {
   });
   it("colours positions by band", () => {
     expect([1, 3, 3.1, 10, 10.5].map(positionBand)).toEqual(["top", "top", "page1", "page1", "far"]);
+  });
+});
+
+describe("activity map by state", () => {
+  it("adds cities up into one circle per state at the state's centre", () => {
+    const place = (city: string, region: string, lat: number, lng: number) => ({ country: "United States", region, city, lat, lng, precision: "city" as const });
+    const data = {
+      places: [place("Los Angeles", "California", 34, -118), place("Glendale", "California", 34.1, -118.2), place("Phoenix", "Arizona", 33.4, -112), { country: "Canada", region: "", city: "", lat: 56, lng: -106, precision: "country" as const }],
+      rows: [
+        { p: 0, src: "ga4" as const, campaign: "", m: { visits: 10 } },
+        { p: 1, src: "ga4" as const, campaign: "", m: { visits: 5 } },
+        { p: 2, src: "ga4" as const, campaign: "", m: { visits: 3 } },
+        { p: 3, src: "ga4" as const, campaign: "", m: { visits: 1 } },
+      ],
+    };
+    const states = rollUpRegions(totalsByPlace(data, {}, "visits"), "visits", { California: [36.1, -119.7] });
+    expect(states.map((s) => [s.place.region || s.place.country, s.m.visits])).toEqual([["California", 15], ["Arizona", 3], ["Canada", 1]]);
+    expect(states[0]!.place).toMatchObject({ city: "", precision: "region", lat: 36.1, lng: -119.7 });
+    expect(states[1]!.place.lat).toBeCloseTo(33.4);
   });
 });
