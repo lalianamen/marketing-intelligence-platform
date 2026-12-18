@@ -2046,6 +2046,8 @@ export const ru: Dictionary = {
   "Where visitors, leads and buyers are: map with filters by country, state, city.": "Где посетители, заявки и покупатели: карта с фильтрами по стране, штату, городу.",
   "Switch on the map's own GA4 data: visits, leads and purchases by city for every day, separately from the GA4 table (its column limit does not apply). The last 90 days load right away.": "Включите собственные данные карты из GA4: визиты, заявки и покупки по городам за каждый день, отдельно от таблицы GA4 (её лимит столбцов не мешает). Последние 90 дней загрузятся сразу.",
   "Switch on map data": "Включить данные для карты",
+  "Only countries are known so far: one circle is the whole country, drawn at its centre. Press \"Switch on map data\" above to see cities.": "Пока известны только страны: один круг = вся страна, он нарисован в её центре. Нажмите «Включить данные для карты» выше, чтобы увидеть города.",
+  "Only countries are known so far: one circle is the whole country, drawn at its centre. Cities appear once the data has loaded.": "Пока известны только страны: один круг = вся страна, он нарисован в её центре. Города появятся, когда данные загрузятся.",
   "The agency can switch this on.": "Включить может агентство.",
   "Map data switched on. The last 90 days are loading; the map fills in within a few minutes.": "Данные для карты включены. Загружаются последние 90 дней; карта заполнится за несколько минут.",
   "Map data is on, but loading past days did not start. Use Load history on the GA4 connector.": "Данные для карты включены, но загрузка прошлых дней не началась. Нажмите «Загрузить историю» в коннекторе GA4.",

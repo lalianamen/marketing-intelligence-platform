@@ -114,3 +114,10 @@ export function radiusFor(value: number, max: number, minPx = 5, maxPx = 34): nu
   if (value <= 0 || max <= 0) return 0;
   return minPx + (maxPx - minPx) * Math.sqrt(value / max);
 }
+
+/** Deepest zoom for framing places: a country-centre circle means the whole country, a state-centre circle the whole state. */
+export function maxZoomFor(precisions: Array<ReachPlace["precision"]>): number {
+  if (precisions.includes("country")) return 4;
+  if (precisions.includes("region")) return 6;
+  return 10;
+}
