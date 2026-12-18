@@ -1,4 +1,5 @@
 import { tk } from "./i18n";
+import { keywordLang } from "./rankLang";
 
 // Reach map data (shared by the server loader and the map in the browser) and the filtering
 // and adding up the map does. Kept free of server code so it can be tested and run in the browser.
@@ -106,6 +107,15 @@ export interface ReachFilter {
   region?: string;
   city?: string;
   campaign?: string;
+  /** Google position searches in one language (en, es, ru). */
+  lang?: string;
+}
+
+/** A row passes the search and language filters. */
+export function matchesSearch(campaign: string, f: ReachFilter): boolean {
+  if (f.campaign && campaign !== f.campaign) return false;
+  if (f.lang && keywordLang(campaign) !== f.lang) return false;
+  return true;
 }
 
 export interface PlaceTotal {
@@ -141,7 +151,7 @@ export function totalsByPlace(data: Pick<ReachMapData, "places" | "rows">, f: Re
   for (const r of data.rows) {
     const place = data.places[r.p];
     if (!place || !matchesPlace(place, f)) continue;
-    if (f.campaign && r.campaign !== f.campaign) continue;
+    if (!matchesSearch(r.campaign, f)) continue;
     let t = by.get(r.p);
     if (!t) by.set(r.p, (t = { place, index: r.p, m: zero() }));
     for (const [k, v] of Object.entries(r.m)) t.m[k as ReachMetric] += Number(v) || 0;
@@ -196,7 +206,8 @@ export function filterOptions(data: Pick<ReachMapData, "places" | "rows">, f: Re
     countries: uniq(ps.map((p) => p.country)),
     regions: uniq(ps.filter((p) => !f.country || p.country === f.country).map((p) => p.region)),
     cities: uniq(ps.filter((p) => (!f.country || p.country === f.country) && (!f.region || p.region === f.region)).map((p) => p.city)),
-    campaigns: uniq(data.rows.map((r) => r.campaign)),
+    campaigns: uniq(data.rows.filter((r) => !f.lang || keywordLang(r.campaign) === f.lang).map((r) => r.campaign)),
+    langs: uniq(data.rows.map((r) => keywordLang(r.campaign))),
   };
 }
 

@@ -1,5 +1,7 @@
 // Places for Google position checks. Kept free of server code (used by the settings form too).
 
+import { joinLang, splitLang } from "./rankLang";
+
 export interface RankPlace {
   /** "city:los angeles|ca" or "zip:90012". */
   key: string;
@@ -109,11 +111,13 @@ export function monthlyCost(keywords: number, places: number, depth: number, eve
   return keywords * places * pages * DFS_PRICE_PER_PAGE * (30.4 / Math.max(1, everyDays));
 }
 
-/** Search queries typed one per line (or comma-separated), cleaned and de-duplicated. */
+/** Search queries typed one per line (or comma-separated), cleaned and de-duplicated. "es: …" marks the language by hand (rankLang). */
 export function parseKeywords(text: string): string[] {
   const out: string[] = [];
   for (const raw of text.split(/[\n,;]+/)) {
-    const k = raw.trim().replace(/\s+/g, " ").slice(0, 200);
+    const one = splitLang(raw.trim().replace(/\s+/g, " ").slice(0, 200));
+    if (!one.text) continue;
+    const k = joinLang(one.lang, one.text);
     if (k && !out.some((x) => x.toLowerCase() === k.toLowerCase())) out.push(k);
   }
   return out.slice(0, 50);

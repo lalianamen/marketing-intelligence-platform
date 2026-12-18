@@ -4,6 +4,7 @@ import { decryptSecret, encryptSecret } from "../crypto";
 import type { FetchLike } from "../studio/http";
 import { dfsGetTask, dfsPostTasks, findPositions, type DfsKey } from "./dataforseo";
 import { areaLocation, milesBetween, type RankPlace } from "../../lib/rankPlaces";
+import { keywordLang, keywordText } from "../../lib/rankLang";
 
 // Google positions by city or ZIP: settings per company (with the company's own DataForSEO
 // account: the company pays for its checks, not the platform), posting due checks and
@@ -221,7 +222,7 @@ export async function runRankWork(db: Queryable, encKey: string | undefined, dea
       if (ins.rows.length === 0) continue;
       let posted;
       try {
-        posted = await dfsPostTasks(key, ins.rows.map((r) => ({ keyword: r.keyword, lat: r.lat, lng: r.lng, area: areaLocation(r.place_key), depth: t.depth, tag: r.id })), f);
+        posted = await dfsPostTasks(key, ins.rows.map((r) => ({ keyword: keywordText(r.keyword), language: keywordLang(r.keyword), lat: r.lat, lng: r.lng, area: areaLocation(r.place_key), depth: t.depth, tag: r.id })), f);
       } catch (e) {
         const msg = (e instanceof Error ? e.message : "post failed").slice(0, 500);
         await db.query(`update public.rank_checks set status = 'failed', error = $2, done_at = now() where id = any($1::bigint[])`, [ins.rows.map((r) => r.id), msg]);
