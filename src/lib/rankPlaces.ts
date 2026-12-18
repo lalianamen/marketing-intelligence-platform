@@ -25,6 +25,20 @@ export const US_BIG_CITIES: RankPlace[] = [
   { key: "city:san jose|ca", label: "San Jose, CA", lat: 37.3382, lng: -121.8863 },
 ];
 
+/** The whole country: one overall check, Google asked for the United States without a city (DataForSEO location 2840). */
+export const US_WHOLE: RankPlace = { key: "country:us", label: "United States (whole country)", lat: 39.8283, lng: -98.5795 };
+export const US_LOCATION_CODE = 2840;
+
+/** Radius choices around the business, in miles. */
+export const RADIUS_MILES = [3, 5, 10, 15, 25, 50] as const;
+
+/** Distance in miles between two points (haversine). */
+export function milesBetween(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const r = (d: number) => (d * Math.PI) / 180;
+  const h = Math.sin(r(bLat - aLat) / 2) ** 2 + Math.cos(r(aLat)) * Math.cos(r(bLat)) * Math.sin(r(bLng - aLng) / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
 /** Price of one DataForSEO standard-queue SERP page (10 results), USD. https://dataforseo.com/pricing/serp/google-organic-serp-api */
 export const DFS_PRICE_PER_PAGE = 0.0006;
 

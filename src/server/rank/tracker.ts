@@ -3,7 +3,7 @@ import { requireCompanyAccess } from "../auth/authz";
 import { decryptSecret, encryptSecret } from "../crypto";
 import type { FetchLike } from "../studio/http";
 import { dfsGetTask, dfsPostTasks, findPositions, type DfsKey } from "./dataforseo";
-import { type RankPlace } from "../../lib/rankPlaces";
+import { milesBetween, US_LOCATION_CODE, type RankPlace } from "../../lib/rankPlaces";
 
 // Google positions by city or ZIP: settings per company (with the company's own DataForSEO
 // account: the company pays for its checks, not the platform), posting due checks and
@@ -117,6 +117,20 @@ export async function resolveZip(zip: string): Promise<RankPlace | null> {
   return { key: `zip:${zip}`, label: `${zip} · ${z[0]}, ${z[1]}`, lat: z[2], lng: z[3] };
 }
 
+/** All ZIP codes whose centre is within `miles` of the given ZIP, nearest first (the ZIP itself first). */
+export async function zipsWithin(zip: string, miles: number, limit = 200): Promise<{ center: RankPlace | null; places: RankPlace[]; total: number }> {
+  const center = await resolveZip(zip);
+  if (!center || !(miles > 0)) return { center, places: center ? [center] : [], total: center ? 1 : 0 };
+  const near: [number, RankPlace][] = [];
+  for (const [z, v] of Object.entries(zips!)) {
+    if (Math.abs(v[2] - center.lat) > miles / 60 || Math.abs(v[3] - center.lng) > miles / 40) continue;
+    const d = milesBetween(center.lat, center.lng, v[2], v[3]);
+    if (d <= miles) near.push([z === zip ? -1 : d, { key: `zip:${z}`, label: `${z} · ${v[0]}, ${v[1]}`, lat: v[2], lng: v[3] }]);
+  }
+  near.sort((a, b) => a[0] - b[0]);
+  return { center, places: near.slice(0, limit).map((x) => x[1]), total: near.length };
+}
+
 const keyAad = (companyId: string) => `rank-key:${companyId}`;
 
 /** Save the company's own DataForSEO login + API password (checked by the caller first). An empty secret keeps the saved one. */
@@ -207,7 +221,7 @@ export async function runRankWork(db: Queryable, encKey: string | undefined, dea
       if (ins.rows.length === 0) continue;
       let posted;
       try {
-        posted = await dfsPostTasks(key, ins.rows.map((r) => ({ keyword: r.keyword, lat: r.lat, lng: r.lng, depth: t.depth, tag: r.id })), f);
+        posted = await dfsPostTasks(key, ins.rows.map((r) => ({ keyword: r.keyword, lat: r.lat, lng: r.lng, ...(r.place_key === "country:us" ? { locationCode: US_LOCATION_CODE } : {}), depth: t.depth, tag: r.id })), f);
       } catch (e) {
         const msg = (e instanceof Error ? e.message : "post failed").slice(0, 500);
         await db.query(`update public.rank_checks set status = 'failed', error = $2, done_at = now() where id = any($1::bigint[])`, [ins.rows.map((r) => r.id), msg]);
