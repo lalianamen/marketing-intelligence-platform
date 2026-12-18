@@ -30,8 +30,8 @@ export type ReachSource = "ga4" | "meta" | "gsc" | "rank";
 export const REACH_SOURCES: { id: ReachSource; label: string; campaign: string }[] = [
   { id: "ga4", label: tk("Website (Google Analytics)"), campaign: tk("Campaign") },
   { id: "meta", label: tk("Facebook / Instagram ads"), campaign: tk("Campaign") },
-  { id: "gsc", label: tk("Google Search (Search Console)"), campaign: tk("Search query") },
-  { id: "rank", label: tk("Google positions by city"), campaign: tk("Search query") },
+  { id: "gsc", label: tk("Search Console: whole country only"), campaign: tk("Search query") },
+  { id: "rank", label: tk("Google positions: cities, states, ZIP"), campaign: tk("Search query") },
 ];
 
 /** Two map widgets: activity (people who visit, act, buy, click ads) and reach (where Google shows you). */
@@ -57,7 +57,7 @@ export interface ReachMapData {
   meta: { connectionId: string; locationOn: boolean; hasData: boolean } | null;
   gsc?: { connectionId: string; locationOn: boolean; hasData: boolean } | null;
   /** Google position checks: set up or not, checks still waiting, the latest check day. */
-  rank?: { configured: boolean; pending: number; lastChecked: string | null } | null;
+  rank?: { configured: boolean; pending: number; lastChecked: string | null; keySaved?: boolean; enabled?: boolean } | null;
   truncated: boolean;
 }
 

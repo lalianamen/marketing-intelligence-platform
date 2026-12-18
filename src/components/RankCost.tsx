@@ -21,7 +21,9 @@ export function RankCost() {
       const mode = (form.querySelector('input[name="mode"]:checked') as HTMLInputElement | null)?.value ?? "cities";
       const keywords = parseKeywords(val("keywords")).length;
       let places = 0;
-      if (mode === "cities") {
+      if (mode === "states") {
+        places = form.querySelectorAll('input[name="state"]:checked').length || 50;
+      } else if (mode === "cities") {
         places = form.querySelectorAll('input[name="city"]:checked').length + parseCityLines(val("more_cities")).length;
         if ((form.elements.namedItem("whole_us") as HTMLInputElement | null)?.checked) places++;
       } else {

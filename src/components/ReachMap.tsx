@@ -66,7 +66,8 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
   const own = KIND_SOURCES[kind];
   const has = (m: (typeof REACH_METRICS)[number]) => own.includes(m.src) && data.rows.some((r) => r.src === m.src && (r.m[AVERAGE_METRICS[m.id] ?? m.id] ?? 0) > 0);
   const allAvailable = REACH_METRICS.filter(has);
-  const sources = own.map((id) => REACH_SOURCES.find((s) => s.id === id)!).filter((s) => allAvailable.some((m) => m.src === s.id));
+  // The reach map always offers Google positions by city first (with a status while there are none yet).
+  const sources = own.map((id) => REACH_SOURCES.find((s) => s.id === id)!).filter((s) => (kind === "reach" && s.id === "rank") || allAvailable.some((m) => m.src === s.id));
   const [src, setSrc] = useState<ReachSource>(sources[0]?.id ?? own[0]!);
   const available = allAvailable.filter((m) => m.src === src);
   const fallback = REACH_METRICS.filter((m) => m.src === src && !["posW", "rankW", "rankN", "mapsW", "mapsN"].includes(m.id)).slice(0, 1);
@@ -143,6 +144,8 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
         perSearch.set(r.p, [...(perSearch.get(r.p) ?? []), line]);
       }
     }
+    // Many points (e.g. 50 states) get smaller dots so they do not cover each other.
+    const dot = list.length > 20 ? 24 : 30;
     for (const p of [...list].reverse()) {
       const v = p.m[sizeOf];
       const colour = heatColor(goodness(metric, p.m[metric], maxValue));
@@ -151,9 +154,9 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
           ? mod.marker([p.place.lat, p.place.lng], {
               icon: mod.divIcon({
                 className: "",
-                iconSize: [30, 30],
-                iconAnchor: [15, 15],
-                html: `<div style="width:30px;height:30px;border-radius:9999px;background:${colour};color:#fff;font:600 12px/30px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff,0 1px 4px rgba(0,0,0,.35)">${p.m[metric] > 10 || (metric === "mapsPos" && p.m[metric] >= 4) ? (metric === "mapsPos" ? "—" : "10+") : Math.round(p.m[metric])}</div>`,
+                iconSize: [dot, dot],
+                iconAnchor: [dot / 2, dot / 2],
+                html: `<div style="width:${dot}px;height:${dot}px;border-radius:9999px;background:${colour};color:#fff;font:600 ${dot > 26 ? 12 : 10}px/${dot}px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff,0 1px 4px rgba(0,0,0,.35)">${p.m[metric] > 10 || (metric === "mapsPos" && p.m[metric] >= 4) ? (metric === "mapsPos" ? "—" : "10+") : Math.round(p.m[metric])}</div>`,
               }),
             })
           : mod.circleMarker([p.place.lat, p.place.lng], {
@@ -210,7 +213,9 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
         acc += p.m[metric];
         return take;
       });
-      const framed = isAvg ? list : main;
+      // Alaska and Hawaii are far away: frame the mainland when there are mainland points too.
+      const mainland = list.filter((p) => !(p.place.country === "United States" && (p.place.lng < -129 || p.place.lat < 23)));
+      const framed = isAvg ? (mainland.length ? mainland : list) : main;
       const b = mod.latLngBounds(framed.map((p) => [p.place.lat, p.place.lng] as [number, number]));
       // A circle at a country or state centre stands for the whole area, so never zoom in past that area.
       const zoom = maxZoomFor(framed.map((p) => p.place.precision));
@@ -256,7 +261,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
         )}
         {kind === "reach" && data.rank !== undefined && (
           <a href="/app/rank" className="text-brand-700 hover:underline" data-testid="map-rank-setup">
-            {data.rank?.configured ? t("Google positions by city: settings") : t("Set up Google positions by city")}
+            {data.rank?.configured ? t("Google position settings") : t("Set up Google positions")}
           </a>
         )}
         {data.rank?.pending ? <span className="text-xs text-amber-700">{t("{n} position checks waiting for results", { n: data.rank.pending })}</span> : null}
@@ -323,7 +328,32 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
               </p>
             </div>
           )}
-          {list.length === 0 && (
+          {src === "rank" && list.length === 0 && all.length === 0 && (
+            <div className="absolute inset-0 z-[500] flex items-center justify-center p-6 text-center" data-testid="map-rank-status">
+              <div className="max-w-md rounded-lg bg-white/95 px-4 py-3 text-sm text-gray-800 shadow">
+                <p className="font-medium">
+                  {!data.rank?.keySaved
+                    ? t("Google positions by city are not set up yet.")
+                    : data.rank.pending
+                      ? t("Checking now: {n} checks waiting. Results arrive in about 5–45 minutes.", { n: data.rank.pending })
+                      : !data.rank.enabled
+                        ? t("Checks are switched off, so nothing has been checked yet.")
+                        : t("No results yet.")}
+                </p>
+                <p className="mt-1 text-xs text-gray-600">
+                  {!data.rank?.keySaved
+                    ? t("Connect your DataForSEO account, write your site and searches, then press Save.")
+                    : data.rank.pending
+                      ? t("Points from red (weak) to green (place 1) appear here by city.")
+                      : !data.rank.enabled
+                        ? t("Open the settings, tick \"Checks switched on\" and press Save. Without chosen places the whole US and its big cities are checked.")
+                        : t("Open the settings and press \"Check now\".")}
+                </p>
+                {!data.rank?.pending && <a href="/app/rank" className="mt-2 inline-block rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">{t("Open position settings")}</a>}
+              </div>
+            </div>
+          )}
+          {list.length === 0 && !(src === "rank" && all.length === 0) && (
             <div className="pointer-events-none absolute inset-0 z-[500] flex items-center justify-center p-6 text-center">
               <p className="rounded-lg bg-white/90 px-4 py-3 text-sm text-gray-700 shadow">{all.length === 0 ? t("No places with this number in the period.") : t("Nothing here with these filters.")}</p>
             </div>
@@ -333,7 +363,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
           <p className="text-sm text-gray-600">
             {t(def.label)}{filtered ? ` · ${t("filtered")}` : ""}
           </p>
-          <p className="text-2xl font-semibold text-gray-900" data-testid="map-total">{fmt(total[metric])}</p>
+          <p className="text-2xl font-semibold text-gray-900" data-testid="map-total">{list.length ? fmt(total[metric]) : "—"}</p>
           {isGa4 && total.visits > 0 && (
             <p className="text-xs text-gray-500">
               {t("{a} leads and actions from {v} visits", { a: fmtInt(total.actions), v: fmtInt(total.visits) })}

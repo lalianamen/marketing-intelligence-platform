@@ -15,8 +15,8 @@ export interface RankTask {
   keyword: string;
   lat: number;
   lng: number;
-  /** A whole country instead of a point (e.g. 2840 = United States). */
-  locationCode?: number;
+  /** A whole area instead of a point: { location_code: 2840 } or { location_name: "California,United States" }. */
+  area?: { location_code: number } | { location_name: string } | null;
   depth: number;
   /** Ours: comes back with the task, so a result can be matched to its row. */
   tag: string;
@@ -105,7 +105,7 @@ export async function dfsPostTasks(key: DfsKey, tasks: RankTask[], f: FetchLike 
       key,
       "POST",
       "/serp/google/organic/task_post",
-      batch.map((t) => ({ keyword: t.keyword, ...(t.locationCode ? { location_code: t.locationCode } : { location_coordinate: coordinate(t.lat, t.lng) }), language_code: "en", device: "desktop", depth: t.depth, tag: t.tag })),
+      batch.map((t) => ({ keyword: t.keyword, ...(t.area ?? { location_coordinate: coordinate(t.lat, t.lng) }), language_code: "en", device: "desktop", depth: t.depth, tag: t.tag })),
     );
     const got = (json.tasks as Record<string, unknown>[] | undefined) ?? [];
     for (const [j, t] of batch.entries()) {
