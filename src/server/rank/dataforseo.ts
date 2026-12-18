@@ -119,6 +119,16 @@ export async function dfsPostTasks(key: DfsKey, tasks: RankTask[], f: FetchLike 
   return out;
 }
 
+/** Ids of finished tasks not collected yet (up to 1000; the list is limited to 20 calls a minute). */
+export async function dfsReadyTasks(key: DfsKey, f: FetchLike = fetch): Promise<Set<string>> {
+  const json = await call(f, key, "GET", "/serp/google/organic/tasks_ready");
+  const out = new Set<string>();
+  for (const task of (json.tasks as Record<string, unknown>[] | undefined) ?? []) {
+    for (const r of (task.result as { id?: string }[] | null | undefined) ?? []) if (r?.id) out.add(String(r.id));
+  }
+  return out;
+}
+
 /** One posted task: still in the queue, failed, or its results. */
 export async function dfsGetTask(key: DfsKey, id: string, f: FetchLike = fetch): Promise<TaskOutcome> {
   if (!/^[0-9a-f-]{10,64}$/i.test(id)) return { state: "failed", error: "bad task id" };
