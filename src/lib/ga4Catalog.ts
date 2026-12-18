@@ -185,6 +185,16 @@ export const GA4_MAP_FIELDS = {
   metrics: ["sessions", "keyEvents", "totalRevenue", "transactions", "engagedSessions"],
 };
 
+/**
+ * The buyer-journey set (switched on from the dashboard's "Where they saw you → where they bought"
+ * widget): for every visit, the person's FIRST source (how GA4 first met this browser) and the
+ * source of THIS visit, with its leads and purchases. Stored apart (raw source "ga4_journey").
+ */
+export const GA4_JOURNEY_FIELDS = {
+  dimensions: ["date", "firstUserSource", "firstUserMedium", "sessionSource", "sessionMedium"],
+  metrics: ["sessions", "keyEvents", "transactions", "totalRevenue"],
+};
+
 /** Which chosen breakdowns to keep first when a request must be cut down to GA4's limits. */
 const FIT_ORDER = ["country", "region", "city", "sessionCampaignId", "sessionDefaultChannelGroup", "sessionSource", "sessionMedium", "landingPage", "deviceCategory", "operatingSystem", "browser", "language"];
 

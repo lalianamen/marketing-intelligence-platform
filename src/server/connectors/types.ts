@@ -51,7 +51,7 @@ export interface FetchContext {
   now: Date;
   signal?: AbortSignal;
   /** Per-connection options, e.g. the GA4 groups the user switched on. */
-  options?: { ga4Reports?: string[]; columns?: string[]; ga4Map?: boolean };
+  options?: { ga4Reports?: string[]; columns?: string[]; ga4Map?: boolean; ga4Journey?: boolean };
   /**
    * GA4 only: days already in GA4's own BigQuery export (ADR 0006) and how to read them.
    * Returns rows with the requested GA4 columns by name, values as strings.

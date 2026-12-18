@@ -8,6 +8,7 @@
 // and hide small numbers):
 //   sessions                visits with a ga_session_id
 //   source / medium / ...   GA4's session attribution (session_traffic_source_last_click.cross_channel_campaign)
+//   firstUserSource / Medium  the person's first source (traffic_source: how GA4 first met the user)
 //   landingPage             path + query of the visit's first page_view
 //   engagedSessions         visits GA4 marked session_engaged = 1
 //   averageSessionDuration  seconds from first to last event of the visit, averaged
@@ -22,6 +23,9 @@ export const EXPORT_DIMENSIONS: Record<string, string> = {
   sessionSource: "s.c.source",
   sessionMedium: "s.c.medium",
   sessionDefaultChannelGroup: "s.c.default_channel_group",
+  // The person's first source (the export's traffic_source = how the user was first acquired).
+  firstUserSource: "s.fu_source",
+  firstUserMedium: "s.fu_medium",
   deviceCategory: "s.device_category",
   operatingSystem: "s.operating_system",
   browser: "s.browser",
@@ -63,6 +67,7 @@ export function ga4ExportSql(table: string, fields: { dimensions: string[]; metr
     (SELECT COALESCE(value.string_value, CAST(value.int_value AS STRING)) FROM UNNEST(event_params) WHERE key = 'session_engaged') AS engaged,
     (SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'page_location') AS page_location,
     session_traffic_source_last_click.cross_channel_campaign AS ccc,
+    traffic_source.source AS fu_source, traffic_source.medium AS fu_medium,
     device.category AS device_category, device.operating_system AS operating_system, device.web_info.browser AS browser,
     device.language AS language, geo.country AS country, geo.region AS region, geo.city AS city,
     ecommerce.purchase_revenue AS purchase_revenue, ecommerce.transaction_id AS transaction_id
@@ -74,6 +79,7 @@ s AS (
     user_pseudo_id,
     PARSE_DATE('%Y%m%d', MIN(event_date)) AS visit_date,
     ARRAY_AGG(ccc IGNORE NULLS ORDER BY event_timestamp LIMIT 1)[SAFE_OFFSET(0)] AS c,
+    ANY_VALUE(fu_source) AS fu_source, ANY_VALUE(fu_medium) AS fu_medium,
     ANY_VALUE(device_category) AS device_category, ANY_VALUE(operating_system) AS operating_system,
     ANY_VALUE(browser) AS browser, ANY_VALUE(language) AS language,
     ANY_VALUE(country) AS country, ANY_VALUE(region) AS region, ANY_VALUE(city) AS city,

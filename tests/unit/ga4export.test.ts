@@ -104,6 +104,44 @@ describe("GA4 reach map set", () => {
   });
 });
 
+describe("GA4 buyer journey set", () => {
+  it("loads first source × visit source apart from the dashboard", async () => {
+    const row = { dimensionValues: ["20261118", "facebook.com", "referral", "google", "organic"].map((value) => ({ value })), metricValues: ["3", "1", "1", "49"].map((value) => ({ value })) };
+    const f = vi.fn()
+      .mockResolvedValueOnce(json(200, { access_token: "ya29" }))
+      .mockResolvedValueOnce(json(200, { rowCount: 0, metadata: {}, rows: [] }))
+      .mockResolvedValueOnce(json(200, { access_token: "ya29" }))
+      .mockResolvedValueOnce(json(200, { rowCount: 1, metadata: {}, rows: [row] }));
+    const c = new Ga4Connector({ clientId: "id", clientSecret: "s", fetch: f });
+    const out = await c.fetchDaily({ ...ctx, window: { from: "2026-11-18", to: "2026-11-18" }, options: { ga4Journey: true } });
+    const body = JSON.parse((f.mock.calls[3]![1] as RequestInit).body as string);
+    expect(body.dimensions.map((d: { name: string }) => d.name)).toEqual(["date", "firstUserSource", "firstUserMedium", "sessionSource", "sessionMedium"]);
+    const j = out.records.filter((r) => r.rawSource === "ga4_journey");
+    expect(j).toHaveLength(1);
+    expect(j[0]!.role).toBe("table");
+    expect(j[0]!.raw).toMatchObject({ firstUserSource: "facebook.com", sessionSource: "google", transactions: "1" });
+  });
+
+  it("a GA4 refusal of the journey set leaves the main data loading, with a note", async () => {
+    const f = vi.fn()
+      .mockResolvedValueOnce(json(200, { access_token: "ya29" }))
+      .mockResolvedValueOnce(json(200, { rowCount: 1, metadata: {}, rows: [{ dimensionValues: ["20261118", "hvac"].map((value) => ({ value })), metricValues: ["5", "1", "0"].map((value) => ({ value })) }] }))
+      .mockResolvedValueOnce(json(200, { access_token: "ya29" }))
+      .mockResolvedValueOnce(json(400, { error: { code: 400, message: "Please remove firstUserSource", status: "INVALID_ARGUMENT" } }));
+    const c = new Ga4Connector({ clientId: "id", clientSecret: "s", fetch: f });
+    const out = await c.fetchDaily({ ...ctx, window: { from: "2026-11-18", to: "2026-11-18" }, options: { ga4Journey: true } });
+    expect(out.records.filter((r) => !r.rawSource)).toHaveLength(1);
+    expect(out.records.filter((r) => r.rawSource === "ga4_journey")).toHaveLength(0);
+    expect(out.notes.join(" ")).toMatch(/Buyer journey data/);
+  });
+
+  it("export SQL knows the person's first source", () => {
+    const sql = ga4ExportSql("`p.analytics_1.events_*`", { dimensions: ["date", "firstUserSource", "firstUserMedium", "sessionSource", "sessionMedium"], metrics: ["sessions", "transactions"] });
+    expect(sql).toContain("traffic_source.source AS fu_source");
+    expect(sql).toContain("AS firstUserSource");
+  });
+});
+
 describe("GA4 Admin API requests", () => {
   it("adds the service account as Editor and creates a daily export link without advertising ids", async () => {
     const f = vi.fn().mockResolvedValueOnce(json(200, { name: "properties/1/accessBindings/abc" })).mockResolvedValueOnce(json(200, { name: "properties/1/bigQueryLinks/x", project: "projects/42" }));
