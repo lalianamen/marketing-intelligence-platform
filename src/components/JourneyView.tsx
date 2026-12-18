@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useT } from "./I18nProvider";
 import { enableJourneyDataAction } from "@/app/app/dashboard-actions";
 import { fmtInt, fmtMoney } from "@/lib/format";
-import { defaultMetric, JOURNEY_METRICS, summarize, type JourneyData, type JourneyMetric } from "@/lib/journey";
+import { channelTotals, defaultMetric, JOURNEY_METRICS, summarize, type JourneyData, type JourneyMetric } from "@/lib/journey";
 
 // "Where they saw you → where they bought": the channel that first brought each buyer and the
 // channel they came from on the visit with the purchase. Two columns of bars (first channel,
@@ -13,13 +13,22 @@ import { defaultMetric, JOURNEY_METRICS, summarize, type JourneyData, type Journ
 const BAR_FIRST = "#2563eb";
 const BAR_LAST = "#16a34a";
 
-export function JourneyView({ data, enable = null }: { data: JourneyData; enable?: { companyId: string; period: string } | null }) {
+/** mode "channels": one table of purchases, revenue and visits per channel instead of the path view. */
+export function JourneyView({ data, enable = null, mode = "path" }: { data: JourneyData; enable?: { companyId: string; period: string } | null; mode?: "path" | "channels" }) {
   const t = useT();
   const has = (m: JourneyMetric) => data.rows.some((r) => r.m[m] > 0);
   const available = JOURNEY_METRICS.filter((m) => has(m.id));
   const [metric, setMetric] = useState<JourneyMetric>(defaultMetric(data.rows));
   const [filter, setFilter] = useState<{ first?: string; last?: string }>({});
   const [showAll, setShowAll] = useState(false);
+  const [side, setSide] = useState<"first" | "last">("last");
+  const byChannel = useMemo(() => {
+    const list = channelTotals(data.rows, side).map((c) => ({ ...c, spend: data.spend?.[c.channel] ?? 0 }));
+    for (const [channel, spend] of Object.entries(data.spend ?? {})) {
+      if (spend > 0 && !list.some((c) => c.channel === channel)) list.push({ channel, m: { purchases: 0, revenue: 0, actions: 0, visits: 0 }, spend });
+    }
+    return list;
+  }, [data.rows, data.spend, side]);
   const all = useMemo(() => summarize(data.rows, metric), [data.rows, metric]);
   const view = useMemo(() => summarize(data.rows, metric, filter), [data.rows, metric, filter]);
   const def = JOURNEY_METRICS.find((m) => m.id === metric)!;
@@ -90,7 +99,82 @@ export function JourneyView({ data, enable = null }: { data: JourneyData; enable
       {!ga4 && <p className="text-sm text-gray-600">{t("Connect Google Analytics (GA4) to see where buyers first saw you and where they bought.")}</p>}
       {waiting && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{t("Buyer journey data is loading. The block fills in within a few minutes; refresh the page.")}</p>}
 
-      {ga4?.hasData && (
+      {ga4?.hasData && mode === "channels" && (() => {
+        const tot = byChannel.reduce((a, c) => ({ purchases: a.purchases + c.m.purchases, revenue: a.revenue + c.m.revenue, actions: a.actions + c.m.actions, visits: a.visits + c.m.visits, spend: a.spend + c.spend }), { purchases: 0, revenue: 0, actions: 0, visits: 0, spend: 0 });
+        const main: JourneyMetric = tot.purchases > 0 ? "purchases" : tot.actions > 0 ? "actions" : "visits";
+        const max = byChannel.reduce((a, c) => Math.max(a, c.m[main]), 0);
+        const shown = byChannel.filter((c) => c.spend > 0 || c.m.purchases > 0 || c.m.revenue > 0 || c.m.actions > 0 || c.m.visits > 0);
+        const money = (v: number) => fmtMoney(v, data.currency);
+        const list = showAll ? shown : shown.slice(0, 12);
+        return (
+          <>
+            <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t("Count by")}>
+              {(
+                [
+                  ["last", t("Channel of the purchase")],
+                  ["first", t("Where they first saw you")],
+                ] as ["first" | "last", string][]
+              ).map(([k, label]) => (
+                <button key={k} type="button" role="radio" aria-checked={side === k} onClick={() => setSide(k)} className={`rounded-full px-3 py-1 text-sm ring-1 ${side === k ? "bg-gray-900 text-white ring-gray-900" : "bg-white text-gray-700 ring-gray-300 hover:bg-gray-50"}`} data-testid="channels-side">
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-sm text-gray-800" data-testid="channels-summary">
+              {tot.purchases > 0
+                ? t("{n} purchases for {money} in the period.", { n: fmtInt(tot.purchases), money: money(tot.revenue) })
+                : t("No purchases recorded in GA4 in this period; showing leads and visits.")}
+              {tot.spend > 0 && ` ${t("Spent on ads: {spend}.", { spend: money(tot.spend) })}`}
+            </p>
+            <table className="w-full text-sm" data-testid="channels-table">
+              <thead>
+                <tr className="text-left text-xs text-gray-500">
+                  <th className="py-1 pr-2 font-medium">{t("Channel")}</th>
+                  {tot.spend > 0 && <th className="py-1 pr-2 text-right font-medium">{t("Ad spend")}</th>}
+                  {tot.purchases > 0 && <th className="py-1 pr-2 text-right font-medium">{t("Purchases")}</th>}
+                  {tot.revenue > 0 && <th className="py-1 pr-2 text-right font-medium">{t("Revenue")}</th>}
+                  {tot.actions > 0 && <th className="py-1 pr-2 text-right font-medium">{t("Leads and actions")}</th>}
+                  <th className="py-1 pr-2 text-right font-medium">{t("Visits")}</th>
+                  {tot.purchases > 0 && <th className="py-1 pr-2 text-right font-medium" title={t("Purchases per 100 visits")}>{t("Per 100 visits")}</th>}
+                  {tot.spend > 0 && tot.purchases > 0 && <th className="py-1 pr-2 text-right font-medium">{t("Cost per purchase")}</th>}
+                  {tot.spend > 0 && tot.revenue > 0 && <th className="py-1 text-right font-medium" title={t("Revenue ÷ ad spend")}>{t("Each $1 of ads returned")}</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((c) => (
+                  <tr key={c.channel} className="border-t border-gray-100">
+                    <td className="py-1.5 pr-2">
+                      <div className="text-gray-800">{t(c.channel)}</div>
+                      <div className="mt-1 h-1.5 w-full max-w-xs rounded bg-gray-100">
+                        <div className="h-1.5 rounded" style={{ width: `${max > 0 ? Math.max(c.m[main] > 0 ? 2 : 0, (c.m[main] / max) * 100) : 0}%`, background: side === "last" ? BAR_LAST : BAR_FIRST }} />
+                      </div>
+                    </td>
+                    {tot.spend > 0 && <td className="py-1.5 pr-2 text-right tabular-nums">{c.spend > 0 ? money(c.spend) : "—"}</td>}
+                    {tot.purchases > 0 && (
+                      <td className="py-1.5 pr-2 text-right tabular-nums">
+                        {fmtInt(c.m.purchases)} <span className="text-xs text-gray-500">{pct(c.m.purchases, tot.purchases)}%</span>
+                      </td>
+                    )}
+                    {tot.revenue > 0 && <td className="py-1.5 pr-2 text-right tabular-nums">{fmtMoney(c.m.revenue, data.currency)}</td>}
+                    {tot.actions > 0 && <td className="py-1.5 pr-2 text-right tabular-nums">{fmtInt(c.m.actions)}</td>}
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{fmtInt(c.m.visits)}</td>
+                    {tot.purchases > 0 && <td className="py-1.5 pr-2 text-right tabular-nums">{c.m.visits > 0 ? ((c.m.purchases / c.m.visits) * 100).toFixed(1) : "—"}</td>}
+                    {tot.spend > 0 && tot.purchases > 0 && <td className="py-1.5 pr-2 text-right tabular-nums">{c.spend > 0 && c.m.purchases > 0 ? money(c.spend / c.m.purchases) : "—"}</td>}
+                    {tot.spend > 0 && tot.revenue > 0 && <td className="py-1.5 text-right tabular-nums">{c.spend > 0 ? money(c.m.revenue / c.spend) : "—"}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {shown.length > 12 && (
+              <button type="button" onClick={() => setShowAll((x) => !x)} className="text-sm text-brand-700 hover:underline">
+                {showAll ? t("Show fewer") : t("Show all {n} channels", { n: shown.length })}
+              </button>
+            )}
+          </>
+        );
+      })()}
+
+      {ga4?.hasData && mode === "path" && (
         <>
           <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t("Count")}>
             {(available.length ? available : JOURNEY_METRICS.slice(0, 1)).map((m) => (
@@ -168,6 +252,7 @@ export function JourneyView({ data, enable = null }: { data: JourneyData; enable
 
       <div className="space-y-1 text-xs text-gray-500">
         <p>{t("From Google Analytics. \"First saw you\" is the person's first visit to the site from this browser; seeing an ad without clicking is not counted. If someone first visited on a phone and bought on a computer, GA4 sees two people.")}</p>
+        {mode === "channels" && <p>{t("Ad spend comes from the connected ad platforms; purchases and revenue from Google Analytics, so cost per purchase counts only purchases GA4 saw on the site.")}</p>}
         {data.truncated && <p>{t("Very many source combinations: the smallest ones are not shown. Choose a shorter period.")}</p>}
       </div>
     </div>

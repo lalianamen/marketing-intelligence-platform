@@ -6,8 +6,9 @@ import { FormulaError, parseFormula } from "./formula";
 
 /** bar: one series as columns over time, or several series as period totals side by side. columns: several series as columns per day / week / month. share: each series' part of their sum.
  * journey (universal block only): not numbers over time but the buyer journey from GA4: where people first saw the
- * business → where they came from when they bought (needs no series). */
-export type ChartKind = "number" | "line" | "bar" | "columns" | "share" | "table" | "journey";
+ * business → where they came from when they bought (needs no series). channels (universal block only): purchases,
+ * revenue and visits per channel (ChatGPT, Google search, Google Ads, Facebook / Instagram ads…) from the same data. */
+export type ChartKind = "number" | "line" | "bar" | "columns" | "share" | "table" | "journey" | "channels";
 export type Grain = "day" | "week" | "month";
 
 export interface BlockSeries {
@@ -98,7 +99,7 @@ export const MAX_BOARDS = 30;
 export const MAX_OWN = 6;
 export const MAX_OWN_POINTS = 1000;
 
-const CHARTS: ChartKind[] = ["number", "line", "bar", "columns", "share", "table", "journey"];
+const CHARTS: ChartKind[] = ["number", "line", "bar", "columns", "share", "table", "journey", "channels"];
 const OWN_UNITS: OwnSeries["unit"][] = ["count", "money", "percent", "number"];
 const OWN_AGGS: OwnSeries["agg"][] = ["sum", "avg", "last"];
 const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources", "map", "reach"];
@@ -199,6 +200,7 @@ export function dashboardTemplate(_businessType?: string | null): Omit<Block, "i
 /** Ready widgets offered in the dashboard's "Add a widget" gallery (one click). */
 export const WIDGET_GALLERY: { key: string; title: string; hint: string; block: Omit<Block, "id"> }[] = [
   { key: "custom", title: "Universal block", hint: "You choose what to show and compare: any numbers, your own data, formulas. As a number, lines, columns, shares or a table.", block: { type: "metric", title: "My block", series: [], chart: "line", grain: "week", compare: true, width: "half", own: [] } },
+  { key: "purchases_by_channel", title: "Purchases by channel", hint: "Which channel each purchase came from: ChatGPT, Google search, Google Ads, Facebook / Instagram ads and more. Ad spend, purchases, revenue, cost per purchase and return per $1.", block: { type: "metric", title: "Purchases by channel", series: [], chart: "channels", grain: "week", compare: false, width: "full", own: [] } },
   { key: "hero", title: "Spent → got back", hint: "Ad spend, money back and what each $1 returned (ROAS).", block: dashboardTemplate()[0]! },
   { key: "roas", title: "Return on ad spend", hint: "Money back ÷ ad spend.", block: m("Each $1 of ads returned", ["x.roas"], "number", { width: "quarter" }) },
   { key: "roi", title: "ROI", hint: "(Money back − ad spend) ÷ ad spend.", block: m("ROI", ["x.roi"], "number", { width: "quarter" }) },

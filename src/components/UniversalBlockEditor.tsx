@@ -33,8 +33,9 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
     const r = block.series.map((s) => ({ expr: s.expr, label: s.label ?? "", formula: !known.has(s.expr) && !/^my\.d\d+$/.test(s.expr) }));
     return r.length ? r : [{ expr: options[0]?.id ?? "", label: "", formula: false }];
   });
-  const [journey, setJourney] = useState(block.chart === "journey");
-  const [chart, setChart] = useState<ChartKind>(block.chart === "journey" ? "line" : block.chart);
+  const [kind, setKind] = useState<"numbers" | "journey" | "channels">(block.chart === "journey" || block.chart === "channels" ? block.chart : "numbers");
+  const journey = kind !== "numbers";
+  const [chart, setChart] = useState<ChartKind>(journey ? "line" : block.chart);
   const [grain, setGrain] = useState<Grain>(block.grain);
   const [compare, setCompare] = useState(block.compare);
   const [width, setWidth] = useState(block.width);
@@ -69,7 +70,7 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
     title,
     series: journey ? [] : rows.filter((r) => r.expr.trim()).map((r) => ({ expr: r.expr.trim(), label: r.label })),
     own: journey ? [] : own.map((o) => ({ key: o.key, name: o.name, unit: o.unit, agg: o.agg, currency: o.currency, text: o.text })),
-    chart: journey ? "journey" : chart,
+    chart: journey ? kind : chart,
     grain,
     compare,
     width,
@@ -121,16 +122,22 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("What this block shows")}>
           {(
             [
-              [false, t("Numbers and charts")],
-              [true, t("Buyer path: where they saw you → where they bought")],
-            ] as [boolean, string][]
+              ["numbers", t("Numbers and charts")],
+              ["channels", t("Purchases by channel")],
+              ["journey", t("Buyer path: where they saw you → where they bought")],
+            ] as ["numbers" | "journey" | "channels", string][]
           ).map(([k, label]) => (
-            <button key={String(k)} type="button" role="radio" aria-checked={journey === k} onClick={() => setJourney(k)} className={`rounded-lg px-2.5 py-1 text-xs ring-1 ${journey === k ? "bg-brand-600 text-white ring-brand-600" : "bg-white text-gray-800 ring-gray-300 hover:bg-gray-50"}`} data-testid={k ? "kind-journey" : "kind-numbers"}>
+            <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-lg px-2.5 py-1 text-xs ring-1 ${kind === k ? "bg-brand-600 text-white ring-brand-600" : "bg-white text-gray-800 ring-gray-300 hover:bg-gray-50"}`} data-testid={`kind-${k}`}>
               {label}
             </button>
           ))}
         </div>
-        {journey && (
+        {kind === "channels" && (
+          <p className="text-xs text-gray-600" data-testid="channels-hint">
+            {t("From Google Analytics: which channel each purchase came from (the visit with the purchase), with revenue and visits. Switch to \"where they first saw you\" right in the block.")}
+          </p>
+        )}
+        {kind === "journey" && (
           <p className="text-xs text-gray-600" data-testid="journey-hint">
             {t("From Google Analytics: for every purchase or lead, the channel where the person first came to the site and the channel they came from when they bought. You choose purchases, revenue, leads or visits right in the block.")}
           </p>

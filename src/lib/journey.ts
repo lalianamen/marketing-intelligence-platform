@@ -32,9 +32,18 @@ export interface JourneyData {
   range: { from: string; to: string };
   rows: JourneyRow[];
   currency: string | null;
+  /** Ad spend in the period per channel (ad platforms and CSV rows with spend). */
+  spend: Record<string, number>;
   /** null when the company has no GA4 connector. */
   ga4: { connectionId: string; setOn: boolean; hasData: boolean } | null;
   truncated: boolean;
+}
+
+/** The channel an ad-spend row belongs to: Meta → Facebook / Instagram ads, Google Ads → Google Ads, CSV by its source name. */
+export function spendChannel(origin: string, source: string): string {
+  if (origin === "meta_ads") return CHANNELS.metaAds;
+  if (origin === "google_ads") return CHANNELS.googleAds;
+  return channelOf(source || origin, "cpc");
 }
 
 /** Plain channel names (English keys; the widget translates them). */
@@ -176,4 +185,18 @@ export function summarize(rows: JourneyRow[], metric: JourneyMetric, filter: { f
 export function defaultMetric(rows: JourneyRow[]): JourneyMetric {
   for (const m of ["purchases", "actions", "visits"] as const) if (rows.some((r) => r.m[m] > 0)) return m;
   return "purchases";
+}
+
+/** All numbers per channel: by the visit with the purchase ("last") or by where the person first came from ("first"). */
+export function channelTotals(rows: JourneyRow[], side: "first" | "last"): { channel: string; m: Record<JourneyMetric, number> }[] {
+  const by = new Map<string, Record<JourneyMetric, number>>();
+  for (const r of rows) {
+    const ch = side === "first" ? r.first : r.last;
+    const m = by.get(ch) ?? emptyMetrics();
+    for (const k of Object.keys(m) as JourneyMetric[]) m[k] += r.m[k];
+    by.set(ch, m);
+  }
+  return [...by]
+    .map(([channel, m]) => ({ channel, m }))
+    .sort((a, b) => b.m.purchases - a.m.purchases || b.m.revenue - a.m.revenue || b.m.actions - a.m.actions || b.m.visits - a.m.visits);
 }
