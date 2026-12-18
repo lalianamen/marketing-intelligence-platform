@@ -6,8 +6,8 @@ import { loadConfig, type ServerConfig } from "./config";
 // A saved key wins over the environment variable, so no Vercel change or redeploy is needed.
 // The secret is encrypted with TOKEN_ENCRYPTION_KEY (AAD names the provider) and never sent back.
 
-export type PlatformKeyProvider = "meta" | "tiktok" | "tiktok_ads" | "dataforseo";
-export const PLATFORM_KEY_PROVIDERS: PlatformKeyProvider[] = ["meta", "tiktok", "tiktok_ads", "dataforseo"];
+export type PlatformKeyProvider = "meta" | "tiktok" | "tiktok_ads";
+export const PLATFORM_KEY_PROVIDERS: PlatformKeyProvider[] = ["meta", "tiktok", "tiktok_ads"];
 
 export interface PlatformKey {
   clientId: string;

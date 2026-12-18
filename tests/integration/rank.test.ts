@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { getTracker, latestRanks, resolveCity, resolveZip, runRankWork, saveTracker } from "@/server/rank/tracker";
-import { savePlatformKey, deletePlatformKey } from "@/server/platformKeys";
+import { getTracker, latestRanks, readRankKey, resolveCity, resolveZip, runRankWork, saveRankKey, saveTracker } from "@/server/rank/tracker";
 import { loadReachMap } from "@/server/reachMap";
 import { totalsByPlace } from "@/lib/reachMap";
 import { US_BIG_CITIES } from "@/lib/rankPlaces";
@@ -53,17 +52,15 @@ beforeAll(async () => {
   company = await createCompany(owner, "Rank Co");
   await onlyCompanies([company]);
   await drain(await workerDeps());
-  await savePlatformKey(pool, cfg.tokenEncryptionKey!, "dataforseo", "me@example.test", "api-pass", owner.id, null);
 });
 afterAll(async () => {
-  await deletePlatformKey(pool, "dataforseo");
   await pool.end();
 });
 
 describe("Google positions by city", () => {
   it("resolves typed cities and ZIP codes to points", async () => {
-    expect(resolveCity("Glendale", "CA")).toMatchObject({ key: "city:glendale|ca", label: "Glendale, CA" });
-    expect(resolveCity("Nowhereville", "CA")).toBeNull();
+    expect(await resolveCity("Glendale", "CA")).toMatchObject({ key: "city:glendale|ca", label: "Glendale, CA" });
+    expect(await resolveCity("Nowhereville", "CA")).toBeNull();
     expect(await resolveZip("90012")).toMatchObject({ key: "zip:90012", label: "90012 · Los Angeles, CA" });
     expect(await resolveZip("00000")).toBeNull();
   });
@@ -72,7 +69,19 @@ describe("Google positions by city", () => {
     const t = { mode: "cities" as const, places: US_BIG_CITIES.slice(1, 3), keywords: ["ac repair", "hvac"], domain: "coolair.example", businessName: "Cool Air", depth: 30, everyDays: 7, enabled: true };
     await expect(saveTracker(pool, stranger.id, company, t)).rejects.toThrow();
     await saveTracker(pool, owner.id, company, t);
-    expect(await getTracker(pool, company)).toMatchObject({ mode: "cities", keywords: ["ac repair", "hvac"], enabled: true });
+    expect(await getTracker(pool, company)).toMatchObject({ mode: "cities", keywords: ["ac repair", "hvac"], enabled: true, keySaved: false });
+    // No account of the company's own yet: nothing is posted (the platform never pays).
+    expect((await runRankWork(pool, cfg.tokenEncryptionKey, Date.now() + 20_000, fakeDfs().f)).posted).toBe(0);
+  });
+
+  it("keeps the company's own account encrypted; only managers save it", async () => {
+    const ok = { ok: true, message: "ok" };
+    await expect(saveRankKey(pool, cfg.tokenEncryptionKey!, stranger.id, company, "me@example.test", "api-pass", ok)).rejects.toThrow();
+    await saveRankKey(pool, cfg.tokenEncryptionKey!, owner.id, company, "me@example.test", "api-pass", ok);
+    const raw = (await pool.query(`select api_secret_ciphertext from public.rank_trackers where company_id = $1`, [company])).rows[0].api_secret_ciphertext as string;
+    expect(raw).not.toContain("api-pass");
+    expect(await readRankKey(pool, cfg.tokenEncryptionKey!, company)).toEqual({ login: "me@example.test", password: "api-pass" });
+    expect(await getTracker(pool, company)).toMatchObject({ keySaved: true, apiLogin: "me@example.test", enabled: true });
   });
 
   it("posts due checks once, collects them, and shows them on the map", async () => {

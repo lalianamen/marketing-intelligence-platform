@@ -5,7 +5,10 @@ import { getUser } from "@/server/supabase/server";
 import { getPool } from "@/server/db";
 import { AccessDeniedError } from "@/server/auth/authz";
 import { kickJobs } from "@/server/jobs/kick";
-import { checkNow, resolveCity, resolveZip, saveTracker } from "@/server/rank/tracker";
+import { checkNow, readRankKey, removeRankKey, resolveCity, resolveZip, saveRankKey, saveTracker } from "@/server/rank/tracker";
+import { checkDataForSeoKeys } from "@/server/platformCheck";
+import { loadConfig } from "@/server/config";
+import { redact } from "@/server/crypto";
 import { parseCityLines, parseKeywords, parseZips, US_BIG_CITIES, type RankPlace } from "@/lib/rankPlaces";
 
 // Google position checks: save the settings, or check now. Access (manage) is re-checked on the server.
@@ -23,7 +26,7 @@ export async function saveRankAction(form: FormData): Promise<void> {
     const picked = new Set(form.getAll("city").map(String));
     places.push(...US_BIG_CITIES.filter((c) => picked.has(c.key)));
     for (const { city, state } of parseCityLines(String(form.get("more_cities") ?? ""))) {
-      const p = resolveCity(city, state);
+      const p = await resolveCity(city, state);
       if (p) places.push(p);
       else unknown.push(state ? `${city}, ${state}` : city);
     }
@@ -64,4 +67,45 @@ export async function checkRankNowAction(form: FormData): Promise<void> {
   }
   kickJobs();
   go({ checking: "1" });
+}
+
+/** The company's own DataForSEO account: checked with DataForSEO before it is saved. */
+export async function saveRankKeyAction(form: FormData): Promise<void> {
+  const { user } = await getUser();
+  if (!user) redirect("/login");
+  const companyId = String(form.get("company_id") ?? "");
+  const cfg = loadConfig();
+  if (!cfg.tokenEncryptionKey) go({ error: "TOKEN_ENCRYPTION_KEY is missing on the server, so keys cannot be stored safely." });
+  const db = getPool();
+  const login = String(form.get("api_login") ?? "").trim().slice(0, 200);
+  let secret = String(form.get("api_password") ?? "").trim();
+  if (!login) go({ error: "Paste the API login first." });
+  const keepOld = !secret;
+  if (keepOld) {
+    const saved = await readRankKey(db, cfg.tokenEncryptionKey!, companyId);
+    if (!saved) go({ error: "Paste the API password too." });
+    secret = saved!.password;
+  }
+  const check = await checkDataForSeoKeys(login, secret);
+  if (!check.ok) go({ error: redact(check.message) });
+  try {
+    await saveRankKey(db, cfg.tokenEncryptionKey!, user.id, companyId, login, keepOld ? null : secret, check);
+  } catch (e) {
+    if (e instanceof AccessDeniedError) go({ error: "Only the owner or an editor can change this." });
+    throw e;
+  }
+  kickJobs();
+  go({ key: check.message });
+}
+
+export async function removeRankKeyAction(form: FormData): Promise<void> {
+  const { user } = await getUser();
+  if (!user) redirect("/login");
+  try {
+    await removeRankKey(getPool(), user.id, String(form.get("company_id") ?? ""));
+  } catch (e) {
+    if (e instanceof AccessDeniedError) go({ error: "Only the owner or an editor can change this." });
+    throw e;
+  }
+  go({ removed: "1" });
 }

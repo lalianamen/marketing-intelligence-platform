@@ -1,12 +1,12 @@
 import type { Queryable } from "../db";
 import { requireCompanyAccess } from "../auth/authz";
-import { readPlatformKeys } from "../platformKeys";
-import { placeOf } from "../geo/places";
+import { decryptSecret, encryptSecret } from "../crypto";
 import type { FetchLike } from "../studio/http";
 import { dfsGetTask, dfsPostTasks, findPositions, type DfsKey } from "./dataforseo";
 import { type RankPlace } from "../../lib/rankPlaces";
 
-// Google positions by city or ZIP: settings per company, posting due checks to DataForSEO and
+// Google positions by city or ZIP: settings per company (with the company's own DataForSEO
+// account: the company pays for its checks, not the platform), posting due checks and
 // collecting the results. Called by the job runner (hourly) and by "Check now"; pages only read
 // the stored rows.
 
@@ -22,6 +22,11 @@ export interface RankTracker {
   enabled: boolean;
   nextRunAt: string | null;
   lastPostedAt: string | null;
+  provider: "dataforseo";
+  /** The company's API login; the secret is never read back to pages. */
+  apiLogin: string | null;
+  keySaved: boolean;
+  keyCheckResult: string | null;
 }
 
 /** The tables arrive with a migration; before it is applied, rank tracking simply looks unset. */
@@ -32,7 +37,13 @@ export async function getTracker(db: Queryable, companyId: string): Promise<Rank
     const r = await db.query<{
       company_id: string; mode: "cities" | "zips"; places: RankPlace[]; keywords: string[]; domain: string; business_name: string;
       depth: number; every_days: number; enabled: boolean; next_run_at: Date | null; last_posted_at: Date | null;
-    }>(`select * from public.rank_trackers where company_id = $1`, [companyId]);
+      provider: "dataforseo"; api_login: string | null; has_key: boolean; key_check_result: string | null;
+    }>(
+      `select company_id, mode, places, keywords, domain, business_name, depth, every_days, enabled, next_run_at, last_posted_at,
+              provider, api_login, api_secret_ciphertext is not null as has_key, key_check_result
+         from public.rank_trackers where company_id = $1`,
+      [companyId],
+    );
     const x = r.rows[0];
     if (!x) return null;
     return {
@@ -40,6 +51,7 @@ export async function getTracker(db: Queryable, companyId: string): Promise<Rank
       depth: x.depth, everyDays: x.every_days, enabled: x.enabled,
       nextRunAt: x.next_run_at ? new Date(x.next_run_at).toISOString() : null,
       lastPostedAt: x.last_posted_at ? new Date(x.last_posted_at).toISOString() : null,
+      provider: x.provider, apiLogin: x.api_login, keySaved: x.has_key, keyCheckResult: x.key_check_result,
     };
   } catch (e) {
     if (missing(e)) return null;
@@ -84,7 +96,9 @@ export const STATES: Record<string, string> = {
 const ABBR = Object.fromEntries(Object.entries(STATES).map(([a, n]) => [n.toLowerCase(), a]));
 
 /** A typed US city ("Glendale, CA" / "Glendale, California") at its centre, or null when unknown. */
-export function resolveCity(city: string, state: string): RankPlace | null {
+export async function resolveCity(city: string, state: string): Promise<RankPlace | null> {
+  // Loaded here, not at the top: the job runner imports this file outside React server code.
+  const { placeOf } = await import("../geo/places");
   const st = state.trim();
   const full = STATES[st.toUpperCase()] ?? st;
   const at = placeOf("United States", full, city);
@@ -103,10 +117,48 @@ export async function resolveZip(zip: string): Promise<RankPlace | null> {
   return { key: `zip:${zip}`, label: `${zip} · ${z[0]}, ${z[1]}`, lat: z[2], lng: z[3] };
 }
 
-async function dfsKey(db: Queryable, encKey: string | undefined): Promise<DfsKey | null> {
-  if (!encKey) return null;
-  const k = (await readPlatformKeys(db, encKey)).dataforseo;
-  return k ? { login: k.clientId, password: k.secret } : null;
+const keyAad = (companyId: string) => `rank-key:${companyId}`;
+
+/** Save the company's own DataForSEO login + API password (checked by the caller first). An empty secret keeps the saved one. */
+export async function saveRankKey(
+  db: Queryable,
+  encKey: string,
+  userId: string,
+  companyId: string,
+  login: string,
+  secret: string | null,
+  check: { ok: boolean; message: string },
+): Promise<void> {
+  await requireCompanyAccess(db, userId, companyId, "manage");
+  const result = `${check.ok ? "ok" : "fail"}: ${check.message}`.slice(0, 500);
+  await db.query(
+    `insert into public.rank_trackers (company_id, workspace_id, enabled, api_login, api_secret_ciphertext, key_checked_at, key_check_result, updated_by)
+     select c.id, c.workspace_id, false, $2, $3, now(), $4, $5 from public.companies c where c.id = $1
+     on conflict (company_id) do update set api_login = excluded.api_login,
+       api_secret_ciphertext = coalesce(excluded.api_secret_ciphertext, rank_trackers.api_secret_ciphertext),
+       key_checked_at = now(), key_check_result = excluded.key_check_result, updated_by = excluded.updated_by, updated_at = now()`,
+    [companyId, login, secret ? encryptSecret(secret, encKey, keyAad(companyId)) : null, result, userId],
+  );
+}
+
+export async function removeRankKey(db: Queryable, userId: string, companyId: string): Promise<void> {
+  await requireCompanyAccess(db, userId, companyId, "manage");
+  await db.query(`update public.rank_trackers set api_login = null, api_secret_ciphertext = null, key_checked_at = null, key_check_result = null where company_id = $1`, [companyId]);
+}
+
+/** The company's saved key (server only), or null. */
+export async function readRankKey(db: Queryable, encKey: string, companyId: string): Promise<DfsKey | null> {
+  const r = await db.query<{ api_login: string | null; api_secret_ciphertext: string | null }>(
+    `select api_login, api_secret_ciphertext from public.rank_trackers where company_id = $1`,
+    [companyId],
+  );
+  const x = r.rows[0];
+  if (!x?.api_login || !x.api_secret_ciphertext) return null;
+  try {
+    return { login: x.api_login, password: decryptSecret(x.api_secret_ciphertext, encKey, keyAad(companyId)) };
+  } catch {
+    return null;
+  }
 }
 
 export interface RankWorkSummary {
@@ -122,25 +174,26 @@ export interface RankWorkSummary {
  */
 export async function runRankWork(db: Queryable, encKey: string | undefined, deadline: number, f: FetchLike = fetch): Promise<RankWorkSummary> {
   const sum: RankWorkSummary = { posted: 0, collected: 0, failed: 0 };
-  let key: DfsKey | null;
-  try {
-    key = await dfsKey(db, encKey);
-  } catch {
-    return sum;
-  }
-  if (!key) return sum;
+  if (!encKey) return sum;
+  const keys = new Map<string, DfsKey | null>();
+  const keyFor = async (companyId: string) => {
+    if (!keys.has(companyId)) keys.set(companyId, await readRankKey(db, encKey, companyId));
+    return keys.get(companyId)!;
+  };
   try {
     // 1) Due trackers: claim, then post.
     const due = (
       await db.query<{ company_id: string; places: RankPlace[]; keywords: string[]; depth: number; every_days: number }>(
         `update public.rank_trackers set next_run_at = now() + make_interval(days => every_days), last_posted_at = now()
-          where company_id in (select company_id from public.rank_trackers where enabled and next_run_at <= now()
+          where company_id in (select company_id from public.rank_trackers where enabled and api_secret_ciphertext is not null and next_run_at <= now()
                                 and jsonb_array_length(places) > 0 and cardinality(keywords) > 0 limit 5 for update skip locked)
           returning company_id, places, keywords, depth, every_days`,
       )
     ).rows;
     for (const t of due) {
       if (Date.now() > deadline) break;
+      const key = await keyFor(t.company_id);
+      if (!key) continue;
       const day = new Date().toISOString().slice(0, 10);
       const tasks = t.keywords.flatMap((k) => t.places.map((p) => ({ keyword: k, place: p })));
       const ins = await db.query<{ id: string; keyword: string; place_key: string; lat: number; lng: number }>(
@@ -190,7 +243,9 @@ export async function runRankWork(db: Queryable, encKey: string | undefined, dea
         waiting.slice(i, i + 8).map(async (w) => {
           const tr = trackers.get(w.company_id);
           try {
-            const out = await dfsGetTask(key!, w.task_id, f);
+            const key = await keyFor(w.company_id);
+            if (!key) return;
+            const out = await dfsGetTask(key, w.task_id, f);
             if (out.state === "waiting") {
               // DataForSEO keeps the queue under 45 minutes; give up after a day.
               if (Date.now() - new Date(w.posted_at).getTime() > 86_400_000) {

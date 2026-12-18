@@ -4,26 +4,22 @@ import { getT } from "@/server/i18n";
 import { Badge, Card, Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { getTracker, latestRanks } from "@/server/rank/tracker";
-import { isPlatformAdmin, listPlatformKeyStatus } from "@/server/platformKeys";
 import { DFS_PRICE_PER_PAGE, monthlyCost, US_BIG_CITIES } from "@/lib/rankPlaces";
 import { localDate } from "@/lib/dates";
-import { checkRankNowAction, saveRankAction } from "./actions";
+import { checkRankNowAction, removeRankKeyAction, saveRankAction, saveRankKeyAction } from "./actions";
+import { ConfirmButton } from "@/components/ConfirmButton";
 
 // Google positions by city or ZIP: what to check (places, searches, site) and the latest results.
 // Checks run in the background (weekly by default); the dashboard map only reads stored results.
 
-export default async function RankSettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; unknown?: string; checking?: string }> }) {
+export default async function RankSettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; unknown?: string; checking?: string; key?: string; removed?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("dashboard");
   const db = getPool();
   const manage = ctx.access === "manage";
-  const [tracker, keys, admin] = await Promise.all([
-    getTracker(db, ctx.company.id),
-    listPlatformKeyStatus(db).catch(() => []),
-    isPlatformAdmin(db, ctx.userId),
-  ]);
-  const keyReady = keys.some((k) => k.provider === "dataforseo");
+  const tracker = await getTracker(db, ctx.company.id);
+  const keyReady = Boolean(tracker?.keySaved);
   const today = localDate(new Date(), ctx.company.timezone);
   const { rows, pending } = await latestRanks(db, ctx.company.id, { from: today, to: today });
   const mode = tracker?.mode ?? "cities";
@@ -47,18 +43,74 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
       {sp.saved && <Notice tone="green">{t("Saved. The first check starts within a few minutes; results arrive in about 5–45 minutes.")}</Notice>}
       {sp.unknown && <Notice tone="amber">{t("Not found, so not added: {list}. Write cities as \"Glendale, CA\" and ZIP codes as 5 digits.", { list: sp.unknown })}</Notice>}
       {sp.checking && <Notice tone="green">{t("Checking now. Results arrive in about 5–45 minutes; the map shows them as they come.")}</Notice>}
-      {!keyReady && (
-        <Notice tone="amber">
-          {admin ? (
-            <>
-              {t("DataForSEO is not connected to the platform yet.")}{" "}
-              <a className="font-medium underline" href="/app/platform#dataforseo">{t("Connect DataForSEO (5 minutes)")}</a>
-            </>
-          ) : (
-            t("The platform administrator has not connected DataForSEO yet. Settings can be saved now; checks start once it is connected.")
-          )}
-        </Notice>
-      )}
+      {sp.key && <Notice tone="green">{t(sp.key.startsWith("DataForSEO accepted") ? "DataForSEO accepted the login." : sp.key)} {sp.key.match(/Balance: \$[\d.]+/)?.[0]}</Notice>}
+      {sp.removed && <Notice tone="blue">{t("The account was removed. Checks stop until a new one is saved.")}</Notice>}
+
+      <Card
+        title={
+          <span className="flex items-center gap-2">
+            {t("Your position data account")} {keyReady ? <Badge tone="green">{t("Connected")}</Badge> : <Badge tone="amber">{t("Not connected")}</Badge>}
+          </span>
+        }
+      >
+        <p className="text-sm text-gray-600">{t("Positions come from your own account with a data service, so you pay it directly; the platform does not charge for checks.")}</p>
+        <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+          <label className="flex items-center gap-2 rounded-lg border border-brand-300 bg-brand-50 px-3 py-2">
+            <input type="radio" checked readOnly /> <span><b>DataForSEO</b> · {t("pay per check, from about $0.0018; minimum payment $50")}</span>
+          </label>
+          <label className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-gray-500">
+            <input type="radio" disabled /> <span><b>Semrush</b> · {t("later: needs Semrush API access (Business plan + API units)")}</span>
+          </label>
+        </div>
+        {!keyReady && (
+          <ol className="mt-4 list-decimal space-y-1 pl-5 text-sm text-gray-700">
+            <li>
+              {t("Create a DataForSEO account and confirm the email.")}{" "}
+              <a className="text-brand-700 hover:underline" href="https://app.dataforseo.com/register" target="_blank" rel="noopener noreferrer">{t("DataForSEO → Sign up")} ↗</a>
+            </li>
+            <li>
+              {t("Add money to the balance (the minimum payment is $50; it lasts a long time at weekly checks).")}{" "}
+              <a className="text-brand-700 hover:underline" href="https://app.dataforseo.com/payment" target="_blank" rel="noopener noreferrer">{t("DataForSEO → Payment")} ↗</a>
+            </li>
+            <li>
+              {t("Open API Access and copy the API login (your email) and the API password (not your site password) below.")}{" "}
+              <a className="text-brand-700 hover:underline" href="https://app.dataforseo.com/api-access" target="_blank" rel="noopener noreferrer">{t("DataForSEO → API Access")} ↗</a>
+            </li>
+          </ol>
+        )}
+        {manage && (
+          <form action={saveRankKeyAction} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end" data-testid="rank-key-form">
+            <input type="hidden" name="company_id" value={ctx.company.id} />
+            <label className="block text-sm">
+              <span className="font-medium text-gray-800">{t("API login")}</span>
+              <input name="api_login" required defaultValue={tracker?.apiLogin ?? ""} autoComplete="off" className={input} />
+            </label>
+            <label className="block text-sm">
+              <span className="font-medium text-gray-800">{t("API password")}</span>
+              <input name="api_password" type="password" autoComplete="new-password" required={!keyReady} placeholder={keyReady ? t("Saved. Leave empty to keep it") : ""} className={input} />
+            </label>
+            <SubmitButton pendingText={t("Checking…")}>{t("Save and check")}</SubmitButton>
+          </form>
+        )}
+        {keyReady && (
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-600">
+            {tracker?.keyCheckResult && <span>{t("last check:")} {tracker.keyCheckResult.replace(/^(ok|fail): /, "")}</span>}
+            {manage && (
+              <ConfirmButton
+                action={removeRankKeyAction}
+                fields={{ company_id: ctx.company.id }}
+                label={t("Remove account")}
+                title={t("Remove this account?")}
+                lines={[t("Position checks stop until a new account is saved. Results already stored stay.")]}
+                confirmLabel={t("Remove")}
+                pendingLabel={t("Removing…")}
+                triggerClassName="text-xs text-red-700 hover:underline"
+              />
+            )}
+          </div>
+        )}
+        <p className="mt-2 text-xs text-gray-500">{t("The password is stored encrypted and is never shown again.")}</p>
+      </Card>
 
       <Card title={t("What to check")} actions={tracker ? <span className="text-xs text-gray-500">{t("about ${c} a month", { c: cost.toFixed(2) })}</span> : undefined}>
         <form action={saveRankAction} className="space-y-5" data-testid="rank-form">

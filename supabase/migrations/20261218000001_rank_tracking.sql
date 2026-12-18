@@ -1,16 +1,12 @@
 -- Google positions by city or ZIP (DataForSEO SERP API).
 --
--- 1) The platform owner's DataForSEO login + API password live in platform_app_keys
---    (provider 'dataforseo'), encrypted like the other platform keys.
--- 2) rank_trackers: one per company. Which places (big cities or ZIP codes), which search
---    queries, which site; how often to check (default weekly).
--- 3) rank_checks: one row per query × place × check day. Posted to DataForSEO's standard queue,
---    collected by the hourly job runner, then read by the dashboard map (never live).
+-- 1) rank_trackers: one per company. Which places (big cities or ZIP codes), which search
+--    queries, which site; how often to check (default weekly); and the company's own account
+--    with the position data service (the company pays it, not the platform). The API secret is
+--    encrypted (AES-256-GCM, TOKEN_ENCRYPTION_KEY, AAD = 'rank-key:' || company_id) and never shown again.
+-- 2) rank_checks: one row per query × place × check day. Posted to the service's queue,
+--    collected by the job runner, then read by the dashboard map (never live).
 -- Read and written by the server only, after an access check.
-
-alter table public.platform_app_keys drop constraint if exists platform_app_keys_provider_check;
-alter table public.platform_app_keys
-  add constraint platform_app_keys_provider_check check (provider in ('meta', 'tiktok', 'tiktok_ads', 'dataforseo'));
 
 create table public.rank_trackers (
   company_id uuid primary key,
@@ -24,6 +20,11 @@ create table public.rank_trackers (
   depth integer not null default 30 check (depth in (10, 20, 30, 50, 100)),
   every_days integer not null default 7 check (every_days between 1 and 31),
   enabled boolean not null default true,
+  provider text not null default 'dataforseo' check (provider in ('dataforseo')),
+  api_login text check (api_login is null or char_length(api_login) <= 200),
+  api_secret_ciphertext text,
+  key_checked_at timestamptz,
+  key_check_result text check (key_check_result is null or char_length(key_check_result) <= 500),
   next_run_at timestamptz,
   last_posted_at timestamptz,
   updated_by uuid references auth.users (id) on delete set null,
@@ -89,7 +90,7 @@ begin
          join public.company_connections c on c.id = k.connection_id
         where k.next_weekly_at <= now() and c.mode = 'live' and c.status = 'connected')
     -- Google position checks: trackers due, and checks waiting at DataForSEO for a minute or more.
-    + (select count(*) from public.rank_trackers t where t.enabled and t.next_run_at <= now())
+    + (select count(*) from public.rank_trackers t where t.enabled and t.api_secret_ciphertext is not null and t.next_run_at <= now())
     + (select least(count(*), 1) from public.rank_checks c where c.status = 'posted' and c.posted_at < now() - interval '1 minute')
     into v_work;
   if v_work = 0 then
