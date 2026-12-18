@@ -2,7 +2,7 @@ import type { Queryable } from "../db";
 import { requireCompanyAccess } from "../auth/authz";
 import { decryptSecret, encryptSecret } from "../crypto";
 import type { FetchLike } from "../studio/http";
-import { dfsGetTask, dfsPostTasks, findPositions, type DfsKey } from "./dataforseo";
+import { dfsGetTask, dfsPostTasks, dfsReadyTasks, findPositions, type DfsKey } from "./dataforseo";
 import { areaLocation, milesBetween, type RankPlace } from "../../lib/rankPlaces";
 import { keywordLang, keywordText } from "../../lib/rankLang";
 
@@ -240,14 +240,26 @@ export async function runRankWork(db: Queryable, encKey: string | undefined, dea
       }
     }
 
-    // 2) Collect: posted checks older than a minute, oldest first, a few at a time.
-    const waiting = (
+    // 2) Collect: posted checks older than a minute. DataForSEO lists the finished ones (tasks_ready),
+    // so those are fetched first; polling only the oldest 200 one by one stalled when they were still
+    // queued and newer ones were done. A few of the oldest are still polled to catch failed tasks.
+    const all = (
       await db.query<{ id: string; task_id: string; company_id: string; posted_at: Date }>(
         `select id::text, task_id, company_id, posted_at from public.rank_checks
           where status = 'posted' and task_id is not null and posted_at < now() - interval '1 minute'
-          order by posted_at limit 200`,
+          order by posted_at limit 5000`,
       )
     ).rows;
+    const ready = new Set<string>();
+    for (const c of new Set(all.map((w) => w.company_id))) {
+      try {
+        const key = await keyFor(c);
+        if (key) for (const id of await dfsReadyTasks(key, f)) ready.add(id);
+      } catch {
+        // Fall back to polling below.
+      }
+    }
+    const waiting = [...all.filter((w) => ready.has(w.task_id)).slice(0, 400), ...all.filter((w) => !ready.has(w.task_id)).slice(0, 16)];
     const trackers = new Map<string, { domain: string; business_name: string }>();
     for (const c of new Set(waiting.map((w) => w.company_id))) {
       const r = await db.query<{ domain: string; business_name: string }>(`select domain, business_name from public.rank_trackers where company_id = $1`, [c]);
@@ -280,8 +292,9 @@ export async function runRankWork(db: Queryable, encKey: string | undefined, dea
               [w.id, pos.position, pos.url?.slice(0, 2000) ?? null, pos.localPosition],
             );
             sum.collected++;
-          } catch {
-            // Network or account trouble: try again on the next run.
+          } catch (e) {
+            // Network or account trouble: try again on the next run; keep the reason to see it.
+            await db.query(`update public.rank_checks set error = $2 where id = $1::bigint and status = 'posted'`, [w.id, (e instanceof Error ? e.message : "collect failed").slice(0, 500)]).catch(() => undefined);
           }
         }),
       );
