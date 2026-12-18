@@ -58,8 +58,13 @@ describe("GA4 connector with the export", () => {
     expect(out.records.map((r) => [r.date, r.metrics.sessions])).toEqual([["2026-11-20", 7], ["2026-11-18", 5]]);
   });
 
-  it("with more columns than the Data API allows, only exported days load; the rest is reported, not guessed", async () => {
-    const f = vi.fn();
+  it("with more columns than the Data API allows, earlier days load with the columns that fit (location first)", async () => {
+    const wide = { dimensionValues: ["20261118", "(organic)", "google", "organic", "Organic Search", "desktop", "United States", "California", "Los Angeles"].map((value) => ({ value })), metricValues: ["5", "1", "0"].map((value) => ({ value })) };
+    const dash = { dimensionValues: [{ value: "20261118" }, { value: "(organic)" }], metricValues: ["5", "1", "0"].map((value) => ({ value })) };
+    const f = vi.fn()
+      .mockResolvedValueOnce(json(200, { access_token: "ya29" }))
+      .mockResolvedValueOnce(json(200, { rowCount: 1, metadata: {}, rows: [wide] }))
+      .mockResolvedValueOnce(json(200, { rowCount: 1, metadata: {}, rows: [dash] }));
     const query = vi.fn().mockResolvedValue([]);
     const c = new Ga4Connector({ clientId: "id", clientSecret: "s", fetch: f });
     const out = await c.fetchDaily({
@@ -68,9 +73,15 @@ describe("GA4 connector with the export", () => {
       options: { ga4Reports: ["traffic_sources", "devices", "geo"] }, // 12 breakdowns
       ga4Export: { first: "2026-11-20", last: "2026-11-25", query },
     });
-    expect(f).not.toHaveBeenCalled();
-    expect(out.complete).toBe(true);
-    expect(out.notes.join(" ")).toMatch(/2026-11-18 – 2026-11-19 were not loaded/);
+    const body = JSON.parse((f.mock.calls[1]![1] as RequestInit).body as string);
+    const dims = body.dimensions.map((d: { name: string }) => d.name);
+    expect(dims).toHaveLength(9);
+    expect(dims).toEqual(expect.arrayContaining(["date", "sessionCampaignName", "country", "region", "city"]));
+    expect(dims).not.toContain("language");
+    expect(out.notes.join(" ")).toMatch(/2026-11-18 – 2026-11-19 .*loaded without .*language/);
+    const table = out.records.filter((r) => r.role === "table");
+    expect(table[0]!.raw).toMatchObject({ city: "Los Angeles", sessions: "5" });
+    expect(out.records.filter((r) => r.role === "dashboard").map((r) => r.metrics.sessions)).toEqual([5]);
   });
 });
 
