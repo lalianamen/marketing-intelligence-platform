@@ -33,7 +33,8 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
     const r = block.series.map((s) => ({ expr: s.expr, label: s.label ?? "", formula: !known.has(s.expr) && !/^my\.d\d+$/.test(s.expr) }));
     return r.length ? r : [{ expr: options[0]?.id ?? "", label: "", formula: false }];
   });
-  const [chart, setChart] = useState<ChartKind>(block.chart);
+  const [journey, setJourney] = useState(block.chart === "journey");
+  const [chart, setChart] = useState<ChartKind>(block.chart === "journey" ? "line" : block.chart);
   const [grain, setGrain] = useState<Grain>(block.grain);
   const [compare, setCompare] = useState(block.compare);
   const [width, setWidth] = useState(block.width);
@@ -66,15 +67,16 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
 
   const payload = () => ({
     title,
-    series: rows.filter((r) => r.expr.trim()).map((r) => ({ expr: r.expr.trim(), label: r.label })),
-    own: own.map((o) => ({ key: o.key, name: o.name, unit: o.unit, agg: o.agg, currency: o.currency, text: o.text })),
-    chart,
+    series: journey ? [] : rows.filter((r) => r.expr.trim()).map((r) => ({ expr: r.expr.trim(), label: r.label })),
+    own: journey ? [] : own.map((o) => ({ key: o.key, name: o.name, unit: o.unit, agg: o.agg, currency: o.currency, text: o.text })),
+    chart: journey ? "journey" : chart,
     grain,
     compare,
     width,
   });
 
   const check = (): string | null => {
+    if (journey) return null;
     for (const o of own) {
       if (!o.text.trim()) continue;
       const p = parseOwnPoints(o.text);
@@ -115,6 +117,26 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} className={input} />
         </label>
 
+        {/* What kind of block: numbers and charts, or the buyer journey */}
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("What this block shows")}>
+          {(
+            [
+              [false, t("Numbers and charts")],
+              [true, t("Buyer path: where they saw you → where they bought")],
+            ] as [boolean, string][]
+          ).map(([k, label]) => (
+            <button key={String(k)} type="button" role="radio" aria-checked={journey === k} onClick={() => setJourney(k)} className={`rounded-lg px-2.5 py-1 text-xs ring-1 ${journey === k ? "bg-brand-600 text-white ring-brand-600" : "bg-white text-gray-800 ring-gray-300 hover:bg-gray-50"}`} data-testid={k ? "kind-journey" : "kind-numbers"}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {journey && (
+          <p className="text-xs text-gray-600" data-testid="journey-hint">
+            {t("From Google Analytics: for every purchase or lead, the channel where the person first came to the site and the channel they came from when they bought. You choose purchases, revenue, leads or visits right in the block.")}
+          </p>
+        )}
+
+        {!journey && (<>
         {/* 1. Own data */}
         <fieldset className="space-y-2 rounded-lg border border-gray-200 p-3">
           <legend className="px-1 text-xs font-semibold text-gray-700">{t("1. Your own numbers (optional)")}</legend>
@@ -218,10 +240,12 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
           )}
         </fieldset>
 
+        </>)}
+
         {/* 3. Look */}
         <fieldset className="space-y-2 rounded-lg border border-gray-200 p-3">
           <legend className="px-1 text-xs font-semibold text-gray-700">{t("3. How to show")}</legend>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("Show as")}>
+          {!journey && <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("Show as")}>
             {(
               [
                 ["number", t("Number (total)")],
@@ -236,9 +260,9 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
                 {label}
               </button>
             ))}
-          </div>
+          </div>}
           <div className="flex flex-wrap items-end gap-3">
-            {(chart === "line" || chart === "columns" || chart === "table") && (
+            {!journey && (chart === "line" || chart === "columns" || chart === "table") && (
               <label className="block text-xs text-gray-600">
                 {t("Per")}
                 <select value={grain} onChange={(e) => setGrain(e.target.value as Grain)} className={input}>
@@ -257,10 +281,10 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
                 <option value="full">{t("Full width")}</option>
               </select>
             </label>
-            <label className="flex items-center gap-1.5 pb-1 text-xs text-gray-700">
+            {!journey && <label className="flex items-center gap-1.5 pb-1 text-xs text-gray-700">
               <input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
               {t("Compare with the previous period")}
-            </label>
+            </label>}
           </div>
         </fieldset>
 

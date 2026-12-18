@@ -4,8 +4,10 @@ import { FormulaError, parseFormula } from "./formula";
 // the templates below and can be kept, edited or deleted (and restored); users add their own.
 // Blocks are stored as JSON and always cleaned with sanitizeBlocks before use.
 
-/** bar: one series as columns over time, or several series as period totals side by side. columns: several series as columns per day / week / month. share: each series' part of their sum. */
-export type ChartKind = "number" | "line" | "bar" | "columns" | "share" | "table";
+/** bar: one series as columns over time, or several series as period totals side by side. columns: several series as columns per day / week / month. share: each series' part of their sum.
+ * journey (universal block only): not numbers over time but the buyer journey from GA4: where people first saw the
+ * business → where they came from when they bought (needs no series). */
+export type ChartKind = "number" | "line" | "bar" | "columns" | "share" | "table" | "journey";
 export type Grain = "day" | "week" | "month";
 
 export interface BlockSeries {
@@ -70,7 +72,7 @@ export const MAX_BOARDS = 30;
 export const MAX_OWN = 6;
 export const MAX_OWN_POINTS = 1000;
 
-const CHARTS: ChartKind[] = ["number", "line", "bar", "columns", "share", "table"];
+const CHARTS: ChartKind[] = ["number", "line", "bar", "columns", "share", "table", "journey"];
 const OWN_UNITS: OwnSeries["unit"][] = ["count", "money", "percent", "number"];
 const OWN_AGGS: OwnSeries["agg"][] = ["sum", "avg", "last"];
 const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources", "map"];

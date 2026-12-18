@@ -16,13 +16,15 @@ export const dynamic = "force-dynamic";
 
 // Media library: every ad picture and video of the company. Each file has one "Place" button:
 // tick where to post and where to advertise (with budget and dates) on the next page.
-export default async function StudioLibraryPage({ searchParams }: { searchParams: Promise<{ removed?: string; kind?: string; error?: string }> }) {
+export default async function StudioLibraryPage({ searchParams }: { searchParams: Promise<{ removed?: string; kind?: string; error?: string; where?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("studio");
   const cfg = loadConfig();
   const ready = studioStorageConfigured(cfg);
   const all = ready ? await listMedia(getPool(), ctx.company.id) : [];
+  // From the reach map: "Advertise here" carries the place into Place.
+  const where = (sp.where ?? "").trim().slice(0, 120);
   const kind = sp.kind === "image" || sp.kind === "video" ? sp.kind : null;
   const media = kind ? all.filter((m) => m.kind === kind) : all;
   const urls = ready ? await signedDownloadUrls(media.map((m) => m.storage_path)).catch(() => new Map<string, string>()) : new Map<string, string>();
@@ -40,6 +42,7 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
     <div className="space-y-5">
       <StudioHeader section="content" title={`${t("Media library")} — ${ctx.company.name}`} subtitle={t("Upload pictures and videos. Under each file press Place: tick where to publish and where to advertise, set the budget, done.")} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
+      {where && <Notice tone="blue">{t("Ad for {place}: pick a picture or video and press Place. The place is already filled in.", { place: where })}</Notice>}
       {!ready && <Notice tone="amber">{t("File storage is not set up on this server yet (the administrator adds the Supabase service key).")}</Notice>}
       {sp.removed && <Notice tone="blue">{t("The file was removed from the library.")}</Notice>}
       {ready && manage && <MediaUploader maxMb={cfg.studio.maxUploadMb} />}
@@ -82,7 +85,7 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
                   </p>
                 );
               })()}
-              <a href={`/app/studio/place?media=${m.id}`} className="mt-1 block rounded-lg bg-brand-600 px-3 py-1.5 text-center text-sm font-medium text-white hover:bg-brand-700" data-testid="place-btn">
+              <a href={`/app/studio/place?media=${m.id}${where ? `&where=${encodeURIComponent(where)}` : ""}`} className="mt-1 block rounded-lg bg-brand-600 px-3 py-1.5 text-center text-sm font-medium text-white hover:bg-brand-700" data-testid="place-btn">
                 {manage ? t("Place") : t("Where it is placed")}
               </a>
               {manage && (

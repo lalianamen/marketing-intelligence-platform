@@ -11,22 +11,27 @@ export interface ReachPlace {
   lng: number;
   /** How exact the position is: the city itself, or the centre of its state / country. */
   precision: "city" | "region" | "country";
+  /** How to name the place for an ad audience (ZIP or "City, ST"), when it differs from the label. */
+  adQuery?: string;
 }
 
 export type ReachMetric =
   | "visits" | "actions" | "purchases" | "revenue" | "engaged"
   | "adClicks" | "impressions" | "spend" | "leads" | "adPurchases" | "adRevenue"
   | "searchClicks" | "searchImpr" | "position"
+  /** Google positions by city / ZIP (DataForSEO): average place; parts are sums and counts. */
+  | "rankPos" | "mapsPos" | "rankW" | "rankN" | "mapsW" | "mapsN"
   /** Search Console position × impressions, to work out the average position of a place (not shown). */
   | "posW";
 
 /** Where the map's numbers come from. */
-export type ReachSource = "ga4" | "meta" | "gsc";
+export type ReachSource = "ga4" | "meta" | "gsc" | "rank";
 
 export const REACH_SOURCES: { id: ReachSource; label: string; campaign: string }[] = [
   { id: "ga4", label: tk("Website (Google Analytics)"), campaign: tk("Campaign") },
   { id: "meta", label: tk("Facebook / Instagram ads"), campaign: tk("Campaign") },
   { id: "gsc", label: tk("Google Search (Search Console)"), campaign: tk("Search query") },
+  { id: "rank", label: tk("Google positions by city"), campaign: tk("Search query") },
 ];
 
 export interface ReachRow {
@@ -47,6 +52,8 @@ export interface ReachMapData {
   ga4: { connectionId: string; locationOn: boolean; mapSet: boolean; hasData: boolean; unplacedVisits: number } | null;
   meta: { connectionId: string; locationOn: boolean; hasData: boolean } | null;
   gsc?: { connectionId: string; locationOn: boolean; hasData: boolean } | null;
+  /** Google position checks: set up or not, checks still waiting, the latest check day. */
+  rank?: { configured: boolean; pending: number; lastChecked: string | null } | null;
   truncated: boolean;
 }
 
@@ -63,10 +70,27 @@ export const REACH_METRICS: { id: ReachMetric; label: string; src: ReachSource; 
   { id: "searchClicks", label: tk("Search clicks"), src: "gsc", hint: tk("Clicks from Google Search results to the site, by country.") },
   { id: "searchImpr", label: tk("Search impressions"), src: "gsc", hint: tk("How often the site was shown in Google Search, by country.") },
   { id: "position", label: tk("Position in Google"), src: "gsc", hint: tk("Average place in Google Search results (1 = top), by country. Circle size = impressions.") },
+  { id: "rankPos", label: tk("Place in Google"), src: "rank", hint: tk("Where the site stands in Google results, asked as if from this city or ZIP (1 = top). Average over the searches.") },
+  { id: "mapsPos", label: tk("Place in the Maps block"), src: "rank", hint: tk("Place in the Google Maps block on the results page (1–3); 4 = not in the block.") },
 ];
 
 /** Metrics that are averages, not totals: smaller is better and the circle size comes from another number. */
-export const AVERAGE_METRICS: Partial<Record<ReachMetric, ReachMetric>> = { position: "searchImpr" };
+export const AVERAGE_METRICS: Partial<Record<ReachMetric, ReachMetric>> = { position: "searchImpr", rankPos: "rankN", mapsPos: "mapsN" };
+
+/** Red (bad) → yellow → green (good) for a share between 0 and 1. */
+export function heatColor(good: number): string {
+  const g = Math.max(0, Math.min(1, good));
+  return `hsl(${Math.round(g * 120)}, 75%, 42%)`;
+}
+
+/** How good a value is (0–1) for colouring: places 1 → 10+ for positions; share of the biggest otherwise. */
+export function goodness(metric: ReachMetric, value: number, max: number): number {
+  if (AVERAGE_METRICS[metric]) {
+    const worst = metric === "mapsPos" ? 4 : 11;
+    return value <= 0 ? 0 : 1 - (Math.min(value, worst) - 1) / (worst - 1);
+  }
+  return max > 0 ? Math.sqrt(value / max) : 0;
+}
 
 /** Colour band for a search position: top 3, first page, further. */
 export function positionBand(pos: number): "top" | "page1" | "far" {
@@ -90,11 +114,14 @@ const zero = (): Record<ReachMetric, number> => ({
   visits: 0, actions: 0, purchases: 0, revenue: 0, engaged: 0,
   adClicks: 0, impressions: 0, spend: 0, leads: 0, adPurchases: 0, adRevenue: 0,
   searchClicks: 0, searchImpr: 0, position: 0, posW: 0,
+  rankPos: 0, mapsPos: 0, rankW: 0, rankN: 0, mapsW: 0, mapsN: 0,
 });
 
 /** Averages from their parts (position = Σ position×impressions ÷ Σ impressions). */
 function finish(m: Record<ReachMetric, number>): void {
   m.position = m.searchImpr > 0 ? m.posW / m.searchImpr : 0;
+  m.rankPos = m.rankN > 0 ? m.rankW / m.rankN : 0;
+  m.mapsPos = m.mapsN > 0 ? m.mapsW / m.mapsN : 0;
 }
 
 export function matchesPlace(p: ReachPlace, f: ReachFilter): boolean {
@@ -117,8 +144,9 @@ export function totalsByPlace(data: Pick<ReachMapData, "places" | "rows">, f: Re
   }
   const out = [...by.values()];
   out.forEach((t) => finish(t.m));
-  const size = AVERAGE_METRICS[metric] ?? metric;
-  return out.filter((t) => t.m[metric] > 0).sort((a, b) => b.m[size] - a.m[size]);
+  // Search Console: biggest places first. Google positions: weakest places first (where to push ads).
+  const sortBy = metric === "position" ? "searchImpr" : metric;
+  return out.filter((t) => t.m[metric] > 0).sort((a, b) => b.m[sortBy] - a.m[sortBy]);
 }
 
 /** Sum of every metric over the given places. */

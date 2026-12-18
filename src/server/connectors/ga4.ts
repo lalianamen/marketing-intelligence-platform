@@ -1,5 +1,5 @@
 import { GA4_SCOPE, type FetchLike, postJson, refreshAccessToken } from "./google";
-import { GA4_MAP_FIELDS, GA4_MAX_DIMENSIONS, GA4_MAX_METRICS, ga4FitFields, ga4Fields, ga4SelectionProblem } from "../../lib/ga4Catalog";
+import { GA4_JOURNEY_FIELDS, GA4_MAP_FIELDS, GA4_MAX_DIMENSIONS, GA4_MAX_METRICS, ga4FitFields, ga4Fields, ga4SelectionProblem } from "../../lib/ga4Catalog";
 import { type Connector, ConnectorError, type FetchContext, type FetchResult, type ProviderDailyRecord, type SourceTotals } from "./types";
 
 // GA4 LIVE connector — Google Analytics Data API v1beta `runReport`.
@@ -126,6 +126,39 @@ export class Ga4Connector implements Connector {
           notes.push(...r.notes);
           if (!r.complete) complete = false;
         }
+      }
+    }
+    // The buyer-journey set (switched on from the dashboard): first source × this visit's source × day.
+    // Kept apart so a problem here never stops the main GA4 data from loading.
+    if (ctx.options?.ga4Journey) {
+      const asJourney = (r: ProviderDailyRecord): ProviderDailyRecord => ({ ...r, role: "table", rawSource: "ga4_journey", rawKey: `journey\u001f${r.rawKey ?? ""}` });
+      const got: ProviderDailyRecord[] = [];
+      const gotNotes: string[] = [];
+      let gotComplete = true;
+      try {
+        if (exportPart) {
+          const rows = await exp!.query(exportPart, GA4_JOURNEY_FIELDS);
+          apiCalls += 1;
+          for (const values of rows) got.push(asJourney(this.toRecord(values, GA4_JOURNEY_FIELDS, ctx, null, ctx.companyTimezone)));
+        }
+        if (apiParts.length) {
+          const f = this.cfg.fetch ?? fetch;
+          const accessToken = await refreshAccessToken(this.cfg, ctx.credentials.refreshToken);
+          apiCalls += 1;
+          for (const part of apiParts) {
+            const r = await this.fetchApi(f, accessToken, ctx, GA4_JOURNEY_FIELDS, part);
+            apiCalls += r.apiCalls;
+            got.push(...r.records.map(asJourney));
+            gotNotes.push(...r.notes);
+            if (!r.complete) gotComplete = false;
+          }
+        }
+        records.push(...got);
+        notes.push(...gotNotes);
+        if (!gotComplete) complete = false;
+      } catch (err) {
+        if (err instanceof ConnectorError && err.code === "auth_expired") throw err;
+        notes.push(`Buyer journey data (first source → source of the visit) did not load: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
     return { records, apiCalls, complete, notes };

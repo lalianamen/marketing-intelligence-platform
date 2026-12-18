@@ -4,6 +4,7 @@ import { loadConfigWithKeys } from "../platformKeys";
 import { getPool } from "../db";
 import { getWarehouse } from "../warehouse";
 import { ensureLocalWarehouseDatabase } from "../warehouse/local";
+import { runRankWork, type RankWorkSummary } from "../rank/tracker";
 import { runMaintenanceOnce, runProvisioningOnce, runSyncOnce, startup, type WorkerDeps } from "../../worker/worker";
 
 // Runs pending background work inside a request-scoped process (Vercel
@@ -30,6 +31,7 @@ export interface RunSummary {
   syncs: number;
   maintenance: { recovered: number; reconciled: number; enqueued: number } | null;
   stoppedBy: "idle" | "budget";
+  rank?: RankWorkSummary;
 }
 
 export async function runPendingWork(opts: { budgetMs: number; maintenance?: boolean; leaseSeconds?: number } ): Promise<RunSummary> {
@@ -45,7 +47,15 @@ export async function runPendingWork(opts: { budgetMs: number; maintenance?: boo
   await ensureStarted(deps, cfg);
   const deadline = Date.now() + opts.budgetMs;
   const summary: RunSummary = { provisioning: 0, syncs: 0, maintenance: null, stoppedBy: "idle" };
-  if (opts.maintenance) summary.maintenance = await runMaintenanceOnce(deps);
+  if (opts.maintenance) {
+    summary.maintenance = await runMaintenanceOnce(deps);
+    // Google position checks (DataForSEO): post due ones, collect finished ones. Never blocks syncs.
+    try {
+      summary.rank = await runRankWork(deps.pool, cfg.tokenEncryptionKey, Math.min(deadline, Date.now() + 25_000));
+    } catch (e) {
+      console.error("rank work failed", e instanceof Error ? e.message : e);
+    }
+  }
   while (Date.now() < deadline) {
     const p = await runProvisioningOnce(deps);
     if (p !== "idle") summary.provisioning++;

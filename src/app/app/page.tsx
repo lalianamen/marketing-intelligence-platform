@@ -24,6 +24,8 @@ import type { PeriodSummary } from "@/lib/kpi";
 import { dashboardAction, saveResultsAction } from "./dashboard-actions";
 import { loadReachMap } from "@/server/reachMap";
 import { ReachMap } from "@/components/ReachMap";
+import { loadJourney } from "@/server/journey";
+import { JourneyView } from "@/components/JourneyView";
 import { UniversalBlockEditor } from "@/components/UniversalBlockEditor";
 
 // The company's home: a dashboard the agency builds from widgets ("spent on ads → money back",
@@ -191,10 +193,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const wh = await cachedWarehouseFor(db, company.id, (p) => getWarehouse(p, cfg));
   const needsSources = dash.blocks.some((b) => b.type === "sources");
   const needsMap = dash.blocks.some((b) => b.type === "map");
-  const [data, overview, reach, results] = await Promise.all([
+  const needsJourney = dash.blocks.some((b) => b.type === "metric" && b.chart === "journey");
+  const [data, overview, reach, journey, results] = await Promise.all([
     ready ? loadBoardData(db, wh, ctx.userId, company.id, range, dash.blocks) : null,
     needsSources && ready ? loadAnalytics(ctx.userId, company, { from: range.from, to: range.to }, wh) : null,
     needsMap && ready ? loadReachMap(db, wh, ctx.userId, company.id, range) : null,
+    needsJourney && ready ? loadJourney(db, wh, ctx.userId, company.id, range) : null,
     canEdit ? listResults(db, ctx.userId, company.id) : [],
   ]);
   const busy = space.status === "pending" || space.status === "preparing" || conns.runs.some((r) => r.status === "queued" || r.status === "running");
@@ -286,7 +290,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                     </div>
                   )}
                 </div>
-                {b.type === "metric" && b.series.length === 0 ? (
+                {b.type === "metric" && b.chart === "journey" ? (
+                  journey ? (
+                    <div id="journey">
+                      <JourneyView data={journey} enable={canEdit ? { companyId: company.id, period } : null} />
+                    </div>
+                  ) : null
+                ) : b.type === "metric" && b.series.length === 0 ? (
                   <p className="text-sm text-gray-600" data-testid="empty-universal">{t("Empty block: open “Set up” below, add your numbers or pick any data, and choose how to show it.")}</p>
                 ) : !r.available ? (
                   <p className="text-xs">{t("Needs: {what}. Shown here only while customizing.", { what: [...new Set(r.series.flatMap((s) => s.missing))].join(", ") || t("data") })}</p>

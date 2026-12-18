@@ -47,3 +47,10 @@ export function adDefaultsFrom(stored: unknown): AdDefaults {
     targeting: { ...DEFAULT_TARGETING, ...(s.targeting ?? {}) },
   };
 }
+
+/** Ad defaults with one typed place (a city, state or ZIP) instead of the saved area. */
+export function withPlace(d: AdDefaults, where: string): AdDefaults {
+  const q = where.trim();
+  if (!q) return d;
+  return { ...d, targeting: { ...d.targeting, area: "custom", places: [{ q }] } };
+}
