@@ -278,6 +278,8 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
                 <option value="quarter">{t("¼ width")}</option>
                 <option value="third">{t("⅓ width")}</option>
                 <option value="half">{t("½ width")}</option>
+                <option value="two_thirds">{t("⅔ width")}</option>
+                <option value="three_quarters">{t("¾ width")}</option>
                 <option value="full">{t("Full width")}</option>
               </select>
             </label>

@@ -40,7 +40,33 @@ export interface OwnSeries {
 }
 
 export type BlockType = "metric" | "overview" | "hero" | "goal" | "note" | "sources" | "map" | "reach";
-export type BlockWidth = "quarter" | "third" | "half" | "full";
+export type BlockWidth = "quarter" | "third" | "half" | "two_thirds" | "three_quarters" | "full";
+
+/** Widths in columns of the dashboard's 12-column grid (wide screens), narrowest first. */
+export const WIDTH_COLS: Record<BlockWidth, number> = { quarter: 3, third: 4, half: 6, two_thirds: 8, three_quarters: 9, full: 12 };
+export const WIDTH_ORDER: BlockWidth[] = ["quarter", "third", "half", "two_thirds", "three_quarters", "full"];
+
+/** The allowed width closest to a number of grid columns (used while dragging a block's edge). */
+export function widthForCols(cols: number): BlockWidth {
+  let best: BlockWidth = "full";
+  for (const w of WIDTH_ORDER) if (Math.abs(WIDTH_COLS[w] - cols) < Math.abs(WIDTH_COLS[best] - cols)) best = w;
+  return best;
+}
+
+/** Puts the blocks in the given order (ids) with the given widths; blocks not named keep their order after the named ones. */
+export function arrangeBlocks(blocks: Block[], layout: { id: string; width?: string }[]): Block[] {
+  const byId = new Map(blocks.map((b) => [b.id, b]));
+  const out: Block[] = [];
+  const seen = new Set<string>();
+  for (const l of layout) {
+    const b = byId.get(l.id);
+    if (!b || seen.has(l.id)) continue;
+    seen.add(l.id);
+    out.push({ ...b, width: WIDTH_ORDER.includes(l.width as BlockWidth) ? (l.width as BlockWidth) : b.width });
+  }
+  for (const b of blocks) if (!seen.has(b.id)) out.push(b);
+  return out;
+}
 
 export interface Block {
   id: string;
@@ -76,7 +102,7 @@ const CHARTS: ChartKind[] = ["number", "line", "bar", "columns", "share", "table
 const OWN_UNITS: OwnSeries["unit"][] = ["count", "money", "percent", "number"];
 const OWN_AGGS: OwnSeries["agg"][] = ["sum", "avg", "last"];
 const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources", "map", "reach"];
-const WIDTHS: BlockWidth[] = ["quarter", "third", "half", "full"];
+const WIDTHS: BlockWidth[] = ["quarter", "third", "half", "two_thirds", "three_quarters", "full"];
 /** Blocks that need at least one valid series. */
 const NEEDS_SERIES: BlockType[] = ["metric", "hero", "goal"];
 const GRAINS: Grain[] = ["day", "week", "month"];
