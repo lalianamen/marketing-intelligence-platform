@@ -1,0 +1,67 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { getUser } from "@/server/supabase/server";
+import { getPool } from "@/server/db";
+import { AccessDeniedError } from "@/server/auth/authz";
+import { kickJobs } from "@/server/jobs/kick";
+import { checkNow, resolveCity, resolveZip, saveTracker } from "@/server/rank/tracker";
+import { parseCityLines, parseKeywords, parseZips, US_BIG_CITIES, type RankPlace } from "@/lib/rankPlaces";
+
+// Google position checks: save the settings, or check now. Access (manage) is re-checked on the server.
+
+const go = (q: Record<string, string>) => redirect(`/app/rank?${new URLSearchParams(q)}`);
+
+export async function saveRankAction(form: FormData): Promise<void> {
+  const { user } = await getUser();
+  if (!user) redirect("/login");
+  const companyId = String(form.get("company_id") ?? "");
+  const mode = form.get("mode") === "zips" ? "zips" : "cities";
+  const unknown: string[] = [];
+  const places: RankPlace[] = [];
+  if (mode === "cities") {
+    const picked = new Set(form.getAll("city").map(String));
+    places.push(...US_BIG_CITIES.filter((c) => picked.has(c.key)));
+    for (const { city, state } of parseCityLines(String(form.get("more_cities") ?? ""))) {
+      const p = resolveCity(city, state);
+      if (p) places.push(p);
+      else unknown.push(state ? `${city}, ${state}` : city);
+    }
+  } else {
+    for (const z of parseZips(String(form.get("zips") ?? ""))) {
+      const p = await resolveZip(z);
+      if (p) places.push(p);
+      else unknown.push(z);
+    }
+  }
+  const uniq = [...new Map(places.map((p) => [p.key, p])).values()].slice(0, 200);
+  const keywords = parseKeywords(String(form.get("keywords") ?? ""));
+  const domain = String(form.get("domain") ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0]!.slice(0, 200);
+  const depth = [10, 20, 30, 50, 100].includes(Number(form.get("depth"))) ? Number(form.get("depth")) : 30;
+  const everyDays = [7, 14, 30].includes(Number(form.get("every_days"))) ? Number(form.get("every_days")) : 7;
+  const enabled = form.get("enabled") === "on";
+  if (enabled && (!domain || keywords.length === 0 || uniq.length === 0)) {
+    go({ error: "Fill in the site, at least one search and at least one place." });
+  }
+  try {
+    await saveTracker(getPool(), user.id, companyId, { mode, places: uniq, keywords, domain, businessName: String(form.get("business_name") ?? "").trim().slice(0, 200), depth, everyDays, enabled });
+  } catch (e) {
+    if (e instanceof AccessDeniedError) go({ error: "Only the owner or an editor can change this." });
+    throw e;
+  }
+  if (enabled) kickJobs();
+  go(unknown.length ? { saved: "1", unknown: unknown.slice(0, 10).join("; ") } : { saved: "1" });
+}
+
+export async function checkRankNowAction(form: FormData): Promise<void> {
+  const { user } = await getUser();
+  if (!user) redirect("/login");
+  try {
+    await checkNow(getPool(), user.id, String(form.get("company_id") ?? ""));
+  } catch (e) {
+    if (e instanceof AccessDeniedError) go({ error: "Only the owner or an editor can change this." });
+    throw e;
+  }
+  kickJobs();
+  go({ checking: "1" });
+}

@@ -315,6 +315,24 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
         <KeyForm t={t} provider="tiktok_ads" idLabel="App ID" secretLabel="Secret" saved={saved.tiktok_ads} />
       </Section>
 
+      <Section
+        t={t}
+        id="dataforseo"
+        title={t("Google positions by city (DataForSEO)")}
+        ready={Boolean(saved.dataforseo)}
+        minutes={t("about 5 minutes")}
+        intro={t("Lets the dashboard map show where each site stands in Google for chosen searches in chosen cities or ZIP codes. Checks run weekly in the background; one check costs about $0.0018 (first 30 results).")}
+      >
+        <Steps
+          steps={[
+            { text: <Rich text={t("Create a DataForSEO account and confirm the email.")} />, link: { href: "https://app.dataforseo.com/register", label: t("DataForSEO → Sign up") } },
+            { text: <Rich text={t("Add money to the balance (the minimum payment is **$50**; it lasts a long time at weekly checks).")} />, link: { href: "https://app.dataforseo.com/payment", label: t("DataForSEO → Payment") } },
+            { text: <Rich text={t("Open **API Access**: copy the **API login** (your email) and the **API password** (not your site password) into the form below and press **Save and check**.")} />, link: { href: "https://app.dataforseo.com/api-access", label: t("DataForSEO → API Access") } },
+          ]}
+        />
+        <KeyForm t={t} provider="dataforseo" idLabel={t("API login")} secretLabel={t("API password")} saved={saved.dataforseo} />
+      </Section>
+
       <p className="text-xs text-gray-500">
         {t("Google Ads campaigns need a Google Ads account and Google’s API approval (developer token); they are switched on in the server settings when ready.")}
       </p>
