@@ -164,3 +164,40 @@ export async function enableMapDataAction(form: FormData): Promise<void> {
   revalidatePath("/app");
   redirect(target);
 }
+
+/**
+ * Buyer journey widget: switch on GA4's journey set (first source × source of the visit × day)
+ * and load the last 90 days for it. Only people who manage the company; the connector must be its GA4.
+ */
+export async function enableJourneyDataAction(form: FormData): Promise<void> {
+  const { supabase, user } = await getUser();
+  if (!user) redirect("/login");
+  const db = getPool();
+  const companyId = String(form.get("company_id") ?? "");
+  const connectionId = String(form.get("connection_id") ?? "");
+  const p = String(form.get("p") ?? "");
+  const to = (q: Record<string, string>) => `/app?${new URLSearchParams({ ...(/^(this_month|last_month|\d{1,3})$/.test(p) ? { p } : {}), ...q }).toString()}#journey`;
+  let target = to({ notice: "Buyer journey data switched on. The last 90 days are loading; the block fills in within a few minutes." });
+  try {
+    await requireCompanyAccess(db, user!.id, companyId, "manage");
+    const c = (
+      await db.query<{ tz: string }>(
+        `update public.company_connections cc set settings = coalesce(cc.settings, '{}'::jsonb) || '{"ga4_journey": true}'::jsonb, updated_at = now()
+           from public.companies co
+          where cc.id = $1 and cc.company_id = $2 and cc.provider_id = 'ga4' and co.id = cc.company_id
+          returning co.timezone as tz`,
+        [connectionId, companyId],
+      )
+    ).rows[0];
+    if (!c) throw new AccessDeniedError();
+    const yesterday = addDays(localDate(new Date(), c.tz), -1);
+    const r = await supabase.rpc("request_history", { p_connection_id: connectionId, p_from: addDays(yesterday, -89), p_to: yesterday });
+    if (r.error && !/already in progress/.test(r.error.message)) target = to({ error: "Buyer journey data is on, but loading past days did not start. Use Load history on the GA4 connector." });
+    else kickJobs();
+  } catch (err) {
+    if (err instanceof AccessDeniedError) target = to({ error: "Only the owner, admins and editors can switch on buyer journey data." });
+    else throw err;
+  }
+  revalidatePath("/app");
+  redirect(target);
+}

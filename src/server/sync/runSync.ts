@@ -100,7 +100,7 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
       status: string;
       external_account_id: string | null;
       data_as_of: string | null;
-      settings: { ga4_reports?: string[]; columns?: string[]; ga4_map?: boolean } | null;
+      settings: { ga4_reports?: string[]; columns?: string[]; ga4_map?: boolean; ga4_journey?: boolean } | null;
     }>(`select * from public.company_connections where id = $1 and company_id = $2`, [run.connection_id, run.company_id])
   ).rows[0];
   if (!conn) throw new SyncError("connection_missing", "connection not found", false);
@@ -196,7 +196,7 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
         companyTimezone: company.timezone,
         credentials,
         now,
-        options: { ga4Reports: conn.settings?.ga4_reports ?? [], columns: conn.settings?.columns ?? [], ga4Map: conn.settings?.ga4_map === true },
+        options: { ga4Reports: conn.settings?.ga4_reports ?? [], columns: conn.settings?.columns ?? [], ga4Map: conn.settings?.ga4_map === true, ga4Journey: conn.settings?.ga4_journey === true },
       };
       const fetched = await connector.fetchDaily(fetchCtx);
       fetchedRecords = fetched.records;

@@ -24,6 +24,8 @@ import type { PeriodSummary } from "@/lib/kpi";
 import { dashboardAction, saveResultsAction } from "./dashboard-actions";
 import { loadReachMap } from "@/server/reachMap";
 import { ReachMap } from "@/components/ReachMap";
+import { loadJourney } from "@/server/journey";
+import { JourneyView } from "@/components/JourneyView";
 
 // The company's home: a dashboard the agency builds from widgets ("spent on ads → money back",
 // sales, leads, charts, a goal, a note), so the client sees the result of the work at a glance.
@@ -190,10 +192,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const wh = await cachedWarehouseFor(db, company.id, (p) => getWarehouse(p, cfg));
   const needsSources = dash.blocks.some((b) => b.type === "sources");
   const needsMap = dash.blocks.some((b) => b.type === "map");
-  const [data, overview, reach, results] = await Promise.all([
+  const needsJourney = dash.blocks.some((b) => b.type === "journey");
+  const [data, overview, reach, journey, results] = await Promise.all([
     ready ? loadBoardData(db, wh, ctx.userId, company.id, range, dash.blocks) : null,
     needsSources && ready ? loadAnalytics(ctx.userId, company, { from: range.from, to: range.to }, wh) : null,
     needsMap && ready ? loadReachMap(db, wh, ctx.userId, company.id, range) : null,
+    needsJourney && ready ? loadJourney(db, wh, ctx.userId, company.id, range) : null,
     canEdit ? listResults(db, ctx.userId, company.id) : [],
   ]);
   const busy = space.status === "pending" || space.status === "preparing" || conns.runs.some((r) => r.status === "queued" || r.status === "running");
@@ -298,6 +302,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                       <ReachMap data={reach} setupHref={reach.ga4 && canEdit && seeConnectors ? `/app/connections/${reach.ga4.connectionId}#history` : null} enable={canEdit ? { companyId: company.id, period } : null} />
                     </div>
                   ) : null
+                ) : b.type === "journey" ? (
+                  journey && data?.status === "ready" ? (
+                    <div id="journey">
+                      <JourneyView data={journey} enable={canEdit ? { companyId: company.id, period } : null} />
+                    </div>
+                  ) : null
                 ) : b.type === "sources" ? (
                   <Sources current={overview?.data.current ?? null} t={t} />
                 ) : b.type === "note" ? (
@@ -307,7 +317,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 ) : (
                   <BlockView r={r} />
                 )}
-                {edit && (b.type === "note" || b.type === "goal" || b.type === "metric" || b.type === "hero" || b.type === "sources" || b.type === "map") && (
+                {edit && (b.type === "note" || b.type === "goal" || b.type === "metric" || b.type === "hero" || b.type === "sources" || b.type === "map" || b.type === "journey") && (
                   <form action={dashboardAction} className="mt-3 space-y-2 border-t border-gray-200 pt-3 text-gray-900">
                     {hidden({ op: "edit", block_id: b.id })}
                     <label className="block text-xs text-gray-600">{t("Title")}
