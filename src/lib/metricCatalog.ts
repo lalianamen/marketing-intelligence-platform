@@ -25,6 +25,8 @@ export interface MetricDef {
   sumOf?: string[];
   /** Monthly number typed in by hand (company_results), spread evenly over the month's days. */
   manual?: "leads" | "sales" | "revenue";
+  /** Own numbers of a universal block: the period's value is the average or the latest number, not the sum. */
+  agg?: "avg" | "last";
 }
 
 export type MartField = "impressions" | "clicks" | "spend" | "sessions" | "conversions" | "leads" | "attributed_revenue" | "billed_revenue";

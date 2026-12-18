@@ -4,7 +4,7 @@ import { getResourceForCompany, toDatasetRef } from "../registry/registry";
 import type { Warehouse, WarehouseProvider } from "../warehouse/types";
 import { enumerateDates, previousPeriod } from "../../lib/dates";
 import { type Expr, evalFormula, formulaRefs, parseFormula } from "../../lib/formula";
-import { type Block, bucketOf, type Grain } from "../../lib/boards";
+import { type Block, bucketOf, type Grain, type OwnSeries } from "../../lib/boards";
 import { buildCatalog, eventKey, type MetricDef, type MetricUnit } from "../../lib/metricCatalog";
 import type { MartRow, Origin } from "../../lib/model";
 
@@ -163,6 +163,21 @@ function evaluate(expr: Expr, days: string[], values: DayValues, present: Set<st
     }
     if (!present.has(id)) return null;
     const d = values.get(id);
+    if (m.agg === "avg") {
+      let s = 0, n = 0;
+      for (const day of days) {
+        const v = d?.get(day);
+        if (v !== undefined) (s += v), n++;
+      }
+      return n ? s / n : null;
+    }
+    if (m.agg === "last") {
+      for (let i = days.length - 1; i >= 0; i--) {
+        const v = d?.get(days[i]!);
+        if (v !== undefined) return v;
+      }
+      return null;
+    }
     let s = 0;
     for (const day of days) s += d?.get(day) ?? 0;
     return s;
@@ -195,7 +210,62 @@ function bucketDays(bucket: string, grain: Grain): number {
   return 1;
 }
 
-export function computeBlock(block: Block, loaded: Loaded, range: { from: string; to: string }): BlockResult {
+/**
+ * A universal block's own numbers as day values. Summed numbers: a month value is spread evenly
+ * over its days. Averaged / latest numbers: a month value stands for each of its days.
+ */
+export function foldOwn(own: OwnSeries, range: { from: string; to: string }, into: DayValues, present: Set<string>, id: string): void {
+  const map = new Map<string, number>();
+  const typedDays = new Set(own.points.map(([x]) => x).filter((x) => x.length === 10));
+  for (const [date, v] of own.points) {
+    if (date.length === 10) {
+      if (date >= range.from && date <= range.to) map.set(date, (map.get(date) ?? 0) + v);
+      continue;
+    }
+    const start = `${date}-01`;
+    const d = new Date(`${start}T00:00:00Z`);
+    const n = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    const end = `${date}-${String(n).padStart(2, "0")}`;
+    if (end < range.from || start > range.to) continue;
+    for (const day of enumerateDates(start > range.from ? start : range.from, end < range.to ? end : range.to)) {
+      // A day typed in by itself wins over its month's share.
+      if (typedDays.has(day)) continue;
+      map.set(day, (map.get(day) ?? 0) + (own.agg === "sum" ? v / n : v));
+    }
+  }
+  if (map.size) {
+    into.set(id, map);
+    present.add(id);
+  }
+}
+
+/** The loaded data plus the block's own numbers (my.<key>), without changing the shared data. */
+function withOwn(block: Block, loaded: Loaded, range: { from: string; to: string }): Loaded {
+  if (!block.own?.length) return loaded;
+  const prev = previousPeriod(range.from, range.to);
+  const next: Loaded = {
+    catalog: new Map(loaded.catalog),
+    current: new Map(loaded.current),
+    previous: new Map(loaded.previous),
+    present: new Set(loaded.present),
+    presentPrev: new Set(loaded.presentPrev),
+    currencies: new Map(loaded.currencies),
+    sample: loaded.sample,
+  };
+  for (const o of block.own) {
+    const id = `my.${o.key}`;
+    next.catalog.set(id, { id, label: o.name, source: "My data", unit: o.unit, description: "Typed in by hand in this block.", ...(o.agg === "sum" ? {} : { agg: o.agg }) });
+    next.current.delete(id);
+    next.previous.delete(id);
+    foldOwn(o, range, next.current, next.present, id);
+    foldOwn(o, prev, next.previous, next.presentPrev, id);
+    if (o.currency) next.currencies.set(id, new Set([o.currency]));
+  }
+  return next;
+}
+
+export function computeBlock(block: Block, base: Loaded, range: { from: string; to: string }): BlockResult {
+  const loaded = withOwn(block, base, range);
   const days = enumerateDates(range.from, range.to);
   const prevRange = previousPeriod(range.from, range.to);
   const prevDays = enumerateDates(prevRange.from, prevRange.to);
@@ -247,7 +317,7 @@ export function computeBlock(block: Block, loaded: Loaded, range: { from: string
   }
   const ok = (s: SeriesResult) => s.missing.length === 0;
   const available =
-    block.type === "overview" || block.type === "note" || block.type === "sources" || block.type === "map" || block.type === "journey"
+    block.type === "overview" || block.type === "note" || block.type === "sources" || block.type === "map" || block.chart === "journey"
       ? true
       : block.type === "hero"
         ? series.length >= 2 && ok(series[0]!) && ok(series[1]!)

@@ -4,8 +4,10 @@ import { FormulaError, parseFormula } from "./formula";
 // the templates below and can be kept, edited or deleted (and restored); users add their own.
 // Blocks are stored as JSON and always cleaned with sanitizeBlocks before use.
 
-/** bar: one series as columns over time, or several series as period totals side by side. columns: several series as columns per day / week / month. */
-export type ChartKind = "number" | "line" | "bar" | "columns" | "table";
+/** bar: one series as columns over time, or several series as period totals side by side. columns: several series as columns per day / week / month. share: each series' part of their sum.
+ * journey (universal block only): not numbers over time but the buyer journey from GA4: where people first saw the
+ * business → where they came from when they bought (needs no series). */
+export type ChartKind = "number" | "line" | "bar" | "columns" | "share" | "table" | "journey";
 export type Grain = "day" | "week" | "month";
 
 export interface BlockSeries {
@@ -19,10 +21,25 @@ export interface BlockSeries {
  * Block kinds. metric: numbers / charts from series. overview: the classic summary cards.
  * Dashboard widgets: hero ("spent on ads → money back", series[0] = spent, series[1] = got back),
  * goal (series[0] against `target`), note (the agency's own text), sources (channels table),
- * map (reach map: where visitors, leads and buyers are), journey (where buyers first saw the
- * business → where they came from when they bought).
+ * map (reach map: where visitors, leads and buyers are).
  */
-export type BlockType = "metric" | "overview" | "hero" | "goal" | "note" | "sources" | "map" | "journey";
+/**
+ * The block's own numbers, typed or pasted in by hand (e.g. calls from Yelp, a competitor's price).
+ * Used in the block's series and formulas as my.<key>. A month value (YYYY-MM) is spread evenly
+ * over the month's days when the numbers are added up, and applies to each day otherwise.
+ */
+export interface OwnSeries {
+  key: string;
+  name: string;
+  unit: "count" | "money" | "percent" | "number";
+  /** How the period's value is found: sum of the days, average of the days with a number, the latest number. */
+  agg: "sum" | "avg" | "last";
+  currency?: string;
+  /** [day YYYY-MM-DD or month YYYY-MM, value], sorted by date. */
+  points: [string, number][];
+}
+
+export type BlockType = "metric" | "overview" | "hero" | "goal" | "note" | "sources" | "map";
 export type BlockWidth = "quarter" | "third" | "half" | "full";
 
 export interface Block {
@@ -39,6 +56,8 @@ export interface Block {
   text?: string;
   /** goal: the target for the period (same unit as series[0]). */
   target?: number;
+  /** Universal block: its own hand-entered numbers (present, even empty, on every universal block). */
+  own?: OwnSeries[];
 }
 
 export interface BoardTemplate {
@@ -50,9 +69,13 @@ export interface BoardTemplate {
 export const MAX_BLOCKS = 30;
 export const MAX_SERIES = 6;
 export const MAX_BOARDS = 30;
+export const MAX_OWN = 6;
+export const MAX_OWN_POINTS = 1000;
 
-const CHARTS: ChartKind[] = ["number", "line", "bar", "columns", "table"];
-const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources", "map", "journey"];
+const CHARTS: ChartKind[] = ["number", "line", "bar", "columns", "share", "table", "journey"];
+const OWN_UNITS: OwnSeries["unit"][] = ["count", "money", "percent", "number"];
+const OWN_AGGS: OwnSeries["agg"][] = ["sum", "avg", "last"];
+const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources", "map"];
 const WIDTHS: BlockWidth[] = ["quarter", "third", "half", "full"];
 /** Blocks that need at least one valid series. */
 const NEEDS_SERIES: BlockType[] = ["metric", "hero", "goal"];
@@ -128,9 +151,6 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
 /** Reach map widget: where visitors, leads and buyers are, with filters by place. */
 export const REACH_MAP_BLOCK: Omit<Block, "id"> = { type: "map", title: "Reach map", series: [], chart: "number", grain: "day", compare: false, width: "full" };
 
-/** Buyer journey widget: where buyers first saw the business → where they came from when they bought. */
-export const JOURNEY_BLOCK: Omit<Block, "id"> = { type: "journey", title: "Where they saw you → where they bought", series: [], chart: "table", grain: "day", compare: false, width: "full" };
-
 export function dashboardTemplate(_businessType?: string | null): Omit<Block, "id">[] {
   return [
     { type: "hero", title: "Spent on ads → money back", series: [{ expr: "x.ad_spend" }, { expr: "x.revenue" }], chart: "number", grain: "day", compare: true, width: "full" },
@@ -144,12 +164,12 @@ export function dashboardTemplate(_businessType?: string | null): Omit<Block, "i
     { type: "sources", title: "Where the money came from", series: [], chart: "table", grain: "day", compare: false, width: "half" },
     { type: "note", title: "What we did this month", series: [], chart: "number", grain: "day", compare: false, width: "half", text: "" },
     REACH_MAP_BLOCK,
-    JOURNEY_BLOCK,
   ];
 }
 
 /** Ready widgets offered in the dashboard's "Add a widget" gallery (one click). */
 export const WIDGET_GALLERY: { key: string; title: string; hint: string; block: Omit<Block, "id"> }[] = [
+  { key: "custom", title: "Universal block", hint: "You choose what to show and compare: any numbers, your own data, formulas. As a number, lines, columns, shares or a table.", block: { type: "metric", title: "My block", series: [], chart: "line", grain: "week", compare: true, width: "half", own: [] } },
   { key: "hero", title: "Spent → got back", hint: "Ad spend, money back and what each $1 returned (ROAS).", block: dashboardTemplate()[0]! },
   { key: "roas", title: "Return on ad spend", hint: "Money back ÷ ad spend.", block: m("Each $1 of ads returned", ["x.roas"], "number", { width: "quarter" }) },
   { key: "roi", title: "ROI", hint: "(Money back − ad spend) ÷ ad spend.", block: m("ROI", ["x.roi"], "number", { width: "quarter" }) },
@@ -166,7 +186,6 @@ export const WIDGET_GALLERY: { key: string; title: string; hint: string; block: 
   { key: "search", title: "Search clicks", hint: "Google and Bing.", block: dashboardTemplate()[7]! },
   { key: "sources", title: "Channels table", hint: "Spend, leads and money back by channel.", block: dashboardTemplate()[8]! },
   { key: "map", title: "Reach map", hint: "Where visitors, leads and buyers are: map with filters by country, state, city.", block: REACH_MAP_BLOCK },
-  { key: "journey", title: "Where they saw you → where they bought", hint: "First channel that brought each buyer, and the channel they came from when they bought.", block: JOURNEY_BLOCK },
   { key: "note", title: "Agency note", hint: "Your text: what was done, plans.", block: dashboardTemplate()[9]! },
 ];
 
@@ -188,7 +207,9 @@ export function sanitizeBlocks(value: unknown): Block[] {
       const label = String((s as BlockSeries)?.label ?? "").trim().slice(0, 60);
       series.push(label ? { expr, label } : { expr });
     }
-    if (NEEDS_SERIES.includes(type) && series.length === 0) continue;
+    const own = type === "metric" && Array.isArray(b?.own) ? sanitizeOwn(b.own) : undefined;
+    // A universal block (has `own`) may be empty while it is being set up.
+    if (NEEDS_SERIES.includes(type) && series.length === 0 && own === undefined) continue;
     if (type === "hero" && series.length < 2) continue;
     const text = type === "note" ? String(b?.text ?? "").replace(/\r\n/g, "\n").slice(0, 2000) : undefined;
     const target = type === "goal" && Number.isFinite(Number(b?.target)) && Number(b?.target) > 0 ? Math.min(Number(b!.target), 1e12) : undefined;
@@ -203,9 +224,113 @@ export function sanitizeBlocks(value: unknown): Block[] {
       width: WIDTHS.includes(b?.width as BlockWidth) ? (b!.width as BlockWidth) : "full",
       ...(text !== undefined ? { text } : {}),
       ...(target !== undefined ? { target } : {}),
+      ...(own !== undefined ? { own } : {}),
     });
   }
   return out;
+}
+
+const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+function sanitizeOwn(value: unknown[]): OwnSeries[] {
+  const out: OwnSeries[] = [];
+  const keys = new Set<string>();
+  for (const raw of value.slice(0, MAX_OWN)) {
+    const o = raw as Partial<OwnSeries>;
+    const key = String(o?.key ?? "");
+    if (!/^d\d{1,2}$/.test(key) || keys.has(key)) continue;
+    keys.add(key);
+    const unit = OWN_UNITS.includes(o?.unit as OwnSeries["unit"]) ? (o!.unit as OwnSeries["unit"]) : "number";
+    const agg = OWN_AGGS.includes(o?.agg as OwnSeries["agg"]) ? (o!.agg as OwnSeries["agg"]) : unit === "count" || unit === "money" ? "sum" : "avg";
+    const byDate = new Map<string, number>();
+    for (const p of Array.isArray(o?.points) ? o.points.slice(0, MAX_OWN_POINTS) : []) {
+      const [d, v] = Array.isArray(p) ? p : [];
+      const n = Number(v);
+      if ((DAY.test(String(d)) || MONTH.test(String(d))) && Number.isFinite(n) && Math.abs(n) <= 1e12) byDate.set(String(d), n);
+    }
+    const currency = unit === "money" ? (/^[A-Z]{3}$/.test(String(o?.currency ?? "")) ? String(o!.currency) : "USD") : undefined;
+    out.push({
+      key,
+      name: String(o?.name ?? "").trim().slice(0, 60) || "My data",
+      unit,
+      agg,
+      ...(currency ? { currency } : {}),
+      points: [...byDate].sort((a, b) => (a[0] < b[0] ? -1 : 1)),
+    });
+  }
+  return out;
+}
+
+/** The next free key for the block's own data: d1, d2… */
+export function nextOwnKey(own: OwnSeries[]): string {
+  for (let i = 1; ; i++) if (!own.some((o) => o.key === `d${i}`)) return `d${i}`;
+}
+
+function parseNumber(raw: string): number | null {
+  let s = raw.replace(/[\s$€£₽%\u00a0]/g, "");
+  if (!s) return null;
+  if (s.includes(",") && s.includes(".")) s = s.lastIndexOf(",") > s.lastIndexOf(".") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  else if (/^-?\d{1,3}(,\d{3})+$/.test(s)) s = s.replace(/,/g, "");
+  else s = s.replace(",", ".");
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
+  return Number(s);
+}
+
+function parseDate(raw: string): string | null {
+  const s = raw.trim();
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(s);
+  if (m) return day(m[1]!, m[2]!, m[3]!);
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s); // US: 12/31/2026
+  if (m) return day(m[3]!, m[1]!, m[2]!);
+  m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(s); // 31.12.2026
+  if (m) return day(m[3]!, m[2]!, m[1]!);
+  m = /^(\d{4})[-/.](\d{1,2})$/.exec(s);
+  if (m) return month(m[1]!, m[2]!);
+  m = /^(\d{1,2})[-/.](\d{4})$/.exec(s); // 12/2026, 12.2026
+  if (m) return month(m[2]!, m[1]!);
+  return null;
+}
+
+function day(y: string, mo: string, d: string): string | null {
+  const v = `${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}`;
+  if (!DAY.test(v)) return null;
+  const dt = new Date(`${v}T00:00:00Z`);
+  return dt.toISOString().slice(0, 10) === v ? v : null;
+}
+
+function month(y: string, mo: string): string | null {
+  const v = `${y}-${mo.padStart(2, "0")}`;
+  return MONTH.test(v) ? v : null;
+}
+
+/**
+ * Reads pasted numbers: one "date value" pair per line, separated by a tab (Excel, Google Sheets),
+ * semicolon, comma or spaces. Dates: 2026-12-31, 12/31/2026, 31.12.2026, or a month 2026-12.
+ * Lines that are not a pair (a header row, empty lines) are skipped and counted.
+ */
+export function parseOwnPoints(text: string): { points: [string, number][]; skipped: number[] } {
+  const points = new Map<string, number>();
+  const skipped: number[] = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    const l = line.trim();
+    if (!l) return;
+    let parts = l.split(/\t|;/).map((x) => x.trim()).filter(Boolean);
+    if (parts.length < 2) {
+      const m = /^([^\s,]+)[\s,]+(.+)$/.exec(l);
+      parts = m ? [m[1]!, m[2]!] : [l];
+    }
+    const d = parts.length >= 2 ? parseDate(parts[0]!) : null;
+    const v = parts.length >= 2 ? parseNumber(parts[parts.length - 1]!) : null;
+    if (d === null || v === null) skipped.push(i + 1);
+    else points.set(d, v);
+  });
+  return { points: [...points].sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(0, MAX_OWN_POINTS), skipped };
+}
+
+/** The numbers back as text, one "date<tab>value" per line (what the editor shows). */
+export function ownPointsText(points: [string, number][]): string {
+  return points.map(([d, v]) => `${d}\t${v}`).join("\n");
 }
 
 export function validFormula(expr: string): boolean {

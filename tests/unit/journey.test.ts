@@ -38,3 +38,11 @@ describe("buyer journey channels", () => {
     expect(defaultMetric(toJourneyRows([{ keys: ["a", "b", "c", "d"], values: [3, 1, 0, 0] }]))).toBe("actions");
   });
 });
+
+describe("buyer path in the universal block", () => {
+  it("a universal block can show the buyer path without any numbers", async () => {
+    const { sanitizeBlocks } = await import("@/lib/boards");
+    const [b] = sanitizeBlocks([{ id: "a1", type: "metric", title: "Path", series: [], chart: "journey", grain: "week", compare: false, width: "full", own: [] }]);
+    expect(b).toMatchObject({ type: "metric", chart: "journey", series: [] });
+  });
+});
