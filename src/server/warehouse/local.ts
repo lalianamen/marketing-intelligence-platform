@@ -490,11 +490,13 @@ export class LocalWarehouse implements Warehouse {
     if (q.syncRunIds.length === 0 || q.dims.length === 0 || q.sums.length === 0) return [];
     const dims = q.dims.slice(0, 4).map((d) => assertRawPath([d])[0]!);
     const sums = q.sums.slice(0, 10).map((d) => assertRawPath([d])[0]!);
+    const prods = (q.products ?? []).slice(0, 4).map(([a, b]) => [assertRawPath([a])[0]!, assertRawPath([b])[0]!] as const);
     const num = (f: string) => `(case when (payload_json ->> '${f}') ~ '^-?[0-9]+([.][0-9]+)?([eE][-+]?[0-9]+)?$' then (payload_json ->> '${f}')::float8 end)`;
     try {
       const r = await this.pool.query<Record<string, unknown>>(
         `select ${dims.map((d, i) => `coalesce(payload_json ->> '${d}', '') as d${i}`).join(", ")},
            ${sums.map((f, i) => `coalesce(sum(${num(f)}), 0)::float8 as s${i}`).join(", ")}
+           ${prods.map(([a, b], i) => `, coalesce(sum(${num(a)} * ${num(b)}), 0)::float8 as x${i}`).join("")}
          from ${s}.raw_records
          where sync_run_id = any($1::text[]) and source = $2 and record_date between $3 and $4
          group by ${dims.map((_, i) => `d${i}`).join(", ")}
@@ -502,7 +504,7 @@ export class LocalWarehouse implements Warehouse {
          limit $5`,
         [q.syncRunIds, q.source, q.range.from, q.range.to, Math.min(Math.max(q.limit, 1), 10000)],
       );
-      return r.rows.map((row) => ({ keys: dims.map((_, i) => String(row[`d${i}`] ?? "")), values: sums.map((_, i) => Number(row[`s${i}`] ?? 0)) }));
+      return r.rows.map((row) => ({ keys: dims.map((_, i) => String(row[`d${i}`] ?? "")), values: [...sums.map((_, i) => Number(row[`s${i}`] ?? 0)), ...prods.map((_, i) => Number(row[`x${i}`] ?? 0))] }));
     } catch (err) {
       mapPgError(err);
     }

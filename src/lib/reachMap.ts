@@ -13,12 +13,27 @@ export interface ReachPlace {
   precision: "city" | "region" | "country";
 }
 
-export type ReachMetric = "visits" | "actions" | "purchases" | "revenue" | "engaged" | "adClicks" | "impressions" | "spend" | "leads" | "adPurchases" | "adRevenue";
+export type ReachMetric =
+  | "visits" | "actions" | "purchases" | "revenue" | "engaged"
+  | "adClicks" | "impressions" | "spend" | "leads" | "adPurchases" | "adRevenue"
+  | "searchClicks" | "searchImpr" | "position"
+  /** Search Console position × impressions, to work out the average position of a place (not shown). */
+  | "posW";
+
+/** Where the map's numbers come from. */
+export type ReachSource = "ga4" | "meta" | "gsc";
+
+export const REACH_SOURCES: { id: ReachSource; label: string; campaign: string }[] = [
+  { id: "ga4", label: tk("Website (Google Analytics)"), campaign: tk("Campaign") },
+  { id: "meta", label: tk("Facebook / Instagram ads"), campaign: tk("Campaign") },
+  { id: "gsc", label: tk("Google Search (Search Console)"), campaign: tk("Search query") },
+];
 
 export interface ReachRow {
   /** Index into places. */
   p: number;
-  src: "ga4" | "meta";
+  src: ReachSource;
+  /** Campaign; for Search Console the search query. */
   campaign: string;
   m: Partial<Record<ReachMetric, number>>;
 }
@@ -31,10 +46,11 @@ export interface ReachMapData {
   currency: string | null;
   ga4: { connectionId: string; locationOn: boolean; mapSet: boolean; hasData: boolean; unplacedVisits: number } | null;
   meta: { connectionId: string; locationOn: boolean; hasData: boolean } | null;
+  gsc?: { connectionId: string; locationOn: boolean; hasData: boolean } | null;
   truncated: boolean;
 }
 
-export const REACH_METRICS: { id: ReachMetric; label: string; src: "ga4" | "meta"; money?: boolean; hint: string }[] = [
+export const REACH_METRICS: { id: ReachMetric; label: string; src: ReachSource; money?: boolean; hint: string }[] = [
   { id: "visits", label: tk("Visits"), src: "ga4", hint: tk("Website visits (GA4).") },
   { id: "actions", label: tk("Leads and actions"), src: "ga4", hint: tk("Key events in GA4: calls, forms, sign-ups.") },
   { id: "purchases", label: tk("Purchases"), src: "ga4", hint: tk("Purchases recorded on the site (GA4).") },
@@ -44,7 +60,18 @@ export const REACH_METRICS: { id: ReachMetric; label: string; src: "ga4" | "meta
   { id: "impressions", label: tk("Ad impressions"), src: "meta", hint: tk("How often the ads were shown, by country.") },
   { id: "spend", label: tk("Ad spend"), src: "meta", money: true, hint: tk("Facebook / Instagram ad spend, by country.") },
   { id: "leads", label: tk("Ad leads"), src: "meta", hint: tk("Leads Meta attributes to the ads, by country.") },
+  { id: "searchClicks", label: tk("Search clicks"), src: "gsc", hint: tk("Clicks from Google Search results to the site, by country.") },
+  { id: "searchImpr", label: tk("Search impressions"), src: "gsc", hint: tk("How often the site was shown in Google Search, by country.") },
+  { id: "position", label: tk("Position in Google"), src: "gsc", hint: tk("Average place in Google Search results (1 = top), by country. Circle size = impressions.") },
 ];
+
+/** Metrics that are averages, not totals: smaller is better and the circle size comes from another number. */
+export const AVERAGE_METRICS: Partial<Record<ReachMetric, ReachMetric>> = { position: "searchImpr" };
+
+/** Colour band for a search position: top 3, first page, further. */
+export function positionBand(pos: number): "top" | "page1" | "far" {
+  return pos <= 3 ? "top" : pos <= 10 ? "page1" : "far";
+}
 
 export interface ReachFilter {
   country?: string;
@@ -59,7 +86,16 @@ export interface PlaceTotal {
   m: Record<ReachMetric, number>;
 }
 
-const zero = (): Record<ReachMetric, number> => ({ visits: 0, actions: 0, purchases: 0, revenue: 0, engaged: 0, adClicks: 0, impressions: 0, spend: 0, leads: 0, adPurchases: 0, adRevenue: 0 });
+const zero = (): Record<ReachMetric, number> => ({
+  visits: 0, actions: 0, purchases: 0, revenue: 0, engaged: 0,
+  adClicks: 0, impressions: 0, spend: 0, leads: 0, adPurchases: 0, adRevenue: 0,
+  searchClicks: 0, searchImpr: 0, position: 0, posW: 0,
+});
+
+/** Averages from their parts (position = Σ position×impressions ÷ Σ impressions). */
+function finish(m: Record<ReachMetric, number>): void {
+  m.position = m.searchImpr > 0 ? m.posW / m.searchImpr : 0;
+}
 
 export function matchesPlace(p: ReachPlace, f: ReachFilter): boolean {
   if (f.country && p.country !== f.country) return false;
@@ -79,13 +115,17 @@ export function totalsByPlace(data: Pick<ReachMapData, "places" | "rows">, f: Re
     if (!t) by.set(r.p, (t = { place, index: r.p, m: zero() }));
     for (const [k, v] of Object.entries(r.m)) t.m[k as ReachMetric] += Number(v) || 0;
   }
-  return [...by.values()].filter((t) => t.m[metric] > 0).sort((a, b) => b.m[metric] - a.m[metric]);
+  const out = [...by.values()];
+  out.forEach((t) => finish(t.m));
+  const size = AVERAGE_METRICS[metric] ?? metric;
+  return out.filter((t) => t.m[metric] > 0).sort((a, b) => b.m[size] - a.m[size]);
 }
 
 /** Sum of every metric over the given places. */
 export function grandTotal(list: PlaceTotal[]): Record<ReachMetric, number> {
   const out = zero();
   for (const t of list) for (const k of Object.keys(out) as ReachMetric[]) out[k] += t.m[k];
+  finish(out);
   return out;
 }
 

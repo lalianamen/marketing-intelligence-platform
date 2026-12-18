@@ -610,10 +610,12 @@ export class BigQueryWarehouse implements Warehouse {
     if (q.syncRunIds.length === 0 || q.dims.length === 0 || q.sums.length === 0) return [];
     const dims = q.dims.slice(0, 4).map((d) => assertRawPath([d])[0]!);
     const sums = q.sums.slice(0, 10).map((d) => assertRawPath([d])[0]!);
+    const prods = (q.products ?? []).slice(0, 4).map(([a, b]) => [assertRawPath([a])[0]!, assertRawPath([b])[0]!] as const);
     const res = await this.run(
       ref,
       `SELECT ${dims.map((d, i) => `IFNULL(JSON_VALUE(payload_json, '$.${d}'), '') AS d${i}`).join(", ")},
          ${sums.map((f, i) => `IFNULL(SUM(SAFE_CAST(JSON_VALUE(payload_json, '$.${f}') AS FLOAT64)), 0) AS s${i}`).join(", ")}
+         ${prods.map(([a, b], i) => `, IFNULL(SUM(SAFE_CAST(JSON_VALUE(payload_json, '$.${a}') AS FLOAT64) * SAFE_CAST(JSON_VALUE(payload_json, '$.${b}') AS FLOAT64)), 0) AS x${i}`).join("")}
        FROM ${this.fq(ref, "raw_records")}
        WHERE sync_run_id IN UNNEST(@ids) AND source = @src AND record_date BETWEEN @from AND @to
        GROUP BY ${dims.map((_, i) => `d${i}`).join(", ")}
@@ -624,7 +626,7 @@ export class BigQueryWarehouse implements Warehouse {
     );
     return res.rows.map((raw) => {
       const r = numberize(raw as Record<string, unknown>);
-      return { keys: dims.map((_, i) => String(r[`d${i}`] ?? "")), values: sums.map((_, i) => Number(r[`s${i}`] ?? 0)) };
+      return { keys: dims.map((_, i) => String(r[`d${i}`] ?? "")), values: [...sums.map((_, i) => Number(r[`s${i}`] ?? 0)), ...prods.map((_, i) => Number(r[`x${i}`] ?? 0))] };
     });
   }
 }
