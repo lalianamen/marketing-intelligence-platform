@@ -24,6 +24,7 @@ import type { PeriodSummary } from "@/lib/kpi";
 import { dashboardAction, saveResultsAction } from "./dashboard-actions";
 import { loadReachMap } from "@/server/reachMap";
 import { ReachMap } from "@/components/ReachMap";
+import { UniversalBlockEditor } from "@/components/UniversalBlockEditor";
 
 // The company's home: a dashboard the agency builds from widgets ("spent on ads → money back",
 // sales, leads, charts, a goal, a note), so the client sees the result of the work at a glance.
@@ -168,7 +169,7 @@ function Sources({ current, t }: { current: PeriodSummary | null; t: TFunction }
   );
 }
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ password?: string; p?: string; days?: string; edit?: string; error?: string; notice?: string; reload?: string }> }) {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ password?: string; p?: string; days?: string; edit?: string; error?: string; notice?: string; reload?: string; open?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("dashboard");
@@ -216,8 +217,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const btn = "rounded-lg bg-white px-2.5 py-1 text-xs text-gray-900 ring-1 ring-gray-300 hover:bg-gray-50 disabled:opacity-40";
   const catalog = data?.catalog ?? [];
   const catalogMap = new Map(catalog.map((m) => [m.id, m]));
-  const bySource = new Map<string, MetricDef[]>();
-  for (const m of catalog) bySource.set(m.source, [...(bySource.get(m.source) ?? []), m]);
+  const metricOptions = catalog.map((m) => ({ id: m.id, label: t(m.label), source: t(m.source) }));
   const shown = (data?.blocks ?? []).filter((r) => r.available || edit);
   const hasSimulated = overview?.data.current?.hasSimulated ?? false;
   const thisMonth = localDate(new Date(), company.timezone).slice(0, 7);
@@ -274,7 +274,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             const b = r.block;
             const dark = b.type === "hero";
             return (
-              <section key={b.id} className={`${SPAN[b.width]} rounded-xl p-4 ${dark ? "bg-gray-900 text-white" : b.type === "note" ? "border border-amber-200 bg-amber-50" : "border border-gray-200 bg-white"} ${r.available ? "" : "opacity-60"}`} data-testid="dashboard-widget" data-widget-type={b.type}>
+              <section key={b.id} id={`w-${b.id}`} className={`${SPAN[b.width]} scroll-mt-4 rounded-xl p-4 ${dark ? "bg-gray-900 text-white" : b.type === "note" ? "border border-amber-200 bg-amber-50" : "border border-gray-200 bg-white"} ${r.available ? "" : "opacity-60"}`} data-testid="dashboard-widget" data-widget-type={b.type}>
                 <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
                   <h2 className={`text-sm font-medium ${dark ? "text-gray-100" : "text-gray-800"}`}>{t(b.title)}</h2>
                   {edit && (
@@ -286,7 +286,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                     </div>
                   )}
                 </div>
-                {!r.available ? (
+                {b.type === "metric" && b.series.length === 0 ? (
+                  <p className="text-sm text-gray-600" data-testid="empty-universal">{t("Empty block: open “Set up” below, add your numbers or pick any data, and choose how to show it.")}</p>
+                ) : !r.available ? (
                   <p className="text-xs">{t("Needs: {what}. Shown here only while customizing.", { what: [...new Set(r.series.flatMap((s) => s.missing))].join(", ") || t("data") })}</p>
                 ) : b.type === "hero" ? (
                   <Hero r={r} t={t} catalog={catalogMap} />
@@ -307,7 +309,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 ) : (
                   <BlockView r={r} />
                 )}
-                {edit && (b.type === "note" || b.type === "goal" || b.type === "metric" || b.type === "hero" || b.type === "sources" || b.type === "map") && (
+                {edit && b.type === "metric" && (
+                  <UniversalBlockEditor block={b} options={metricOptions} companyId={company.id} period={period} open={sp.open === b.id || b.series.length === 0} />
+                )}
+                {edit && (b.type === "note" || b.type === "goal" || b.type === "hero" || b.type === "sources" || b.type === "map") && (
                   <form action={dashboardAction} className="mt-3 space-y-2 border-t border-gray-200 pt-3 text-gray-900">
                     {hidden({ op: "edit", block_id: b.id })}
                     <label className="block text-xs text-gray-600">{t("Title")}
@@ -355,7 +360,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               <li key={w.key}>
                 <form action={dashboardAction} className="h-full">
                   {hidden({ op: "add_widget", widget: w.key })}
-                  <button className="flex h-full min-h-16 w-full flex-col items-start rounded-lg border border-gray-200 bg-white p-3 text-left hover:border-brand-300 hover:shadow-sm" data-testid={`add-widget-${w.key}`}>
+                  <button className={`flex h-full min-h-16 w-full flex-col items-start rounded-lg border p-3 text-left hover:shadow-sm ${w.key === "custom" ? "border-brand-400 bg-brand-50 hover:border-brand-600" : "border-gray-200 bg-white hover:border-brand-300"}`} data-testid={`add-widget-${w.key}`}>
                     <span className="font-medium text-gray-900">+ {t(w.title)}</span>
                     <span className="text-xs text-gray-500">{t(w.hint)}</span>
                   </button>
@@ -384,44 +389,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               <button className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">{t("Add goal")}</button>
             </form>
 
-            <form action={dashboardAction} className="space-y-2 rounded-lg border border-gray-200 bg-white p-3">
-              {hidden({ op: "add_custom" })}
-              <p className="font-medium">{t("Your own chart or number")}</p>
-              <label className="block text-xs text-gray-600">{t("Title")}
-                <input name="title" maxLength={80} className="mt-1 block w-full rounded border border-gray-300 px-2 py-1 text-sm" />
-              </label>
-              <details>
-                <summary className="cursor-pointer text-xs text-brand-700">{t("Choose numbers ({n} available)", { n: catalog.length })}</summary>
-                <div className="mt-2 grid max-h-64 gap-2 overflow-auto sm:grid-cols-2">
-                  {[...bySource].map(([source, ms]) => (
-                    <div key={source}>
-                      <p className="mb-1 text-xs font-semibold text-gray-700">{t(source)}</p>
-                      {ms.map((m) => (
-                        <label key={m.id} className="flex items-start gap-1.5 py-0.5 text-xs" title={t(m.description)}>
-                          <input type="checkbox" name="metric" value={m.id} className="mt-0.5" /> {t(m.label)}
-                        </label>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              </details>
-              <input name="formula" maxLength={300} placeholder={t("…or a formula, e.g. x.revenue / x.sales")} className="block w-full rounded border border-gray-300 px-2 py-1 font-mono text-xs" />
-              <div className="flex flex-wrap items-end gap-2">
-                <select name="chart" defaultValue="number" aria-label={t("Show as")} className="rounded border border-gray-300 px-2 py-1 text-sm">
-                  <option value="number">{t("Number (total)")}</option>
-                  <option value="line">{t("Line over time")}</option>
-                  <option value="bar">{t("Columns / side by side")}</option>
-                  <option value="columns">{t("Columns per day / week / month (several numbers)")}</option>
-                  <option value="table">{t("Table")}</option>
-                </select>
-                <select name="grain" defaultValue="week" aria-label={t("Per")} className="rounded border border-gray-300 px-2 py-1 text-sm">
-                  <option value="day">{t("Day")}</option>
-                  <option value="week">{t("Week")}</option>
-                  <option value="month">{t("Month")}</option>
-                </select>
-                <button className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">{t("Add")}</button>
-              </div>
-            </form>
           </div>
         </section>
       )}
