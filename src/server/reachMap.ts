@@ -1,0 +1,129 @@
+import "server-only";
+import { requireCompanyAccess, requireTab } from "./auth/authz";
+import type { Queryable } from "./db";
+import { getResourceForCompany, toDatasetRef } from "./registry/registry";
+import type { Warehouse, WarehouseProvider } from "./warehouse/types";
+import { selectedColumns } from "./connections/manage";
+import { countryName, placeOf } from "./geo/places";
+import type { ReachMapData, ReachPlace, ReachRow } from "../lib/reachMap";
+
+// Reach map: where the people who visit, act and buy are, from the location columns the
+// sources already store (GA4: country / state / city; Meta ads: country). Rows are added up
+// per place and campaign in the warehouse; the browser filters and draws them.
+
+const MAX_ROWS = 8000;
+
+async function runIds(db: Queryable, connectionIds: string[]): Promise<string[]> {
+  if (connectionIds.length === 0) return [];
+  return (await db.query<{ id: string }>(`select id from public.sync_runs where connection_id = any($1::uuid[])`, [connectionIds])).rows.map((r) => r.id);
+}
+
+export async function loadReachMap(
+  db: Queryable,
+  getWarehouse: (p: WarehouseProvider) => Promise<Warehouse>,
+  userId: string,
+  companyId: string,
+  range: { from: string; to: string },
+): Promise<ReachMapData> {
+  await requireCompanyAccess(db, userId, companyId, "read");
+  await requireTab(db, userId, companyId, ["dashboard", "analytics"]);
+  const empty = (status: ReachMapData["status"]): ReachMapData => ({ status, range, places: [], rows: [], currency: null, ga4: null, meta: null, truncated: false });
+  const resource = await getResourceForCompany(db, companyId);
+  if (!resource) return empty("no_dataset");
+  if (resource.status !== "ready") return empty("preparing");
+  const wh = await getWarehouse(resource.provider);
+  const ref = toDatasetRef(resource);
+
+  const conns = (
+    await db.query<{ id: string; provider_id: string; settings: unknown }>(
+      `select id, provider_id, settings from public.company_connections
+        where company_id = $1 and status <> 'disconnected' and provider_id in ('ga4', 'meta_ads')`,
+      [companyId],
+    )
+  ).rows;
+  const ga4 = conns.filter((c) => c.provider_id === "ga4");
+  const meta = conns.filter((c) => c.provider_id === "meta_ads");
+
+  const [ga4Runs, metaRuns, daily] = await Promise.all([
+    runIds(db, ga4.map((c) => c.id)),
+    runIds(db, meta.map((c) => c.id)),
+    wh.queryDaily(ref, range),
+  ]);
+  const [ga4Rows, metaRows] = await Promise.all([
+    wh.rawGroupSums(ref, {
+      syncRunIds: ga4Runs,
+      source: "ga4",
+      range,
+      dims: ["country", "region", "city", "sessionCampaignName"],
+      sums: ["sessions", "keyEvents", "transactions", "totalRevenue", "engagedSessions"],
+      limit: MAX_ROWS,
+    }),
+    wh.rawGroupSums(ref, {
+      syncRunIds: metaRuns,
+      source: "meta_ads",
+      range,
+      dims: ["country", "campaign_name"],
+      sums: ["clicks", "impressions", "spend", "leads", "purchases", "purchase_value"],
+      limit: MAX_ROWS,
+    }),
+  ]);
+
+  const places: ReachPlace[] = [];
+  const placeIdx = new Map<string, number>();
+  const placeFor = (country: string, region: string, city: string): number | null => {
+    if (!country || /^\(not set\)$/i.test(country)) return null;
+    const key = `${country}\u001f${region}\u001f${city}`;
+    const known = placeIdx.get(key);
+    if (known !== undefined) return known;
+    const at = placeOf(country, region, city);
+    if (!at) return null;
+    const clean = (s: string) => (/^\(not set\)$/i.test(s) ? "" : s);
+    places.push({
+      country: at.countryCode && country.length === 2 ? countryName(at.countryCode) : country,
+      region: clean(region),
+      city: clean(city),
+      lat: at.lat,
+      lng: at.lng,
+      precision: at.precision,
+    });
+    placeIdx.set(key, places.length - 1);
+    return places.length - 1;
+  };
+
+  const rows: ReachRow[] = [];
+  let unplacedGa4 = 0;
+  let placedGa4 = 0;
+  for (const r of ga4Rows) {
+    const [country, region, city, campaign] = r.keys as [string, string, string, string];
+    const [visits, actions, purchases, revenue, engaged] = r.values as [number, number, number, number, number];
+    const p = placeFor(country, region, city);
+    if (p === null) {
+      unplacedGa4 += visits;
+      continue;
+    }
+    placedGa4 += visits;
+    rows.push({ p, src: "ga4", campaign: campaign || "", m: { visits, actions, purchases, revenue, engaged } });
+  }
+  for (const r of metaRows) {
+    const [country, campaign] = r.keys as [string, string];
+    const [clicks, impressions, spend, leads, purchases, purchaseValue] = r.values as [number, number, number, number, number, number];
+    const p = placeFor(country, "", "");
+    if (p === null) continue;
+    rows.push({ p, src: "meta", campaign: campaign || "", m: { adClicks: clicks, impressions, spend, leads, adPurchases: purchases, adRevenue: purchaseValue } });
+  }
+
+  const hasCols = (c: { provider_id: string; settings: unknown }, names: string[]) => names.every((n) => selectedColumns(c).includes(n));
+  const currency = daily.rows.find((r) => r.origin === "ga4" && r.currency)?.currency ?? daily.rows.find((r) => r.currency)?.currency ?? null;
+  return {
+    status: "ready",
+    range,
+    places,
+    rows,
+    currency,
+    ga4: ga4.length
+      ? { connectionId: ga4[0]!.id, locationOn: ga4.some((c) => hasCols(c, ["country", "region", "city"])), hasData: placedGa4 > 0, unplacedVisits: unplacedGa4 }
+      : null,
+    meta: meta.length ? { connectionId: meta[0]!.id, locationOn: meta.some((c) => hasCols(c, ["country"])), hasData: metaRows.length > 0 } : null,
+    truncated: ga4Rows.length >= MAX_ROWS || metaRows.length >= MAX_ROWS,
+  };
+}

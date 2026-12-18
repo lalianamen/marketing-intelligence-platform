@@ -111,6 +111,22 @@ export interface Warehouse {
   connectionDailyTotals(ref: DatasetRef, q: { origin: string; accountId: string; range: DateRange }): Promise<DailyTotals[]>;
   /** Per-day sum of one numeric payload field of the raw rows of the given sync runs (e.g. Stripe "transactions"). */
   rawDailySum(ref: DatasetRef, q: { syncRunIds: string[]; source: string; field: string; range: DateRange; where?: { field: string; eq: string } }): Promise<{ date: string; value: number }[]>;
+  /**
+   * Raw rows of the given sync runs in the range, added up by text fields (e.g. country, region, city):
+   * one row per combination with the sum of each numeric field (0 when absent). Biggest first by sums[0].
+   */
+  rawGroupSums(ref: DatasetRef, q: RawGroupQuery): Promise<{ keys: string[]; values: number[] }[]>;
+}
+
+export interface RawGroupQuery {
+  syncRunIds: string[];
+  source: string;
+  range: DateRange;
+  /** Top-level payload field names to group by (1–4). */
+  dims: string[];
+  /** Top-level payload field names to add up (1–10). */
+  sums: string[];
+  limit: number;
 }
 
 export type WarehouseErrorCode =
