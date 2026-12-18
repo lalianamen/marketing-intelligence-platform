@@ -17,7 +17,9 @@ import {
   heatColor,
   REACH_METRICS,
   REACH_SOURCES,
+  KIND_SOURCES,
   totalsByPlace,
+  type ReachMapKind,
   type ReachSource,
   type ReachFilter,
   type ReachMapData,
@@ -59,14 +61,16 @@ function adPlace(p: { country: string; region: string; city: string; adQuery?: s
 }
 
 /** enable: shown to people who manage the company, to switch on the map's own GA4 set. */
-export function ReachMap({ data, setupHref, enable = null, height = 440 }: { data: ReachMapData; setupHref: string | null; enable?: { companyId: string; period: string } | null; height?: number }) {
+export function ReachMap({ kind = "activity", data, setupHref, enable = null, height = 440 }: { kind?: ReachMapKind; data: ReachMapData; setupHref: string | null; enable?: { companyId: string; period: string } | null; height?: number }) {
   const t = useT();
-  const has = (m: (typeof REACH_METRICS)[number]) => data.rows.some((r) => r.src === m.src && (r.m[AVERAGE_METRICS[m.id] ?? m.id] ?? 0) > 0);
+  const own = KIND_SOURCES[kind];
+  const has = (m: (typeof REACH_METRICS)[number]) => own.includes(m.src) && data.rows.some((r) => r.src === m.src && (r.m[AVERAGE_METRICS[m.id] ?? m.id] ?? 0) > 0);
   const allAvailable = REACH_METRICS.filter(has);
-  const sources = REACH_SOURCES.filter((s) => allAvailable.some((m) => m.src === s.id));
-  const [src, setSrc] = useState<ReachSource>(sources[0]?.id ?? "ga4");
+  const sources = own.map((id) => REACH_SOURCES.find((s) => s.id === id)!).filter((s) => allAvailable.some((m) => m.src === s.id));
+  const [src, setSrc] = useState<ReachSource>(sources[0]?.id ?? own[0]!);
   const available = allAvailable.filter((m) => m.src === src);
-  const [metric, setMetric] = useState<ReachMetric>(available[0]?.id ?? "visits");
+  const fallback = REACH_METRICS.filter((m) => m.src === src && !["posW", "rankW", "rankN", "mapsW", "mapsN"].includes(m.id)).slice(0, 1);
+  const [metric, setMetric] = useState<ReachMetric>(available[0]?.id ?? fallback[0]?.id ?? "visits");
   const [f, setF] = useState<ReachFilter>({});
   const srcData = useMemo(() => ({ ...data, rows: data.rows.filter((r) => r.src === src) }), [data, src]);
   const chooseSource = (id: ReachSource) => {
@@ -220,7 +224,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
   const ga4Off = data.ga4 && !data.ga4.hasData;
   const filtered = Boolean(f.country || f.region || f.city || f.campaign);
 
-  const offerMapSet = data.ga4 && !data.ga4.mapSet;
+  const offerMapSet = kind === "activity" && data.ga4 && !data.ga4.mapSet;
 
   return (
     <div className="space-y-3" data-testid="reach-map">
@@ -250,7 +254,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
             </select>
           </label>
         )}
-        {data.rank !== undefined && (
+        {kind === "reach" && data.rank !== undefined && (
           <a href="/app/rank" className="text-brand-700 hover:underline" data-testid="map-rank-setup">
             {data.rank?.configured ? t("Google positions by city: settings") : t("Set up Google positions by city")}
           </a>
@@ -258,7 +262,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
         {data.rank?.pending ? <span className="text-xs text-amber-700">{t("{n} position checks waiting for results", { n: data.rank.pending })}</span> : null}
       </div>
       <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t("Show on the map")}>
-        {(available.length ? available : REACH_METRICS.slice(0, 1)).map((m) => (
+        {(available.length ? available : fallback).map((m) => (
           <button
             key={m.id}
             type="button"
@@ -309,7 +313,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
       <div className="grid gap-3 lg:grid-cols-3">
         <div className="relative lg:col-span-2">
           <style>{".reach-tiles{filter:grayscale(1) brightness(1.06) contrast(.9)}"}</style>
-          <div ref={mapEl} style={{ height }} className="z-0 w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-100" aria-label={t("Reach map")} />
+          <div ref={mapEl} style={{ height }} className="z-0 w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-100" aria-label={t(kind === "reach" ? "Reach map" : "Activity map")} />
           {src === "ga4" && list.length > 0 && list.every((p) => p.place.precision === "country") && (
             <div className="pointer-events-none absolute inset-x-0 top-2 z-[500] flex justify-center px-12" data-testid="map-country-only">
               <p className="rounded-lg bg-white/95 px-3 py-2 text-center text-xs text-gray-700 shadow">
@@ -386,14 +390,14 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
       </div>
 
       <div className="space-y-1 text-xs text-gray-500">
-        {ga4Off && !offerMapSet && (
+        {kind === "activity" && ga4Off && !offerMapSet && (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900" data-testid="map-enable-location">
             {t("Location is switched on in GA4. The map fills in after the next load, or reload past days on the connector page.")}{" "}
             {setupHref && <a className="font-medium underline" href={setupHref}>{t("Open GA4 setup")}</a>}
           </p>
         )}
-        {!data.ga4 && <p>{t("Connect Google Analytics (GA4) to see visits, leads and purchases by city.")}</p>}
-        {data.meta && !data.meta.hasData && <p>{t("Facebook / Instagram ads appear by country when the \"Country\" breakdown is switched on in the Meta Ads connector.")}</p>}
+        {kind === "activity" && !data.ga4 && <p>{t("Connect Google Analytics (GA4) to see visits, leads and purchases by city.")}</p>}
+        {kind === "activity" && data.meta && !data.meta.hasData && <p>{t("Facebook / Instagram ads appear by country when the \"Country\" breakdown is switched on in the Meta Ads connector.")}</p>}
         {src === "gsc" && <p>{t("Search Console reports only the country, not the city. Position is the average place in Google results, weighted by impressions.")}</p>}
         {src === "ga4" && data.ga4?.hasData ? (
           <p>{t("GA4 places people by their internet connection (city level, not street). Circles with a dashed edge are placed at the centre of the state or country because the city is unknown.")}</p>

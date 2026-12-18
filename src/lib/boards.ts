@@ -39,7 +39,7 @@ export interface OwnSeries {
   points: [string, number][];
 }
 
-export type BlockType = "metric" | "overview" | "hero" | "goal" | "note" | "sources" | "map";
+export type BlockType = "metric" | "overview" | "hero" | "goal" | "note" | "sources" | "map" | "reach";
 export type BlockWidth = "quarter" | "third" | "half" | "full";
 
 export interface Block {
@@ -75,7 +75,7 @@ export const MAX_OWN_POINTS = 1000;
 const CHARTS: ChartKind[] = ["number", "line", "bar", "columns", "share", "table", "journey"];
 const OWN_UNITS: OwnSeries["unit"][] = ["count", "money", "percent", "number"];
 const OWN_AGGS: OwnSeries["agg"][] = ["sum", "avg", "last"];
-const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources", "map"];
+const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources", "map", "reach"];
 const WIDTHS: BlockWidth[] = ["quarter", "third", "half", "full"];
 /** Blocks that need at least one valid series. */
 const NEEDS_SERIES: BlockType[] = ["metric", "hero", "goal"];
@@ -148,8 +148,10 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
 // will supply their own list in this same shape.
 // ---------------------------------------------------------------------------
 
-/** Reach map widget: where visitors, leads and buyers are, with filters by place. */
-export const REACH_MAP_BLOCK: Omit<Block, "id"> = { type: "map", title: "Reach map", series: [], chart: "number", grain: "day", compare: false, width: "full" };
+/** Activity map widget: where visitors, leads, buyers and ad clicks are (GA4, Meta), with filters by place. */
+export const ACTIVITY_MAP_BLOCK: Omit<Block, "id"> = { type: "map", title: "Activity map", series: [], chart: "number", grain: "day", compare: false, width: "full" };
+/** Reach map widget: where the business is seen in Google (positions by city or ZIP, Search Console by country). */
+export const REACH_MAP_BLOCK: Omit<Block, "id"> = { type: "reach", title: "Reach map", series: [], chart: "number", grain: "day", compare: false, width: "full" };
 
 export function dashboardTemplate(_businessType?: string | null): Omit<Block, "id">[] {
   return [
@@ -163,6 +165,7 @@ export function dashboardTemplate(_businessType?: string | null): Omit<Block, "i
     m("Search clicks: Google and Bing", ["gsc.clicks", "bing.clicks"], "line", { width: "half" }),
     { type: "sources", title: "Where the money came from", series: [], chart: "table", grain: "day", compare: false, width: "half" },
     { type: "note", title: "What we did this month", series: [], chart: "number", grain: "day", compare: false, width: "half", text: "" },
+    ACTIVITY_MAP_BLOCK,
     REACH_MAP_BLOCK,
   ];
 }
@@ -185,7 +188,8 @@ export const WIDGET_GALLERY: { key: string; title: string; hint: string; block: 
   { key: "visits", title: "Website visits", hint: "GA4 visits per day.", block: dashboardTemplate()[6]! },
   { key: "search", title: "Search clicks", hint: "Google and Bing.", block: dashboardTemplate()[7]! },
   { key: "sources", title: "Channels table", hint: "Spend, leads and money back by channel.", block: dashboardTemplate()[8]! },
-  { key: "map", title: "Reach map", hint: "Where visitors, leads and buyers are: map with filters by country, state, city.", block: REACH_MAP_BLOCK },
+  { key: "map", title: "Activity map", hint: "Where visitors, leads, buyers and ad clicks are: map with filters by country, state, city.", block: ACTIVITY_MAP_BLOCK },
+  { key: "reach", title: "Reach map", hint: "Where you are seen in Google: your place in search by city or ZIP, red = weak, green = strong.", block: REACH_MAP_BLOCK },
   { key: "note", title: "Agency note", hint: "Your text: what was done, plans.", block: dashboardTemplate()[9]! },
 ];
 
@@ -216,7 +220,8 @@ export function sanitizeBlocks(value: unknown): Block[] {
     out.push({
       id: /^[a-z0-9]{4,16}$/.test(String(b?.id ?? "")) ? String(b!.id) : newBlockId(),
       type,
-      title: String(b?.title ?? "").trim().slice(0, 80) || "Untitled",
+      // The first map widget (visits, leads, ads) was called "Reach map"; it is the activity map now.
+      title: type === "map" && String(b?.title ?? "").trim() === "Reach map" ? "Activity map" : String(b?.title ?? "").trim().slice(0, 80) || "Untitled",
       series,
       chart: CHARTS.includes(b?.chart as ChartKind) ? (b!.chart as ChartKind) : "line",
       grain: GRAINS.includes(b?.grain as Grain) ? (b!.grain as Grain) : "day",
