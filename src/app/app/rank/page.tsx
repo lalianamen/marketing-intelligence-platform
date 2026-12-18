@@ -6,6 +6,8 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { getTracker, latestRanks } from "@/server/rank/tracker";
 import { DFS_PRICE_PER_PAGE, monthlyCost, RADIUS_MILES, US_BIG_CITIES, US_STATES } from "@/lib/rankPlaces";
 import { RankCost } from "@/components/RankCost";
+import { RankKeywords } from "@/components/RankKeywords";
+import { keywordLang, keywordText } from "@/lib/rankLang";
 import { localDate } from "@/lib/dates";
 import { checkRankNowAction, removeRankKeyAction, saveRankAction, saveRankKeyAction } from "./actions";
 import { ConfirmButton } from "@/components/ConfirmButton";
@@ -128,11 +130,11 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
                 <input name="business_name" defaultValue={tracker?.businessName ?? ctx.company.name} className={input} />
               </label>
             </div>
-            <label className="block text-sm">
+            <div className="block text-sm">
               <span className="font-medium text-gray-800">{t("Searches")}</span>
-              <span className="block text-xs text-gray-500">{t("One per line, as people type them, e.g. \"ac repair\" or \"contractor license exam\". Without the city: the city comes from the place.")}</span>
-              <textarea name="keywords" rows={4} defaultValue={(tracker?.keywords ?? []).join("\n")} className={input} data-testid="rank-keywords" />
-            </label>
+              <span className="block text-xs text-gray-500">{t("One per line, as people type them, e.g. \"ac repair\" or \"contractor license exam\". Without the city: the city comes from the place. English, Spanish and Russian: the language is picked from the words, and you can change it below.")}</span>
+              <RankKeywords initial={tracker?.keywords ?? []} className={input} />
+            </div>
 
             <div className="space-y-2 text-sm">
               <span className="font-medium text-gray-800">{t("Where to check from")}</span>
@@ -253,7 +255,7 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
               <tbody>
                 {rows.map((r) => (
                   <tr key={`${r.keyword}|${r.placeKey}`} className="border-t border-gray-100">
-                    <td className="py-1 pr-2">{r.keyword}</td>
+                    <td className="py-1 pr-2">{keywordText(r.keyword)}{keywordLang(r.keyword) !== "en" && <span className="ml-1 rounded bg-gray-100 px-1 text-[10px] uppercase text-gray-500">{keywordLang(r.keyword)}</span>}</td>
                     <td className="py-1 pr-2">{r.placeLabel}</td>
                     <td className="py-1 pr-2 text-right"><span className={`rounded px-1.5 py-0.5 tabular-nums ${band(r.position)}`}>{r.position ?? `${r.depth}+`}</span></td>
                     <td className="py-1 pr-2 text-right tabular-nums">{r.localPosition ?? "—"}</td>

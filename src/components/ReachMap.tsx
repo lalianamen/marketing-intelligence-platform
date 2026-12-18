@@ -7,10 +7,12 @@ import { useT } from "./I18nProvider";
 import { enableMapDataAction } from "@/app/app/dashboard-actions";
 import { fmtInt, fmtMoney, fmtNumber } from "@/lib/format";
 import { US_STATES } from "@/lib/rankPlaces";
+import { keywordText, RANK_LANG_LABEL, type RankLang } from "@/lib/rankLang";
 
 const STATE_CENTRES: Record<string, [number, number]> = Object.fromEntries(US_STATES.map((s) => [s.label, [s.lat, s.lng]]));
 import {
   filterOptions,
+  matchesSearch,
   grandTotal,
   placeLabel,
   radiusFor,
@@ -106,7 +108,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
     const raw = totalsByPlace(srcData, f, metric);
     return byState ? rollUpRegions(raw, metric, STATE_CENTRES) : raw;
   }, [srcData, f, metric, byState]);
-  const all = useMemo(() => totalsByPlace(srcData, { campaign: f.campaign }, metric), [srcData, f.campaign, metric]);
+  const all = useMemo(() => totalsByPlace(srcData, { campaign: f.campaign, lang: f.lang }, metric), [srcData, f.campaign, f.lang, metric]);
   const total = useMemo(() => grandTotal(list), [list]);
   const opts = useMemo(() => filterOptions(srcData, f), [srcData, f]);
   const isAvg = Boolean(AVERAGE_METRICS[metric]);
@@ -153,12 +155,12 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
     const perSearch = new Map<number, string[]>();
     if (src === "rank") {
       for (const r of srcData.rows) {
-        if (f.campaign && r.campaign !== f.campaign) continue;
+        if (!matchesSearch(r.campaign, f)) continue;
         const n = Number(r.m.rankN ?? 0);
         if (!n) continue;
         const pos = Number(r.m.rankW ?? 0) / n;
         const maps = Number(r.m.mapsN ?? 0) ? Number(r.m.mapsW ?? 0) / Number(r.m.mapsN) : 0;
-        const line = `${r.campaign}: ${pos > 10 ? t("not in top 10") : `#${Math.round(pos)}`}${maps && maps < 4 ? ` · ${t("Maps")} #${Math.round(maps)}` : ""}`;
+        const line = `${keywordText(r.campaign)}: ${pos > 10 ? t("not in top 10") : `#${Math.round(pos)}`}${maps && maps < 4 ? ` · ${t("Maps")} #${Math.round(maps)}` : ""}`;
         perSearch.set(r.p, [...(perSearch.get(r.p) ?? []), line]);
       }
     }
@@ -245,7 +247,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
 
   const sel = "rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm";
   const ga4Off = data.ga4 && !data.ga4.hasData;
-  const filtered = Boolean(f.country || f.region || f.city || f.campaign);
+  const filtered = Boolean(f.country || f.region || f.city || f.campaign || f.lang);
 
   const offerMapSet = kind === "activity" && data.ga4 && !data.ga4.mapSet;
 
@@ -303,13 +305,13 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
 
       <div className="flex flex-wrap items-end gap-2 text-xs text-gray-600">
         <label>{t("Country")}
-          <select className={`${sel} mt-0.5 block`} value={f.country ?? ""} onChange={(e) => setF((x) => ({ campaign: x.campaign, country: e.target.value || undefined }))} data-testid="map-country">
+          <select className={`${sel} mt-0.5 block`} value={f.country ?? ""} onChange={(e) => setF((x) => ({ campaign: x.campaign, lang: x.lang, country: e.target.value || undefined }))} data-testid="map-country">
             <option value="">{t("All")}</option>
             {opts.countries.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
         <label>{t("State / region")}
-          <select className={`${sel} mt-0.5 block`} value={f.region ?? ""} onChange={(e) => setF((x) => ({ campaign: x.campaign, country: x.country, region: e.target.value || undefined }))} data-testid="map-region">
+          <select className={`${sel} mt-0.5 block`} value={f.region ?? ""} onChange={(e) => setF((x) => ({ campaign: x.campaign, lang: x.lang, country: x.country, region: e.target.value || undefined }))} data-testid="map-region">
             <option value="">{t("All")}</option>
             {opts.regions.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
@@ -320,11 +322,19 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
             {opts.cities.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
+        {src === "rank" && opts.langs.length > 1 && (
+          <label>{t("Search language")}
+            <select className={`${sel} mt-0.5 block`} value={f.lang ?? ""} onChange={(e) => setF((x) => ({ ...x, campaign: undefined, lang: e.target.value || undefined }))} data-testid="map-lang">
+              <option value="">{t("All")}</option>
+              {opts.langs.map((c) => <option key={c} value={c}>{t(RANK_LANG_LABEL[c as RankLang] ?? c)}</option>)}
+            </select>
+          </label>
+        )}
         {opts.campaigns.length > 1 && (
           <label>{t(srcDef.campaign)}
             <select className={`${sel} mt-0.5 block max-w-64`} value={f.campaign ?? ""} onChange={(e) => setF((x) => ({ ...x, campaign: e.target.value || undefined }))} data-testid="map-campaign">
               <option value="">{t("All")}</option>
-              {opts.campaigns.map((c) => <option key={c} value={c}>{c}</option>)}
+              {opts.campaigns.map((c) => <option key={c} value={c}>{src === "rank" ? keywordText(c) : c}</option>)}
             </select>
           </label>
         )}
@@ -400,7 +410,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
               {byState ? t("By state. Click a state to see its cities.") : (
                 <>
                   {t("Cities in {state}.", { state: f.region ?? f.city ?? "" })}{" "}
-                  <button type="button" className="text-brand-700 hover:underline" onClick={() => setF((x) => ({ campaign: x.campaign, country: x.country }))}>{t("← All states")}</button>
+                  <button type="button" className="text-brand-700 hover:underline" onClick={() => setF((x) => ({ campaign: x.campaign, lang: x.lang, country: x.country }))}>{t("← All states")}</button>
                 </>
               )}
             </p>
