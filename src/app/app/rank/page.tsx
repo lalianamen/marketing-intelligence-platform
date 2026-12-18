@@ -158,7 +158,7 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
                   <textarea name="zips" rows={2} defaultValue={zips} placeholder="90012, 91201, 91505" className={input} data-testid="rank-zips" />
                 </label>
               </div>
-              <p className="text-xs text-gray-500">{t("Only the places of the chosen mode are checked.")}</p>
+              <p className="text-xs text-gray-500">{t("Only the places of the chosen mode are checked.")} {t("If you choose none, all big US cities above are checked, so the whole country is covered.")}</p>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-3">

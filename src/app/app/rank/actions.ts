@@ -37,17 +37,21 @@ export async function saveRankAction(form: FormData): Promise<void> {
       else unknown.push(z);
     }
   }
+  // No place chosen: check from every big US city, so the map still covers the whole country.
+  if (places.length === 0 && unknown.length === 0) places.push(...US_BIG_CITIES);
   const uniq = [...new Map(places.map((p) => [p.key, p])).values()].slice(0, 200);
+  const savedMode = places.length && places.every((p) => p.key.startsWith("city:")) ? "cities" : mode;
   const keywords = parseKeywords(String(form.get("keywords") ?? ""));
   const domain = String(form.get("domain") ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0]!.slice(0, 200);
   const depth = [10, 20, 30, 50, 100].includes(Number(form.get("depth"))) ? Number(form.get("depth")) : 30;
   const everyDays = [7, 14, 30].includes(Number(form.get("every_days"))) ? Number(form.get("every_days")) : 7;
   const enabled = form.get("enabled") === "on";
-  if (enabled && (!domain || keywords.length === 0 || uniq.length === 0)) {
-    go({ error: "Fill in the site, at least one search and at least one place." });
+  if (enabled && uniq.length === 0) go({ error: "None of these places were found. Check the spelling: \"Glendale, CA\" or a 5-digit ZIP." });
+  if (enabled && (!domain || keywords.length === 0)) {
+    go({ error: "Fill in the site and at least one search." });
   }
   try {
-    await saveTracker(getPool(), user.id, companyId, { mode, places: uniq, keywords, domain, businessName: String(form.get("business_name") ?? "").trim().slice(0, 200), depth, everyDays, enabled });
+    await saveTracker(getPool(), user.id, companyId, { mode: savedMode, places: uniq, keywords, domain, businessName: String(form.get("business_name") ?? "").trim().slice(0, 200), depth, everyDays, enabled });
   } catch (e) {
     if (e instanceof AccessDeniedError) go({ error: "Only the owner or an editor can change this." });
     throw e;
