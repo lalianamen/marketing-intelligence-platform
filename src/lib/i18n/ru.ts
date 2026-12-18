@@ -2157,6 +2157,8 @@ export const ru: Dictionary = {
   "Open the settings and press \"Check now\".": "Откройте настройки и нажмите «Проверить сейчас».",
   "Open position settings": "Открыть настройки позиций",
   "States": "Штаты",
+  "{place} — city unknown": "{place} — город не определён",
+  "{place} — state unknown": "{place} — штат не определён",
   "By state. Click a state to see its cities.": "По штатам. Нажмите на штат, чтобы увидеть его города.",
   "Cities in {state}.": "Города: {state}.",
   "← All states": "← Все штаты",

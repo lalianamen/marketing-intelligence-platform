@@ -24,6 +24,7 @@ import {
   totalsByPlace,
   rollUpRegions,
   type ReachMapKind,
+  type ReachPlace,
   type ReachSource,
   type ReachFilter,
   type ReachMapData,
@@ -93,6 +94,14 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
 
   // Activity map: states first; picking a state shows its cities.
   const byState = kind === "activity" && !f.region && !f.city;
+  // A whole state or country stands for itself (state roll-up, position checks); a GA4 row whose city
+  // or state Google did not know says so: "California — city unknown".
+  const nameOf = (p: { index: number; place: ReachPlace }) => {
+    const whole = p.index < 0 || src === "rank";
+    if (p.place.precision === "region") return whole ? p.place.region : t("{place} — city unknown", { place: p.place.region });
+    if (p.place.precision === "country") return whole ? p.place.country : t("{place} — state unknown", { place: p.place.country });
+    return placeLabel(p.place);
+  };
   const list = useMemo(() => {
     const raw = totalsByPlace(srcData, f, metric);
     return byState ? rollUpRegions(raw, metric, STATE_CENTRES) : raw;
@@ -202,9 +211,9 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
             p.m.spend ? `${t("Ad spend")}: ${fmtMoney(p.m.spend, data.currency)}` : "",
             p.m.leads ? `${t("Ad leads")}: ${fmtInt(p.m.leads)}` : "",
           ];
-      const where = p.place.precision === "city" ? "" : `<br><i>${t(p.place.precision === "region" ? "Shown at the centre of the state" : "Shown at the centre of the country")}</i>`;
+      const where = p.place.precision === "city" || p.index < 0 || src === "rank" ? "" : `<br><i>${t(p.place.precision === "region" ? "Shown at the centre of the state" : "Shown at the centre of the country")}</i>`;
       const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
-      c.bindTooltip(`<b>${esc(placeLabel(p.place))}</b><br>${lines.filter(Boolean).map(esc).join("<br>")}${where}`, { sticky: true });
+      c.bindTooltip(`<b>${esc(nameOf(p))}</b><br>${lines.filter(Boolean).map(esc).join("<br>")}${where}`, { sticky: true });
       c.on("click", () => setF((x) => ({ ...x, country: p.place.country, region: p.place.region || undefined, city: p.place.city || undefined })));
       c.addTo(layer.current);
       markers.push(c);
@@ -419,8 +428,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
                 {list.slice(0, 50).map((p) => (
                   <tr key={p.index} className="cursor-pointer border-t border-gray-100 hover:bg-gray-50" onClick={() => setF((x) => ({ ...x, country: p.place.country, region: p.place.region || undefined, city: p.place.city || undefined }))}>
                     <td className="py-1 pr-2">
-                      {placeLabel(p.place)}
-                      {p.place.precision !== "city" && <span className="ml-1 text-xs text-gray-400" title={t("Exact city unknown")}>≈</span>}
+                      {nameOf(p)}
                     </td>
                     <td className="py-1 pr-2 text-right tabular-nums">
                       <span className="rounded px-1.5 py-0.5 text-white" style={{ background: heatColor(goodness(metric, p.m[metric], list.reduce((a, x) => Math.max(a, x.m[metric]), 0))) }}>
