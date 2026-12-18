@@ -8,6 +8,7 @@ import { loadConfig } from "@/server/config";
 import { getWarehouse } from "@/server/warehouse";
 import { listBoards } from "@/server/analytics/boards";
 import { loadBoardData } from "@/server/analytics/engine";
+import { cachedWarehouseFor } from "@/server/warehouse/readCache";
 import { resolveRange } from "@/server/metrics/dashboard";
 import type { MetricDef } from "@/lib/metricCatalog";
 import { boardAction } from "./actions";
@@ -30,9 +31,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const board = boards.find((b) => b.id === sp.board) ?? boards[0];
   const canEdit = access === "manage";
   const edit = canEdit && sp.edit === "1";
-  const data = board ? await loadBoardData(db, (p) => getWarehouse(p, cfg), ctx.userId, ctx.company.id, range, board.blocks) : null;
+  // Reads remembered until the company's data changes; the two parts load side by side.
+  const wh = await cachedWarehouseFor(db, ctx.company.id, (p) => getWarehouse(p, cfg));
   const needsOverview = board?.blocks.some((b) => b.type === "overview");
-  const overview = needsOverview ? await loadAnalytics(ctx.userId, ctx.company, { from: range.from, to: range.to }) : null;
+  const [data, overview] = await Promise.all([
+    board ? loadBoardData(db, wh, ctx.userId, ctx.company.id, range, board.blocks) : null,
+    needsOverview ? loadAnalytics(ctx.userId, ctx.company, { from: range.from, to: range.to }, wh) : null,
+  ]);
 
   // Keeps period / board / edit mode in links and forms.
   const period: Record<string, string> = sp.from || sp.to ? { from: range.from, to: range.to } : { days: String(days) };
