@@ -133,6 +133,36 @@ function Bars({ series }: { series: SeriesResult[] }) {
   );
 }
 
+function Share({ series, offset = 0, t }: { series: SeriesResult[]; offset?: number; t: TFunction }) {
+  // Each number's part of their sum: one long bar split by colour, then the list with percentages.
+  const parts = series.map((s, i) => ({ s, i, v: Math.max(0, s.total ?? 0) }));
+  const sum = parts.reduce((a, p) => a + p.v, 0);
+  if (sum <= 0) return <p className="text-sm text-gray-500">{t("No data in this period.")}</p>;
+  const pct = (v: number) => (v / sum) * 100;
+  return (
+    <div data-testid="share-chart">
+      <div className="flex h-4 w-full overflow-hidden rounded" role="img" aria-label={`${t("Shares:")} ${parts.map((p) => `${p.s.label} ${fmtNumber(pct(p.v), 0)}%`).join(", ")}`}>
+        {parts.map((p) =>
+          p.v > 0 ? <div key={p.i} style={{ width: `${pct(p.v)}%`, background: COLORS[(p.i + offset) % COLORS.length] }} title={`${p.s.label}: ${fmtValue(p.s.total, p.s.unit, p.s.currency)} · ${fmtNumber(pct(p.v), 1)}%`} /> : null,
+        )}
+      </div>
+      <ul className="mt-2 space-y-1 text-sm">
+        {parts.map((p) => (
+          <li key={p.i} className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-1.5 text-gray-700">
+              <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: COLORS[(p.i + offset) % COLORS.length] }} aria-hidden />
+              {p.s.label}
+            </span>
+            <span className="tabular-nums text-gray-900">
+              <span className="font-medium">{fmtNumber(pct(p.v), 1)}%</span> <span className="text-xs text-gray-500">{fmtValue(p.s.total, p.s.unit, p.s.currency)}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function BucketBars({ s, grain, wide = false, t }: { s: SeriesResult; grain: string; wide?: boolean; t: TFunction }) {
   // A single series over time as columns.
   const vals = s.points.map((p) => p.value ?? 0);
@@ -251,6 +281,8 @@ export async function BlockView({ r }: { r: BlockResult }) {
             </div>
           ))}
         </div>
+      ) : b.chart === "share" ? (
+        byUnit(ok).map((g, gi) => <div key={gi} className={gi ? "mt-3" : ""}><Share series={g} offset={ok.indexOf(g[0]!)} t={t} /></div>)
       ) : b.chart === "table" ? (
         <Table series={ok} grain={b.grain} t={t} />
       ) : (b.chart === "bar" || b.chart === "columns") && ok.length === 1 ? (
@@ -277,7 +309,7 @@ export async function BlockView({ r }: { r: BlockResult }) {
           {t("Total:")} {ok.map((s) => `${s.label} ${fmtValue(s.total, s.unit, s.currency)} (${t(fmtDelta(change(s.total, s.previousTotal)).text)})`).join(" · ")}
         </p>
       )}
-      {b.chart !== "number" && ok.some((s) => s.points.some((p) => p.partial)) && (
+      {(b.chart === "line" || b.chart === "columns" || b.chart === "table" || (b.chart === "bar" && ok.length === 1)) && ok.some((s) => s.points.some((p) => p.partial)) && (
         <p className="mt-1 text-xs text-gray-500">{b.grain === "week" ? t("Hollow points: the week is only partly inside the chosen period, so its value is lower.") : b.grain === "month" ? t("Hollow points: the month is only partly inside the chosen period, so its value is lower.") : t("Hollow points: the day is only partly inside the chosen period, so its value is lower.")}</p>
       )}
       {missing.length > 0 && <p className="mt-2 text-xs text-amber-800">{t("Not connected here:")} {missing.join(", ")}</p>}
