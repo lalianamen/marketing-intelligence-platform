@@ -2,7 +2,7 @@
 
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CircleMarker, LayerGroup, Map as LeafletMap } from "leaflet";
+import type { Layer, LayerGroup, Map as LeafletMap } from "leaflet";
 import { useT } from "./I18nProvider";
 import { enableMapDataAction } from "@/app/app/dashboard-actions";
 import { fmtInt, fmtMoney, fmtNumber } from "@/lib/format";
@@ -13,7 +13,8 @@ import {
   radiusFor,
   maxZoomFor,
   AVERAGE_METRICS,
-  positionBand,
+  goodness,
+  heatColor,
   REACH_METRICS,
   REACH_SOURCES,
   totalsByPlace,
@@ -42,8 +43,20 @@ const COLOR: Record<ReachMetric, string> = {
   searchImpr: "#64748b",
   position: "#16a34a",
   posW: "#64748b",
+  rankPos: "#16a34a",
+  mapsPos: "#16a34a",
+  rankW: "#64748b",
+  rankN: "#64748b",
+  mapsW: "#64748b",
+  mapsN: "#64748b",
 };
-const BAND_COLOR = { top: "#16a34a", page1: "#d97706", far: "#dc2626" } as const;
+
+/** A place as an ad audience: ZIP or "City, ST" for position checks, else "City, State" / state / country. */
+function adPlace(p: { country: string; region: string; city: string; adQuery?: string }): string {
+  if (p.adQuery) return p.adQuery;
+  if (p.city) return p.region ? `${p.city}, ${p.region}` : `${p.city}, ${p.country}`;
+  return p.region || p.country;
+}
 
 /** enable: shown to people who manage the company, to switch on the map's own GA4 set. */
 export function ReachMap({ data, setupHref, enable = null, height = 440 }: { data: ReachMapData; setupHref: string | null; enable?: { companyId: string; period: string } | null; height?: number }) {
@@ -110,20 +123,50 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
     const mod = L.current;
     if (!ready || !mod || !map.current || !layer.current) return;
     layer.current.clearLayers();
-    const max = list[0]?.m[sizeOf] ?? 0;
-    const markers: CircleMarker[] = [];
+    const max = Math.max(0, ...list.map((p) => p.m[sizeOf]));
+    const maxValue = Math.max(0, ...list.map((p) => p.m[metric]));
+    const markers: Layer[] = [];
+    // Per place, each search's own result (for the tooltip of position checks).
+    const perSearch = new Map<number, string[]>();
+    if (src === "rank") {
+      for (const r of srcData.rows) {
+        if (f.campaign && r.campaign !== f.campaign) continue;
+        const n = Number(r.m.rankN ?? 0);
+        if (!n) continue;
+        const pos = Number(r.m.rankW ?? 0) / n;
+        const maps = Number(r.m.mapsN ?? 0) ? Number(r.m.mapsW ?? 0) / Number(r.m.mapsN) : 0;
+        const line = `${r.campaign}: ${pos > 10 ? t("not in top 10") : `#${Math.round(pos)}`}${maps && maps < 4 ? ` · ${t("Maps")} #${Math.round(maps)}` : ""}`;
+        perSearch.set(r.p, [...(perSearch.get(r.p) ?? []), line]);
+      }
+    }
     for (const p of [...list].reverse()) {
       const v = p.m[sizeOf];
-      const colour = isAvg ? BAND_COLOR[positionBand(p.m[metric])] : COLOR[metric];
-      const c = mod.circleMarker([p.place.lat, p.place.lng], {
-        radius: radiusFor(v, max),
-        color: colour,
-        weight: 1,
-        fillColor: colour,
-        fillOpacity: p.place.precision === "city" ? 0.45 : 0.18,
-        dashArray: p.place.precision === "city" ? undefined : "4 3",
-      });
-      const lines = src === "gsc"
+      const colour = heatColor(goodness(metric, p.m[metric], maxValue));
+      const c =
+        src === "rank"
+          ? mod.marker([p.place.lat, p.place.lng], {
+              icon: mod.divIcon({
+                className: "",
+                iconSize: [30, 30],
+                iconAnchor: [15, 15],
+                html: `<div style="width:30px;height:30px;border-radius:9999px;background:${colour};color:#fff;font:600 12px/30px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff,0 1px 4px rgba(0,0,0,.35)">${p.m[metric] > 10 || (metric === "mapsPos" && p.m[metric] >= 4) ? (metric === "mapsPos" ? "—" : "10+") : Math.round(p.m[metric])}</div>`,
+              }),
+            })
+          : mod.circleMarker([p.place.lat, p.place.lng], {
+              radius: radiusFor(v, max),
+              color: colour,
+              weight: 1,
+              fillColor: colour,
+              fillOpacity: p.place.precision === "city" ? 0.55 : 0.25,
+              dashArray: p.place.precision === "city" ? undefined : "4 3",
+            });
+      const lines = src === "rank"
+        ? [
+            `${t("Place in Google")}: ${p.m.rankPos > 10 ? t("not in top 10") : fmtNumber(p.m.rankPos, 1)}`,
+            p.m.mapsN ? `${t("Place in the Maps block")}: ${p.m.mapsPos >= 4 ? t("not in the block") : fmtNumber(p.m.mapsPos, 1)}` : "",
+            ...(perSearch.get(p.index) ?? []).slice(0, 8),
+          ]
+        : src === "gsc"
         ? [
             `${t("Position in Google")}: ${fmtNumber(p.m.position, 1)}`,
             `${t("Search clicks")}: ${fmtInt(p.m.searchClicks)}`,
@@ -163,14 +206,15 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
         acc += p.m[metric];
         return take;
       });
-      const b = mod.latLngBounds(main.map((p) => [p.place.lat, p.place.lng] as [number, number]));
+      const framed = isAvg ? list : main;
+      const b = mod.latLngBounds(framed.map((p) => [p.place.lat, p.place.lng] as [number, number]));
       // A circle at a country or state centre stands for the whole area, so never zoom in past that area.
-      const zoom = maxZoomFor(main.map((p) => p.place.precision));
+      const zoom = maxZoomFor(framed.map((p) => p.place.precision));
       if (f.city && list.length === 1 && list[0]?.place.precision === "city") map.current.setView(b.getCenter(), 11);
-      else if (main.length === 1) map.current.setView(b.getCenter(), zoom);
+      else if (framed.length === 1) map.current.setView(b.getCenter(), zoom);
       else map.current.fitBounds(b.pad(0.2), { maxZoom: zoom });
     }
-  }, [ready, list, metric, sizeOf, isAvg, src, isGa4, data.currency, f, t]);
+  }, [ready, list, metric, sizeOf, isAvg, src, srcData, isGa4, data.currency, f, t]);
 
   const sel = "rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm";
   const ga4Off = data.ga4 && !data.ga4.hasData;
@@ -197,14 +241,22 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
           )}
         </div>
       )}
-      {sources.length > 1 && (
-        <label className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
-          {t("Data")}
-          <select className={sel} value={src} onChange={(e) => chooseSource(e.target.value as ReachSource)} data-testid="map-source">
-            {sources.map((s) => <option key={s.id} value={s.id}>{t(s.label)}</option>)}
-          </select>
-        </label>
-      )}
+      <div className="flex flex-wrap items-center gap-3 text-sm text-gray-700">
+        {sources.length > 1 && (
+          <label className="flex flex-wrap items-center gap-2">
+            {t("Data")}
+            <select className={sel} value={src} onChange={(e) => chooseSource(e.target.value as ReachSource)} data-testid="map-source">
+              {sources.map((s) => <option key={s.id} value={s.id}>{t(s.label)}</option>)}
+            </select>
+          </label>
+        )}
+        {data.rank !== undefined && (
+          <a href="/app/rank" className="text-brand-700 hover:underline" data-testid="map-rank-setup">
+            {data.rank?.configured ? t("Google positions by city: settings") : t("Set up Google positions by city")}
+          </a>
+        )}
+        {data.rank?.pending ? <span className="text-xs text-amber-700">{t("{n} position checks waiting for results", { n: data.rank.pending })}</span> : null}
+      </div>
       <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t("Show on the map")}>
         {(available.length ? available : REACH_METRICS.slice(0, 1)).map((m) => (
           <button
@@ -284,13 +336,21 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
               {total.revenue ? ` · ${fmtMoney(total.revenue, data.currency)}` : ""}
             </p>
           )}
-          {isAvg && (
-            <p className="flex flex-wrap gap-x-3 text-xs text-gray-500" data-testid="map-position-legend">
-              <span><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: BAND_COLOR.top }} />{t("1–3")}</span>
-              <span><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: BAND_COLOR.page1 }} />{t("4–10")}</span>
-              <span><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: BAND_COLOR.far }} />{t("below 10")}</span>
-              <span>{t("Circle size = impressions")}</span>
-            </p>
+          <div className="mt-1 flex items-center gap-2 text-xs text-gray-500" data-testid="map-legend">
+            <span>{isAvg ? (metric === "mapsPos" ? t("not in block") : "10+") : t("few")}</span>
+            <span className="h-2 w-28 rounded-full" style={{ background: `linear-gradient(to right, ${heatColor(0)}, ${heatColor(0.5)}, ${heatColor(1)})` }} />
+            <span>{isAvg ? "1" : t("many")}</span>
+            {metric === "position" && <span>· {t("Circle size = impressions")}</span>}
+          </div>
+          {src === "rank" && <p className="mt-1 text-xs text-gray-500">{t("Weakest places first. Pick a place to advertise there.")}</p>}
+          {(f.city || f.region || f.country) && list[0] && (
+            <a
+              href={`/app/studio?where=${encodeURIComponent(adPlace(list.length === 1 ? list[0].place : { country: f.country ?? "", region: f.region ?? "", city: f.city ?? "" }))}`}
+              className="mt-2 inline-block rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
+              data-testid="map-advertise"
+            >
+              {t("Advertise here: {place}", { place: adPlace(list.length === 1 ? list[0].place : { country: f.country ?? "", region: f.region ?? "", city: f.city ?? "" }) })}
+            </a>
           )}
           <div className="mt-2 max-h-[360px] overflow-auto">
             <table className="w-full text-sm" data-testid="map-table">
@@ -298,7 +358,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
                 <tr className="text-left text-xs text-gray-500">
                   <th className="py-1 pr-2 font-medium">{t("City or area")}</th>
                   <th className="py-1 pr-2 text-right font-medium">{t(def.label)}</th>
-                  {isAvg && <th className="py-1 text-right font-medium">{t("Search impressions")}</th>}
+                  {metric === "position" && <th className="py-1 text-right font-medium">{t("Search impressions")}</th>}
                   {isGa4 && metric !== "actions" && <th className="py-1 text-right font-medium" title={t("Leads and actions per 100 visits")}>{t("Actions")}</th>}
                 </tr>
               </thead>
@@ -309,8 +369,12 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
                       {placeLabel(p.place)}
                       {p.place.precision !== "city" && <span className="ml-1 text-xs text-gray-400" title={t("Exact city unknown")}>≈</span>}
                     </td>
-                    <td className="py-1 pr-2 text-right tabular-nums">{fmt(p.m[metric])}</td>
-                    {isAvg && <td className="py-1 text-right tabular-nums">{fmtInt(p.m.searchImpr)}</td>}
+                    <td className="py-1 pr-2 text-right tabular-nums">
+                      <span className="rounded px-1.5 py-0.5 text-white" style={{ background: heatColor(goodness(metric, p.m[metric], list.reduce((a, x) => Math.max(a, x.m[metric]), 0))) }}>
+                        {src === "rank" && p.m[metric] > 10 ? "10+" : metric === "mapsPos" && p.m[metric] >= 4 ? "—" : fmt(p.m[metric])}
+                      </span>
+                    </td>
+                    {metric === "position" && <td className="py-1 text-right tabular-nums">{fmtInt(p.m.searchImpr)}</td>}
                     {isGa4 && metric !== "actions" && <td className="py-1 text-right tabular-nums">{fmtInt(p.m.actions)}</td>}
                   </tr>
                 ))}
@@ -331,7 +395,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
         {!data.ga4 && <p>{t("Connect Google Analytics (GA4) to see visits, leads and purchases by city.")}</p>}
         {data.meta && !data.meta.hasData && <p>{t("Facebook / Instagram ads appear by country when the \"Country\" breakdown is switched on in the Meta Ads connector.")}</p>}
         {src === "gsc" && <p>{t("Search Console reports only the country, not the city. Position is the average place in Google results, weighted by impressions.")}</p>}
-        {data.ga4?.hasData ? (
+        {src === "ga4" && data.ga4?.hasData ? (
           <p>{t("GA4 places people by their internet connection (city level, not street). Circles with a dashed edge are placed at the centre of the state or country because the city is unknown.")}</p>
         ) : null}
         {data.truncated && <p>{t("Very many places: the smallest ones are not shown. Choose a shorter period.")}</p>}

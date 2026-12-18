@@ -10,7 +10,7 @@ import { localDate } from "@/lib/dates";
 import { PLACEMENT_IDS, PLACEMENTS } from "@/lib/studio/targeting";
 import { cleanOptions } from "@/lib/studio/postOptions";
 import { PostOptionFields } from "@/components/studio/PostOptionFields";
-import { adDefaultsFrom, optName } from "@/lib/studio/placeForm";
+import { adDefaultsFrom, optName, withPlace } from "@/lib/studio/placeForm";
 import { AdVariants } from "@/components/studio/AdVariants";
 import { adVariantProps } from "@/components/studio/adVariantProps";
 import { youtubePlaylists } from "@/server/studio/playlists";
@@ -31,7 +31,7 @@ const pick = "flex items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1";
 
 // Media library → one file → Place: tick the pages to post on and the ad accounts to advertise on,
 // set the budget and dates, press one button. Below: everywhere this file is already placed.
-export default async function PlaceMediaPage({ searchParams }: { searchParams: Promise<{ media?: string; error?: string; posted?: string; ads?: string; switched?: string }> }) {
+export default async function PlaceMediaPage({ searchParams }: { searchParams: Promise<{ media?: string; error?: string; posted?: string; ads?: string; switched?: string; where?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("studio");
@@ -57,6 +57,8 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
   const notes = [...new Set(accounts.map((a) => a.platform))].filter((p) => PLATFORMS[p].note);
   const playlists = await youtubePlaylists(db, ctx.company.id, publish.filter((a) => a.platform === "youtube" && a.status === "connected").map((a) => a.id));
   const { text: variantText, lists: variantLists } = adVariantProps(t);
+  // From the reach map: "Advertise here" fills the ad's place.
+  const where = (sp.where ?? "").trim().slice(0, 120);
 
   return (
     <div className="space-y-5">
@@ -165,7 +167,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                         <div className="mt-3 hidden group-has-[.ad-pick:checked]/acc:block">
                           <AdVariants
                             account={a.id}
-                            defaults={adDefaultsFrom(a.defaults?.ad)}
+                            defaults={withPlace(adDefaultsFrom(a.defaults?.ad), where)}
                             today={today}
                             text={variantText}
                             lists={{ ...variantLists, placements: PLACEMENT_IDS.filter((id) => PLACEMENTS[id].platform === a.platform).map((id) => [id, t(PLACEMENTS[id].label)]) }}
