@@ -126,6 +126,8 @@ export interface RawGroupQuery {
   dims: string[];
   /** Top-level payload field names to add up (1–10). */
   sums: string[];
+  /** Pairs of payload fields to multiply and add up (sum(a × b)), returned after the sums; e.g. position × impressions for a weighted average. */
+  products?: [string, string][];
   limit: number;
 }
 

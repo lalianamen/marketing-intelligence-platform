@@ -45,6 +45,7 @@ beforeAll(async () => {
 
   const ga4 = await connWithRun("ga4", { ga4_reports: ["geo"] });
   const meta = await connWithRun("meta_ads", { columns: ["country"] });
+  const gsc = await connWithRun("google_search_console", { columns: ["query", "country"] });
   const r = (await pool.query(`select * from public.analytics_resources where company_id = $1`, [company])).rows[0];
   const ref = { provider: "local" as const, projectId: r.project_id, datasetId: r.dataset_id, location: r.location };
   const wh = await localWarehouse();
@@ -58,6 +59,11 @@ beforeAll(async () => {
     g("2026-11-03", 5, "California", "(not set)", "(direct)", 5, 0),
     g("2026-11-03", 6, "(not set)", "(not set)", "(direct)", 3, 0),
     g("2026-10-01", 7, "California", "Burbank", "hvac", 999, 9), // outside the period
+    // Search Console: per-day total (no country, not on the map) and two rows per country and query.
+    raw(gsc.run, "google_search_console", "2026-11-03", 20, { date: "2026-11-03", clicks: "50", impressions: "1000" }),
+    raw(gsc.run, "google_search_console", "2026-11-03", 21, { date: "2026-11-03", query: "ac repair", country: "usa", clicks: "8", impressions: "100", position: "2" }),
+    raw(gsc.run, "google_search_console", "2026-11-03", 22, { date: "2026-11-03", query: "hvac", country: "usa", clicks: "1", impressions: "300", position: "12" }),
+    raw(gsc.run, "google_search_console", "2026-11-03", 23, { date: "2026-11-03", query: "hvac", country: "mex", clicks: "0", impressions: "10", position: "30" }),
     raw(meta.run, "meta_ads", "2026-11-03", 8, { date: "2026-11-03", campaign_id: "1", campaign_name: "Winter", country: "US", clicks: "12", impressions: "900", spend: "30.5", leads: "2" }),
   ]);
 });
@@ -101,6 +107,19 @@ describe("reach map", () => {
     expect(totalsByPlace(d, { campaign: "hvac" }, "visits").map((t) => t.m.visits)).toEqual([100, 15]);
     const ads = totalsByPlace(d, {}, "adClicks");
     expect(ads.map((t) => [t.place.country, t.place.precision, t.m.adClicks, t.m.spend])).toEqual([["United States", "country", 12, 30.5]]);
+  });
+
+  it("shows Google Search clicks and the impression-weighted position by country and query", async () => {
+    const deps = await workerDeps();
+    const d = await loadReachMap(pool, deps.getWarehouse, owner.id, company, { from: "2026-11-01", to: "2026-11-05" });
+    expect(d.gsc).toMatchObject({ locationOn: true, hasData: true });
+    const gsc = { ...d, rows: d.rows.filter((r) => r.src === "gsc") };
+    const pos = totalsByPlace(gsc, {}, "position");
+    expect(pos.map((t) => [t.place.country, t.m.searchImpr, t.m.searchClicks, t.m.position])).toEqual([
+      ["United States", 400, 9, 9.5], // (2×100 + 12×300) ÷ 400
+      ["Mexico", 10, 0, 30],
+    ]);
+    expect(totalsByPlace(gsc, { campaign: "ac repair" }, "position").map((t) => t.m.position)).toEqual([2]);
   });
 
   it("is closed to other companies' users and to clients without the dashboard tab", async () => {

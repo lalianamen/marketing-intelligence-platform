@@ -12,8 +12,12 @@ import {
   placeLabel,
   radiusFor,
   maxZoomFor,
+  AVERAGE_METRICS,
+  positionBand,
   REACH_METRICS,
+  REACH_SOURCES,
   totalsByPlace,
+  type ReachSource,
   type ReachFilter,
   type ReachMapData,
   type ReachMetric,
@@ -34,14 +38,30 @@ const COLOR: Record<ReachMetric, string> = {
   leads: "#ea580c",
   adPurchases: "#16a34a",
   adRevenue: "#15803d",
+  searchClicks: "#0d9488",
+  searchImpr: "#64748b",
+  position: "#16a34a",
+  posW: "#64748b",
 };
+const BAND_COLOR = { top: "#16a34a", page1: "#d97706", far: "#dc2626" } as const;
 
 /** enable: shown to people who manage the company, to switch on the map's own GA4 set. */
 export function ReachMap({ data, setupHref, enable = null, height = 440 }: { data: ReachMapData; setupHref: string | null; enable?: { companyId: string; period: string } | null; height?: number }) {
   const t = useT();
-  const available = REACH_METRICS.filter((m) => data.rows.some((r) => r.src === m.src && (r.m[m.id] ?? 0) > 0));
+  const has = (m: (typeof REACH_METRICS)[number]) => data.rows.some((r) => r.src === m.src && (r.m[AVERAGE_METRICS[m.id] ?? m.id] ?? 0) > 0);
+  const allAvailable = REACH_METRICS.filter(has);
+  const sources = REACH_SOURCES.filter((s) => allAvailable.some((m) => m.src === s.id));
+  const [src, setSrc] = useState<ReachSource>(sources[0]?.id ?? "ga4");
+  const available = allAvailable.filter((m) => m.src === src);
   const [metric, setMetric] = useState<ReachMetric>(available[0]?.id ?? "visits");
   const [f, setF] = useState<ReachFilter>({});
+  const srcData = useMemo(() => ({ ...data, rows: data.rows.filter((r) => r.src === src) }), [data, src]);
+  const chooseSource = (id: ReachSource) => {
+    setSrc(id);
+    setMetric(allAvailable.find((m) => m.src === id)?.id ?? "visits");
+    setF((x) => ({ country: x.country, region: x.region, city: x.city }));
+  };
+  const srcDef = REACH_SOURCES.find((s) => s.id === src)!;
   const mapEl = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
   const layer = useRef<LayerGroup | null>(null);
@@ -49,12 +69,15 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
   const [ready, setReady] = useState(false);
   const lastFit = useRef<string | null>(null);
 
-  const list = useMemo(() => totalsByPlace(data, f, metric), [data, f, metric]);
-  const all = useMemo(() => totalsByPlace(data, { campaign: f.campaign }, metric), [data, f.campaign, metric]);
+  const list = useMemo(() => totalsByPlace(srcData, f, metric), [srcData, f, metric]);
+  const all = useMemo(() => totalsByPlace(srcData, { campaign: f.campaign }, metric), [srcData, f.campaign, metric]);
   const total = useMemo(() => grandTotal(list), [list]);
-  const opts = useMemo(() => filterOptions(data, f), [data, f]);
+  const opts = useMemo(() => filterOptions(srcData, f), [srcData, f]);
+  const isAvg = Boolean(AVERAGE_METRICS[metric]);
+  const sizeOf = AVERAGE_METRICS[metric] ?? metric;
   const def = REACH_METRICS.find((m) => m.id === metric)!;
-  const fmt = (v: number, id: ReachMetric = metric) => (REACH_METRICS.find((m) => m.id === id)?.money ? fmtMoney(v, data.currency) : fmtInt(v));
+  const fmt = (v: number, id: ReachMetric = metric) =>
+    AVERAGE_METRICS[id] ? fmtNumber(v, 1) : REACH_METRICS.find((m) => m.id === id)?.money ? fmtMoney(v, data.currency) : fmtInt(v);
   const isGa4 = def.src === "ga4";
 
   // Leaflet needs the browser: load it after the first render.
@@ -87,19 +110,26 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
     const mod = L.current;
     if (!ready || !mod || !map.current || !layer.current) return;
     layer.current.clearLayers();
-    const max = list[0]?.m[metric] ?? 0;
+    const max = list[0]?.m[sizeOf] ?? 0;
     const markers: CircleMarker[] = [];
     for (const p of [...list].reverse()) {
-      const v = p.m[metric];
+      const v = p.m[sizeOf];
+      const colour = isAvg ? BAND_COLOR[positionBand(p.m[metric])] : COLOR[metric];
       const c = mod.circleMarker([p.place.lat, p.place.lng], {
         radius: radiusFor(v, max),
-        color: COLOR[metric],
+        color: colour,
         weight: 1,
-        fillColor: COLOR[metric],
+        fillColor: colour,
         fillOpacity: p.place.precision === "city" ? 0.45 : 0.18,
         dashArray: p.place.precision === "city" ? undefined : "4 3",
       });
-      const lines = isGa4
+      const lines = src === "gsc"
+        ? [
+            `${t("Position in Google")}: ${fmtNumber(p.m.position, 1)}`,
+            `${t("Search clicks")}: ${fmtInt(p.m.searchClicks)}`,
+            `${t("Search impressions")}: ${fmtInt(p.m.searchImpr)}`,
+          ]
+        : isGa4
         ? [
             `${t("Visits")}: ${fmtInt(p.m.visits)}`,
             `${t("Leads and actions")}: ${fmtInt(p.m.actions)}`,
@@ -122,7 +152,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
     }
     // Reframe only when the person changes the metric or filters, or the first places appear.
     // The page refreshes every few seconds while data loads; that must not undo the person's own zoom.
-    const fitKey = JSON.stringify([metric, f]);
+    const fitKey = JSON.stringify([src, metric, f]);
     if (markers.length && fitKey !== lastFit.current) {
       lastFit.current = fitKey;
       // Frame the places that hold 90% of the number, so a few far-away visits do not zoom the map out.
@@ -140,7 +170,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
       else if (main.length === 1) map.current.setView(b.getCenter(), zoom);
       else map.current.fitBounds(b.pad(0.2), { maxZoom: zoom });
     }
-  }, [ready, list, metric, isGa4, data.currency, f, t]);
+  }, [ready, list, metric, sizeOf, isAvg, src, isGa4, data.currency, f, t]);
 
   const sel = "rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm";
   const ga4Off = data.ga4 && !data.ga4.hasData;
@@ -166,6 +196,14 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
             <p className="text-xs text-gray-600">{t("The agency can switch this on.")}</p>
           )}
         </div>
+      )}
+      {sources.length > 1 && (
+        <label className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
+          {t("Data")}
+          <select className={sel} value={src} onChange={(e) => chooseSource(e.target.value as ReachSource)} data-testid="map-source">
+            {sources.map((s) => <option key={s.id} value={s.id}>{t(s.label)}</option>)}
+          </select>
+        </label>
       )}
       <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t("Show on the map")}>
         {(available.length ? available : REACH_METRICS.slice(0, 1)).map((m) => (
@@ -204,7 +242,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
           </select>
         </label>
         {opts.campaigns.length > 1 && (
-          <label>{t("Campaign")}
+          <label>{t(srcDef.campaign)}
             <select className={`${sel} mt-0.5 block max-w-64`} value={f.campaign ?? ""} onChange={(e) => setF((x) => ({ ...x, campaign: e.target.value || undefined }))} data-testid="map-campaign">
               <option value="">{t("All")}</option>
               {opts.campaigns.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -220,7 +258,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
         <div className="relative lg:col-span-2">
           <style>{".reach-tiles{filter:grayscale(1) brightness(1.06) contrast(.9)}"}</style>
           <div ref={mapEl} style={{ height }} className="z-0 w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-100" aria-label={t("Reach map")} />
-          {list.length > 0 && list.every((p) => p.place.precision === "country") && (
+          {src === "ga4" && list.length > 0 && list.every((p) => p.place.precision === "country") && (
             <div className="pointer-events-none absolute inset-x-0 top-2 z-[500] flex justify-center px-12" data-testid="map-country-only">
               <p className="rounded-lg bg-white/95 px-3 py-2 text-center text-xs text-gray-700 shadow">
                 {offerMapSet
@@ -246,12 +284,21 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
               {total.revenue ? ` · ${fmtMoney(total.revenue, data.currency)}` : ""}
             </p>
           )}
+          {isAvg && (
+            <p className="flex flex-wrap gap-x-3 text-xs text-gray-500" data-testid="map-position-legend">
+              <span><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: BAND_COLOR.top }} />{t("1–3")}</span>
+              <span><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: BAND_COLOR.page1 }} />{t("4–10")}</span>
+              <span><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: BAND_COLOR.far }} />{t("below 10")}</span>
+              <span>{t("Circle size = impressions")}</span>
+            </p>
+          )}
           <div className="mt-2 max-h-[360px] overflow-auto">
             <table className="w-full text-sm" data-testid="map-table">
               <thead>
                 <tr className="text-left text-xs text-gray-500">
                   <th className="py-1 pr-2 font-medium">{t("City or area")}</th>
                   <th className="py-1 pr-2 text-right font-medium">{t(def.label)}</th>
+                  {isAvg && <th className="py-1 text-right font-medium">{t("Search impressions")}</th>}
                   {isGa4 && metric !== "actions" && <th className="py-1 text-right font-medium" title={t("Leads and actions per 100 visits")}>{t("Actions")}</th>}
                 </tr>
               </thead>
@@ -263,6 +310,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
                       {p.place.precision !== "city" && <span className="ml-1 text-xs text-gray-400" title={t("Exact city unknown")}>≈</span>}
                     </td>
                     <td className="py-1 pr-2 text-right tabular-nums">{fmt(p.m[metric])}</td>
+                    {isAvg && <td className="py-1 text-right tabular-nums">{fmtInt(p.m.searchImpr)}</td>}
                     {isGa4 && metric !== "actions" && <td className="py-1 text-right tabular-nums">{fmtInt(p.m.actions)}</td>}
                   </tr>
                 ))}
@@ -282,6 +330,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
         )}
         {!data.ga4 && <p>{t("Connect Google Analytics (GA4) to see visits, leads and purchases by city.")}</p>}
         {data.meta && !data.meta.hasData && <p>{t("Facebook / Instagram ads appear by country when the \"Country\" breakdown is switched on in the Meta Ads connector.")}</p>}
+        {src === "gsc" && <p>{t("Search Console reports only the country, not the city. Position is the average place in Google results, weighted by impressions.")}</p>}
         {data.ga4?.hasData ? (
           <p>{t("GA4 places people by their internet connection (city level, not street). Circles with a dashed edge are placed at the centre of the state or country because the city is unknown.")}</p>
         ) : null}

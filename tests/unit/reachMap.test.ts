@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { countryCode, placeOf } from "@/server/geo/places";
-import { filterOptions, grandTotal, placeLabel, radiusFor, maxZoomFor, totalsByPlace, type ReachMapData } from "@/lib/reachMap";
+import { filterOptions, grandTotal, placeLabel, radiusFor, maxZoomFor, positionBand, totalsByPlace, type ReachMapData } from "@/lib/reachMap";
 import { REACH_MAP_BLOCK, sanitizeBlocks, WIDGET_GALLERY } from "@/lib/boards";
 
 describe("place lookup", () => {
@@ -89,5 +89,15 @@ describe("maxZoomFor", () => {
     expect(maxZoomFor(["city", "country"])).toBe(4);
     expect(maxZoomFor(["city", "region"])).toBe(6);
     expect(maxZoomFor(["city"])).toBe(10);
+  });
+});
+
+describe("search position", () => {
+  it("reads Search Console's three-letter country codes", () => {
+    expect(countryCode("usa")).toBe("US");
+    expect(countryCode("gbr")).toBe("GB");
+  });
+  it("colours positions by band", () => {
+    expect([1, 3, 3.1, 10, 10.5].map(positionBand)).toEqual(["top", "top", "page1", "page1", "far"]);
   });
 });
