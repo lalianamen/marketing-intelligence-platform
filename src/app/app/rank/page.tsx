@@ -4,7 +4,7 @@ import { getT } from "@/server/i18n";
 import { Badge, Card, Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { getTracker, latestRanks } from "@/server/rank/tracker";
-import { DFS_PRICE_PER_PAGE, monthlyCost, RADIUS_MILES, US_BIG_CITIES } from "@/lib/rankPlaces";
+import { DFS_PRICE_PER_PAGE, monthlyCost, RADIUS_MILES, US_BIG_CITIES, US_STATES } from "@/lib/rankPlaces";
 import { RankCost } from "@/components/RankCost";
 import { localDate } from "@/lib/dates";
 import { checkRankNowAction, removeRankKeyAction, saveRankAction, saveRankKeyAction } from "./actions";
@@ -23,7 +23,8 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
   const keyReady = Boolean(tracker?.keySaved);
   const today = localDate(new Date(), ctx.company.timezone);
   const { rows, pending } = await latestRanks(db, ctx.company.id, { from: today, to: today });
-  const mode = tracker?.mode ?? "cities";
+  const isStates = Boolean(tracker?.places.length) && tracker!.places.every((p) => p.key.startsWith("state:"));
+  const mode = isStates ? "states" : (tracker?.mode ?? "cities");
   const picked = new Set((tracker?.places ?? []).map((p) => p.key));
   const bigKeys = new Set(US_BIG_CITIES.map((c) => c.key));
   const moreCities = (tracker?.places ?? []).filter((p) => p.key.startsWith("city:") && !bigKeys.has(p.key)).map((p) => p.label).join("\n");
@@ -137,8 +138,19 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
               <span className="font-medium text-gray-800">{t("Where to check from")}</span>
               <div className="flex flex-wrap gap-4">
                 <label className="flex items-center gap-2"><input type="radio" name="mode" value="cities" defaultChecked={mode === "cities"} className="peer/cities" /> {t("Cities")}</label>
+                <label className="flex items-center gap-2"><input type="radio" name="mode" value="states" defaultChecked={mode === "states"} data-testid="rank-mode-states" /> {t("States")}</label>
                 <label className="flex items-center gap-2"><input type="radio" name="mode" value="zips" defaultChecked={mode === "zips"} /> {t("ZIP codes (local business)")}</label>
               </div>
+              <details className="rounded-lg border border-gray-200 p-3" open={mode === "states"}>
+                <summary className="cursor-pointer text-xs text-gray-500">{t("States: Google is asked for the whole state, one point per state. All 50 are ticked; untick the ones you do not need.")}</summary>
+                <div className="mt-2 grid gap-1 sm:grid-cols-3 lg:grid-cols-5">
+                  {US_STATES.map((s) => (
+                    <label key={s.key} className="flex items-center gap-2">
+                      <input type="checkbox" name="state" value={s.key} defaultChecked={!isStates || picked.has(s.key)} /> {s.label}
+                    </label>
+                  ))}
+                </div>
+              </details>
               <div className="rounded-lg border border-gray-200 p-3">
                 <label className="mb-2 flex items-center gap-2">
                   <input type="checkbox" name="whole_us" defaultChecked={!tracker || tracker.places.length === 0 || picked.has("country:us")} data-testid="rank-whole-us" /> {t("Whole United States: one overall check, Google without a city")}

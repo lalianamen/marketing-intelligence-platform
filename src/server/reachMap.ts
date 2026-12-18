@@ -148,9 +148,17 @@ export async function loadReachMap(
   // Google positions by city / ZIP: each place is the exact point Google was asked from.
   // Not found in the checked results counts as one past the depth (shown as "10+").
   let lastChecked: string | null = null;
+  // Only the places checked now: after switching (e.g. cities → states) older results would mix in.
+  const current = new Set((tracker?.places ?? []).map((p) => p.key));
   for (const r of ranks.rows) {
+    if (current.size && !current.has(r.placeKey)) continue;
     const key = `rank\u001f${r.placeKey}`;
     let p = placeIdx.get(key);
+    if (p === undefined && r.placeKey.startsWith("state:")) {
+      places.push({ country: "United States", region: r.placeLabel, city: "", lat: r.lat, lng: r.lng, precision: "region", adQuery: r.placeLabel });
+      p = places.length - 1;
+      placeIdx.set(key, p);
+    }
     if (p === undefined && r.placeKey === "country:us") {
       places.push({ country: "United States", region: "", city: "", lat: r.lat, lng: r.lng, precision: "country", adQuery: "United States" });
       p = places.length - 1;
@@ -189,7 +197,7 @@ export async function loadReachMap(
       ? { connectionId: ga4[0]!.id, locationOn: mapSet || ga4.some((c) => hasCols(c, ["country", "region", "city"])), mapSet, hasData: placedGa4 > 0, unplacedVisits: unplacedGa4 }
       : null,
     meta: meta.length ? { connectionId: meta[0]!.id, locationOn: meta.some((c) => hasCols(c, ["country"])), hasData: metaRows.length > 0 } : null,
-    rank: { configured: Boolean(tracker), pending: ranks.pending, lastChecked },
+    rank: { configured: Boolean(tracker), pending: ranks.pending, lastChecked, keySaved: Boolean(tracker?.keySaved), enabled: Boolean(tracker?.enabled) },
     gsc: gsc.length ? { connectionId: gsc[0]!.id, locationOn: gsc.some((c) => hasCols(c, ["country"])), hasData: placedGsc > 0 } : null,
     truncated: ga4Rows.length >= MAX_ROWS || metaRows.length >= MAX_ROWS || gscRows.length >= MAX_ROWS,
   };

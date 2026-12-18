@@ -9,7 +9,7 @@ import { checkNow, readRankKey, removeRankKey, resolveCity, resolveZip, saveRank
 import { checkDataForSeoKeys } from "@/server/platformCheck";
 import { loadConfig } from "@/server/config";
 import { redact } from "@/server/crypto";
-import { parseCityLines, parseKeywords, parseZips, RADIUS_MILES, US_BIG_CITIES, US_WHOLE, type RankPlace } from "@/lib/rankPlaces";
+import { parseCityLines, parseKeywords, parseZips, RADIUS_MILES, US_BIG_CITIES, US_STATES, US_WHOLE, type RankPlace } from "@/lib/rankPlaces";
 
 // Google position checks: save the settings, or check now. Access (manage) is re-checked on the server.
 
@@ -19,10 +19,14 @@ export async function saveRankAction(form: FormData): Promise<void> {
   const { user } = await getUser();
   if (!user) redirect("/login");
   const companyId = String(form.get("company_id") ?? "");
-  const mode = form.get("mode") === "zips" ? "zips" : "cities";
+  const rawMode = String(form.get("mode") ?? "");
+  const mode = rawMode === "zips" ? "zips" : "cities";
   const unknown: string[] = [];
   const places: RankPlace[] = [];
-  if (mode === "cities") {
+  if (rawMode === "states") {
+    const picked = new Set(form.getAll("state").map(String));
+    places.push(...(picked.size ? US_STATES.filter((s) => picked.has(s.key)) : US_STATES));
+  } else if (mode === "cities") {
     const picked = new Set(form.getAll("city").map(String));
     if (form.get("whole_us") === "on") places.push(US_WHOLE);
     places.push(...US_BIG_CITIES.filter((c) => picked.has(c.key)));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dfsGetTask, dfsPostTasks, findPositions, isOurs } from "@/server/rank/dataforseo";
-import { milesBetween, monthlyCost, parseCityLines, parseKeywords, parseZips } from "@/lib/rankPlaces";
+import { areaLocation, milesBetween, monthlyCost, US_STATES, parseCityLines, parseKeywords, parseZips } from "@/lib/rankPlaces";
 import { zipsWithin } from "@/server/rank/tracker";
 import { goodness, heatColor } from "@/lib/reachMap";
 
@@ -36,8 +36,12 @@ describe("DataForSEO results", () => {
     expect(calls[0]!.body).toEqual([{ keyword: "ac repair", location_coordinate: "34.0500000,-118.2400000,200", language_code: "en", device: "desktop", depth: 30, tag: "7" }]);
     expect((await dfsGetTask(key, "11111111-aaaa-bbbb-cccc-000000000001", f as typeof fetch)).state).toBe("done");
     expect(await dfsGetTask(key, "11111111-aaaa-bbbb-cccc-000000000002", f as typeof fetch)).toEqual({ state: "waiting" });
-    await dfsPostTasks(key, [{ keyword: "ac repair", lat: 39.8, lng: -98.6, locationCode: 2840, depth: 10, tag: "7" }], f as typeof fetch);
+    await dfsPostTasks(key, [{ keyword: "ac repair", lat: 39.8, lng: -98.6, area: areaLocation("country:us"), depth: 10, tag: "7" }], f as typeof fetch);
     expect(calls.at(-1)!.body).toEqual([{ keyword: "ac repair", location_code: 2840, language_code: "en", device: "desktop", depth: 10, tag: "7" }]);
+    await dfsPostTasks(key, [{ keyword: "ac repair", lat: 36.1, lng: -119.7, area: areaLocation("state:CA"), depth: 10, tag: "7" }], f as typeof fetch);
+    expect(calls.at(-1)!.body).toEqual([{ keyword: "ac repair", location_name: "California,United States", language_code: "en", device: "desktop", depth: 10, tag: "7" }]);
+    expect(US_STATES).toHaveLength(50);
+    expect(areaLocation("city:los angeles|ca")).toBeNull();
   });
 });
 
