@@ -151,6 +151,11 @@ export async function loadReachMap(
   for (const r of ranks.rows) {
     const key = `rank\u001f${r.placeKey}`;
     let p = placeIdx.get(key);
+    if (p === undefined && r.placeKey === "country:us") {
+      places.push({ country: "United States", region: "", city: "", lat: r.lat, lng: r.lng, precision: "country", adQuery: "United States" });
+      p = places.length - 1;
+      placeIdx.set(key, p);
+    }
     if (p === undefined) {
       const zip = r.placeKey.startsWith("zip:") ? r.placeKey.slice(4) : null;
       const st = (r.placeLabel.match(/,\s*([A-Z]{2})$/) ?? [])[1] ?? "";

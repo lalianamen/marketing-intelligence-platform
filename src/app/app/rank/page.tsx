@@ -4,7 +4,8 @@ import { getT } from "@/server/i18n";
 import { Badge, Card, Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { getTracker, latestRanks } from "@/server/rank/tracker";
-import { DFS_PRICE_PER_PAGE, monthlyCost, US_BIG_CITIES } from "@/lib/rankPlaces";
+import { DFS_PRICE_PER_PAGE, monthlyCost, RADIUS_MILES, US_BIG_CITIES } from "@/lib/rankPlaces";
+import { RankCost } from "@/components/RankCost";
 import { localDate } from "@/lib/dates";
 import { checkRankNowAction, removeRankKeyAction, saveRankAction, saveRankKeyAction } from "./actions";
 import { ConfirmButton } from "@/components/ConfirmButton";
@@ -139,6 +140,9 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
                 <label className="flex items-center gap-2"><input type="radio" name="mode" value="zips" defaultChecked={mode === "zips"} /> {t("ZIP codes (local business)")}</label>
               </div>
               <div className="rounded-lg border border-gray-200 p-3">
+                <label className="mb-2 flex items-center gap-2">
+                  <input type="checkbox" name="whole_us" defaultChecked={!tracker || tracker.places.length === 0 || picked.has("country:us")} data-testid="rank-whole-us" /> {t("Whole United States: one overall check, Google without a city")}
+                </label>
                 <p className="text-xs text-gray-500">{t("Cities: one point at the centre of each city. US cities of a million people or more:")}</p>
                 <div className="mt-2 grid gap-1 sm:grid-cols-3 lg:grid-cols-4">
                   {US_BIG_CITIES.map((c) => (
@@ -152,13 +156,27 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
                   <textarea name="more_cities" rows={2} defaultValue={moreCities} className={input} />
                 </label>
               </div>
-              <div className="rounded-lg border border-gray-200 p-3">
+              <div className="space-y-3 rounded-lg border border-gray-200 p-3">
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="block">
+                    <span className="text-xs text-gray-500">{t("Your business ZIP")}</span>
+                    <input name="home_zip" inputMode="numeric" maxLength={5} placeholder="91201" className="mt-1 block w-28 rounded-lg border border-gray-300 px-3 py-2 text-sm" data-testid="rank-home-zip" />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs text-gray-500">{t("Radius")}</span>
+                    <select name="radius" defaultValue="" className="mt-1 block rounded-lg border border-gray-300 px-3 py-2 text-sm" data-testid="rank-radius">
+                      <option value="">{t("No radius")}</option>
+                      {RADIUS_MILES.map((m) => <option key={m} value={m}>{t("{n} miles", { n: m })}</option>)}
+                    </select>
+                  </label>
+                  <p className="max-w-md text-xs text-gray-500">{t("Every ZIP code within the radius is added (up to 200, nearest first). After saving they appear in the list below, where you can remove some.")}</p>
+                </div>
                 <label className="block">
                   <span className="text-xs text-gray-500">{t("ZIP codes: one point at the centre of each ZIP. Separate with commas or spaces.")}</span>
                   <textarea name="zips" rows={2} defaultValue={zips} placeholder="90012, 91201, 91505" className={input} data-testid="rank-zips" />
                 </label>
               </div>
-              <p className="text-xs text-gray-500">{t("Only the places of the chosen mode are checked.")}</p>
+              <p className="text-xs text-gray-500">{t("Only the places of the chosen mode are checked.")} {t("If you choose nothing, the whole country is checked: one overall US check plus every big city above.")}</p>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-3">
@@ -185,6 +203,7 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
             <p className="text-xs text-gray-500">
               {t("Price: searches × places × pages of 10 results × ${p} per page, per check (DataForSEO standard queue).", { p: String(DFS_PRICE_PER_PAGE) })}
             </p>
+            <RankCost />
             {manage && <SubmitButton pendingText={t("Saving…")}>{t("Save")}</SubmitButton>}
           </fieldset>
         </form>

@@ -5,11 +5,11 @@ import { getUser } from "@/server/supabase/server";
 import { getPool } from "@/server/db";
 import { AccessDeniedError } from "@/server/auth/authz";
 import { kickJobs } from "@/server/jobs/kick";
-import { checkNow, readRankKey, removeRankKey, resolveCity, resolveZip, saveRankKey, saveTracker } from "@/server/rank/tracker";
+import { checkNow, readRankKey, removeRankKey, resolveCity, resolveZip, saveRankKey, saveTracker, zipsWithin } from "@/server/rank/tracker";
 import { checkDataForSeoKeys } from "@/server/platformCheck";
 import { loadConfig } from "@/server/config";
 import { redact } from "@/server/crypto";
-import { parseCityLines, parseKeywords, parseZips, US_BIG_CITIES, type RankPlace } from "@/lib/rankPlaces";
+import { parseCityLines, parseKeywords, parseZips, RADIUS_MILES, US_BIG_CITIES, US_WHOLE, type RankPlace } from "@/lib/rankPlaces";
 
 // Google position checks: save the settings, or check now. Access (manage) is re-checked on the server.
 
@@ -24,6 +24,7 @@ export async function saveRankAction(form: FormData): Promise<void> {
   const places: RankPlace[] = [];
   if (mode === "cities") {
     const picked = new Set(form.getAll("city").map(String));
+    if (form.get("whole_us") === "on") places.push(US_WHOLE);
     places.push(...US_BIG_CITIES.filter((c) => picked.has(c.key)));
     for (const { city, state } of parseCityLines(String(form.get("more_cities") ?? ""))) {
       const p = await resolveCity(city, state);
@@ -31,23 +32,35 @@ export async function saveRankAction(form: FormData): Promise<void> {
       else unknown.push(state ? `${city}, ${state}` : city);
     }
   } else {
+    // Radius around the business: every ZIP within the chosen miles of its ZIP, nearest first.
+    const home = (String(form.get("home_zip") ?? "").match(/\b\d{5}\b/) ?? [])[0];
+    const miles = Number(form.get("radius"));
+    if (home && (RADIUS_MILES as readonly number[]).includes(miles)) {
+      const r = await zipsWithin(home, miles);
+      if (r.center) places.push(...r.places);
+      else unknown.push(home);
+    }
     for (const z of parseZips(String(form.get("zips") ?? ""))) {
       const p = await resolveZip(z);
       if (p) places.push(p);
       else unknown.push(z);
     }
   }
+  // No place chosen: the whole country, as one overall US check plus every big US city (points on the map).
+  if (places.length === 0 && unknown.length === 0) places.push(US_WHOLE, ...US_BIG_CITIES);
   const uniq = [...new Map(places.map((p) => [p.key, p])).values()].slice(0, 200);
+  const savedMode = places.length && places.every((p) => !p.key.startsWith("zip:")) ? "cities" : mode;
   const keywords = parseKeywords(String(form.get("keywords") ?? ""));
   const domain = String(form.get("domain") ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0]!.slice(0, 200);
   const depth = [10, 20, 30, 50, 100].includes(Number(form.get("depth"))) ? Number(form.get("depth")) : 30;
   const everyDays = [7, 14, 30].includes(Number(form.get("every_days"))) ? Number(form.get("every_days")) : 7;
   const enabled = form.get("enabled") === "on";
-  if (enabled && (!domain || keywords.length === 0 || uniq.length === 0)) {
-    go({ error: "Fill in the site, at least one search and at least one place." });
+  if (enabled && uniq.length === 0) go({ error: "None of these places were found. Check the spelling: \"Glendale, CA\" or a 5-digit ZIP." });
+  if (enabled && (!domain || keywords.length === 0)) {
+    go({ error: "Fill in the site and at least one search." });
   }
   try {
-    await saveTracker(getPool(), user.id, companyId, { mode, places: uniq, keywords, domain, businessName: String(form.get("business_name") ?? "").trim().slice(0, 200), depth, everyDays, enabled });
+    await saveTracker(getPool(), user.id, companyId, { mode: savedMode, places: uniq, keywords, domain, businessName: String(form.get("business_name") ?? "").trim().slice(0, 200), depth, everyDays, enabled });
   } catch (e) {
     if (e instanceof AccessDeniedError) go({ error: "Only the owner or an editor can change this." });
     throw e;
