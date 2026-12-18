@@ -176,6 +176,15 @@ export function ga4Fields(selection: unknown): { dimensions: string[]; metrics: 
   return { dimensions, metrics };
 }
 
+/**
+ * The reach map's own small GA4 set (switched on from the map): fits one Data API request, so every
+ * past day loads, whatever the connector's table has. Stored apart (raw source "ga4_map").
+ */
+export const GA4_MAP_FIELDS = {
+  dimensions: ["date", "sessionCampaignName", "country", "region", "city"],
+  metrics: ["sessions", "keyEvents", "totalRevenue", "transactions", "engagedSessions"],
+};
+
 /** Which chosen breakdowns to keep first when a request must be cut down to GA4's limits. */
 const FIT_ORDER = ["country", "region", "city", "sessionCampaignId", "sessionDefaultChannelGroup", "sessionSource", "sessionMedium", "landingPage", "deviceCategory", "operatingSystem", "browser", "language"];
 

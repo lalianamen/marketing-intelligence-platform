@@ -66,6 +66,25 @@ afterAll(async () => {
 });
 
 describe("reach map", () => {
+  it("prefers the map's own GA4 set when it is switched on", async () => {
+    const deps = await workerDeps();
+    const conn = (await pool.query(`select id from public.company_connections where company_id = $1 and provider_id = 'ga4'`, [company])).rows[0].id;
+    const run = (await pool.query(`select id from public.sync_runs where connection_id = $1`, [conn])).rows[0].id;
+    const r = (await pool.query(`select * from public.analytics_resources where company_id = $1`, [company])).rows[0];
+    const ref = { provider: "local" as const, projectId: r.project_id, datasetId: r.dataset_id, location: r.location };
+    await (await localWarehouse()).insertRaw(ref, [
+      { ...raw(run, "ga4", "2026-11-04", 90, { country: "United States", region: "California", city: "Burbank", sessionCampaignName: "hvac", sessions: "9", keyEvents: "2" }), source: "ga4_map", record_id: "map-1" },
+    ]);
+    await pool.query(`update public.company_connections set settings = settings || '{"ga4_map": true}' where id = $1`, [conn]);
+    const d = await loadReachMap(pool, deps.getWarehouse, owner.id, company, { from: "2026-11-01", to: "2026-11-05" });
+    expect(d.ga4).toMatchObject({ mapSet: true, hasData: true });
+    expect(totalsByPlace(d, {}, "visits").map((t) => [t.place.city, t.m.visits])).toEqual([["Burbank", 9]]);
+    await pool.query(`update public.company_connections set settings = settings - 'ga4_map' where id = $1`, [conn]);
+    const wh = await localWarehouse();
+    await wh.deleteConnectionData(ref, { origin: "ga4", isSimulated: false, accountId: null, syncRunIds: [run], range: { from: "2026-11-04", to: "2026-11-04" }, rawSources: ["ga4_map"], skipNormalized: true });
+  });
+
+
   it("adds up visits and leads per city and campaign, and ad clicks per country", async () => {
     const deps = await workerDeps();
     const d = await loadReachMap(pool, deps.getWarehouse, owner.id, company, { from: "2026-11-01", to: "2026-11-05" });

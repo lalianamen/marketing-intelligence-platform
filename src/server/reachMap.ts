@@ -46,7 +46,17 @@ export async function loadReachMap(
 
   const [ga4Runs, metaRuns] = await Promise.all([runIds(db, ga4.map((c) => c.id)), runIds(db, meta.map((c) => c.id))]);
   // All three warehouse reads at once (each BigQuery query takes seconds).
-  const [ga4Rows, metaRows, daily] = await Promise.all([
+  const mapSet = ga4.some((c) => (c.settings as { ga4_map?: boolean } | null)?.ga4_map === true);
+  const [mapRows, ga4TableRows, metaRows, daily] = await Promise.all([
+    // The map's own GA4 set (every day, whatever the table holds); the table's rows as a fallback.
+    wh.rawGroupSums(ref, {
+      syncRunIds: ga4Runs,
+      source: "ga4_map",
+      range,
+      dims: ["country", "region", "city", "sessionCampaignName"],
+      sums: ["sessions", "keyEvents", "transactions", "totalRevenue", "engagedSessions"],
+      limit: MAX_ROWS,
+    }),
     wh.rawGroupSums(ref, {
       syncRunIds: ga4Runs,
       source: "ga4",
@@ -65,6 +75,7 @@ export async function loadReachMap(
     }),
     wh.queryDaily(ref, range),
   ]);
+  const ga4Rows = mapRows.length ? mapRows : ga4TableRows;
 
   const places: ReachPlace[] = [];
   const placeIdx = new Map<string, number>();
@@ -119,7 +130,7 @@ export async function loadReachMap(
     rows,
     currency,
     ga4: ga4.length
-      ? { connectionId: ga4[0]!.id, locationOn: ga4.some((c) => hasCols(c, ["country", "region", "city"])), hasData: placedGa4 > 0, unplacedVisits: unplacedGa4 }
+      ? { connectionId: ga4[0]!.id, locationOn: mapSet || ga4.some((c) => hasCols(c, ["country", "region", "city"])), mapSet, hasData: placedGa4 > 0, unplacedVisits: unplacedGa4 }
       : null,
     meta: meta.length ? { connectionId: meta[0]!.id, locationOn: meta.some((c) => hasCols(c, ["country"])), hasData: metaRows.length > 0 } : null,
     truncated: ga4Rows.length >= MAX_ROWS || metaRows.length >= MAX_ROWS,

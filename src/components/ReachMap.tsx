@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CircleMarker, LayerGroup, Map as LeafletMap } from "leaflet";
 import { useT } from "./I18nProvider";
+import { enableMapDataAction } from "@/app/app/dashboard-actions";
 import { fmtInt, fmtMoney, fmtNumber } from "@/lib/format";
 import {
   filterOptions,
@@ -34,7 +35,8 @@ const COLOR: Record<ReachMetric, string> = {
   adRevenue: "#15803d",
 };
 
-export function ReachMap({ data, setupHref, height = 440 }: { data: ReachMapData; setupHref: string | null; height?: number }) {
+/** enable: shown to people who manage the company, to switch on the map's own GA4 set. */
+export function ReachMap({ data, setupHref, enable = null, height = 440 }: { data: ReachMapData; setupHref: string | null; enable?: { companyId: string; period: string } | null; height?: number }) {
   const t = useT();
   const available = REACH_METRICS.filter((m) => data.rows.some((r) => r.src === m.src && (r.m[m.id] ?? 0) > 0));
   const [metric, setMetric] = useState<ReachMetric>(available[0]?.id ?? "visits");
@@ -135,8 +137,27 @@ export function ReachMap({ data, setupHref, height = 440 }: { data: ReachMapData
   const ga4Off = data.ga4 && !data.ga4.hasData;
   const filtered = Boolean(f.country || f.region || f.city || f.campaign);
 
+  const offerMapSet = data.ga4 && !data.ga4.mapSet;
+
   return (
     <div className="space-y-3" data-testid="reach-map">
+      {offerMapSet && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm" data-testid="map-enable-set">
+          <p className="max-w-3xl text-gray-800">
+            {t("Switch on the map's own GA4 data: visits, leads and purchases by city for every day, separately from the GA4 table (its column limit does not apply). The last 90 days load right away.")}
+          </p>
+          {enable ? (
+            <form action={enableMapDataAction}>
+              <input type="hidden" name="company_id" value={enable.companyId} />
+              <input type="hidden" name="connection_id" value={data.ga4!.connectionId} />
+              <input type="hidden" name="p" value={enable.period} />
+              <button className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700" data-testid="map-enable-button">{t("Switch on map data")}</button>
+            </form>
+          ) : (
+            <p className="text-xs text-gray-600">{t("The agency can switch this on.")}</p>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t("Show on the map")}>
         {(available.length ? available : REACH_METRICS.slice(0, 1)).map((m) => (
           <button
@@ -235,11 +256,9 @@ export function ReachMap({ data, setupHref, height = 440 }: { data: ReachMapData
       </div>
 
       <div className="space-y-1 text-xs text-gray-500">
-        {ga4Off && (
+        {ga4Off && !offerMapSet && (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900" data-testid="map-enable-location">
-            {data.ga4!.locationOn
-              ? t("Location is switched on in GA4. The map fills in after the next load, or reload past days on the connector page.")
-              : t("To see visits and leads by city, switch on \"Location and language\" in the GA4 connector, then reload past days.")}{" "}
+            {t("Location is switched on in GA4. The map fills in after the next load, or reload past days on the connector page.")}{" "}
             {setupHref && <a className="font-medium underline" href={setupHref}>{t("Open GA4 setup")}</a>}
           </p>
         )}
