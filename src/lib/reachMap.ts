@@ -34,6 +34,10 @@ export const REACH_SOURCES: { id: ReachSource; label: string; campaign: string }
   { id: "rank", label: tk("Google positions by city"), campaign: tk("Search query") },
 ];
 
+/** Two map widgets: activity (people who visit, act, buy, click ads) and reach (where Google shows you). */
+export type ReachMapKind = "activity" | "reach";
+export const KIND_SOURCES: Record<ReachMapKind, ReachSource[]> = { activity: ["ga4", "meta"], reach: ["rank", "gsc"] };
+
 export interface ReachRow {
   /** Index into places. */
   p: number;

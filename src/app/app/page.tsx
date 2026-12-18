@@ -190,7 +190,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const ready = space.status === "ready";
   const wh = await cachedWarehouseFor(db, company.id, (p) => getWarehouse(p, cfg));
   const needsSources = dash.blocks.some((b) => b.type === "sources");
-  const needsMap = dash.blocks.some((b) => b.type === "map");
+  const needsMap = dash.blocks.some((b) => b.type === "map" || b.type === "reach");
   const [data, overview, reach, results] = await Promise.all([
     ready ? loadBoardData(db, wh, ctx.userId, company.id, range, dash.blocks) : null,
     needsSources && ready ? loadAnalytics(ctx.userId, company, { from: range.from, to: range.to }, wh) : null,
@@ -294,10 +294,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                   <Hero r={r} t={t} catalog={catalogMap} />
                 ) : b.type === "goal" ? (
                   <Goal r={r} t={t} canEdit={canEdit} />
-                ) : b.type === "map" ? (
+                ) : b.type === "map" || b.type === "reach" ? (
                   reach && data?.status === "ready" ? (
-                    <div id="map">
-                      <ReachMap data={reach} setupHref={reach.ga4 && canEdit && seeConnectors ? `/app/connections/${reach.ga4.connectionId}#history` : null} enable={canEdit ? { companyId: company.id, period } : null} />
+                    <div id={b.type === "map" ? "map" : "reach"}>
+                      <ReachMap kind={b.type === "map" ? "activity" : "reach"} data={reach} setupHref={reach.ga4 && canEdit && seeConnectors ? `/app/connections/${reach.ga4.connectionId}#history` : null} enable={canEdit ? { companyId: company.id, period } : null} />
                     </div>
                   ) : null
                 ) : b.type === "sources" ? (
@@ -312,7 +312,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 {edit && b.type === "metric" && (
                   <UniversalBlockEditor block={b} options={metricOptions} companyId={company.id} period={period} open={sp.open === b.id || b.series.length === 0} />
                 )}
-                {edit && (b.type === "note" || b.type === "goal" || b.type === "hero" || b.type === "sources" || b.type === "map") && (
+                {edit && (b.type === "note" || b.type === "goal" || b.type === "hero" || b.type === "sources" || b.type === "map" || b.type === "reach") && (
                   <form action={dashboardAction} className="mt-3 space-y-2 border-t border-gray-200 pt-3 text-gray-900">
                     {hidden({ op: "edit", block_id: b.id })}
                     <label className="block text-xs text-gray-600">{t("Title")}

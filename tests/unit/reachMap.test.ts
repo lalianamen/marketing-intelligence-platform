@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { countryCode, placeOf } from "@/server/geo/places";
-import { filterOptions, grandTotal, placeLabel, radiusFor, maxZoomFor, positionBand, totalsByPlace, type ReachMapData } from "@/lib/reachMap";
-import { REACH_MAP_BLOCK, sanitizeBlocks, WIDGET_GALLERY } from "@/lib/boards";
+import { filterOptions, grandTotal, placeLabel, radiusFor, maxZoomFor, positionBand, totalsByPlace, KIND_SOURCES, type ReachMapData } from "@/lib/reachMap";
+import { ACTIVITY_MAP_BLOCK, REACH_MAP_BLOCK, sanitizeBlocks, WIDGET_GALLERY } from "@/lib/boards";
 
 describe("place lookup", () => {
   it("places GA4 cities, falls back to the state and the country", () => {
@@ -75,12 +75,24 @@ describe("reach map filters", () => {
   });
 });
 
-describe("reach map widget", () => {
-  it("is in the gallery and survives cleaning", () => {
-    expect(WIDGET_GALLERY.some((w) => w.key === "map")).toBe(true);
-    const [b] = sanitizeBlocks([{ ...REACH_MAP_BLOCK, id: "abcd1234" }]);
-    expect(b!.type).toBe("map");
-    expect(b!.width).toBe("full");
+describe("map widgets", () => {
+  it("activity map and reach map are separate gallery widgets and survive cleaning", () => {
+    expect(WIDGET_GALLERY.some((w) => w.key === "map" && w.block.type === "map")).toBe(true);
+    expect(WIDGET_GALLERY.some((w) => w.key === "reach" && w.block.type === "reach")).toBe(true);
+    const [a, r] = sanitizeBlocks([{ ...ACTIVITY_MAP_BLOCK, id: "abcd1234" }, { ...REACH_MAP_BLOCK, id: "abcd1235" }]);
+    expect(a!.type).toBe("map");
+    expect(a!.title).toBe("Activity map");
+    expect(r!.type).toBe("reach");
+    expect(r!.title).toBe("Reach map");
+    expect(r!.width).toBe("full");
+  });
+  it("renames the old visits map that was called Reach map", () => {
+    const [b] = sanitizeBlocks([{ ...ACTIVITY_MAP_BLOCK, title: "Reach map", id: "abcd1234" }]);
+    expect(b!.title).toBe("Activity map");
+  });
+  it("each map shows its own data", () => {
+    expect(KIND_SOURCES.activity).toEqual(["ga4", "meta"]);
+    expect(KIND_SOURCES.reach).toEqual(["rank", "gsc"]);
   });
 });
 
