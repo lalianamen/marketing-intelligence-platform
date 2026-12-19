@@ -9,12 +9,12 @@ import { kickJobs } from "@/server/jobs/kick";
 import { addDays, localDate } from "@/lib/dates";
 import { BoardError, moveInList } from "@/server/analytics/boards";
 import { resetDashboard, saveResults, updateDashboard } from "@/server/dashboard/dashboard";
-import { type Block, type BlockWidth, type ChartKind, type Grain, MAX_OWN, MAX_SERIES, newBlockId, type OwnSeries, parseOwnPoints, validFormula, WIDGET_GALLERY } from "@/lib/boards";
+import { arrangeBlocks, type Block, type BlockWidth, WIDTH_ORDER, type ChartKind, type Grain, MAX_OWN, MAX_SERIES, newBlockId, type OwnSeries, parseOwnPoints, validFormula, WIDGET_GALLERY } from "@/lib/boards";
 
 // Dashboard changes: every change is a form post; access (owner / admin / editor with the
 // Dashboard tab) and the company are re-checked on the server for each one.
 
-const WIDTH_CYCLE: BlockWidth[] = ["quarter", "third", "half", "full"];
+const WIDTH_CYCLE: BlockWidth[] = WIDTH_ORDER;
 
 function back(form: FormData, extra: Record<string, string> = {}): string {
   const q = new URLSearchParams();
@@ -23,6 +23,26 @@ function back(form: FormData, extra: Record<string, string> = {}): string {
   q.set("edit", "1");
   for (const [k, v] of Object.entries(extra)) q.set(k, v);
   return `/app?${q.toString()}`;
+}
+
+/**
+ * Saves the layout after the person drags blocks around or drags a block's edge: the full order of
+ * block ids and each block's width. No page reload: the page already shows the new layout.
+ */
+export async function arrangeDashboardAction(companyId: string, layout: { id: string; width: string }[]): Promise<{ ok: boolean; error?: string }> {
+  const { user } = await getUser();
+  if (!user) return { ok: false, error: "Sign in again." };
+  if (!Array.isArray(layout) || layout.length > 200) return { ok: false, error: "Unknown change." };
+  const clean = layout.map((l) => ({ id: String(l?.id ?? "").slice(0, 32), width: String(l?.width ?? "") }));
+  try {
+    await updateDashboard(getPool(), user.id, String(companyId), (bs) => arrangeBlocks(bs, clean));
+  } catch (err) {
+    if (err instanceof BoardError) return { ok: false, error: err.message };
+    if (err instanceof AccessDeniedError) return { ok: false, error: "Only the owner, admins and editors can change the dashboard." };
+    throw err;
+  }
+  revalidatePath("/app");
+  return { ok: true };
 }
 
 export async function dashboardAction(form: FormData): Promise<void> {
@@ -133,7 +153,7 @@ function universalBlock(json: string): Omit<Block, "id"> {
     const label = String(s?.label ?? "").trim().slice(0, 60);
     series.push(label ? { expr, label } : { expr });
   }
-  const chart = (["number", "line", "bar", "columns", "share", "table", "journey"] as ChartKind[]).find((c) => c === raw.chart) ?? "line";
+  const chart = (["number", "line", "bar", "columns", "share", "table", "journey", "channels"] as ChartKind[]).find((c) => c === raw.chart) ?? "line";
   const grain = (["day", "week", "month"] as Grain[]).find((g) => g === raw.grain) ?? "week";
   const width = WIDTH_CYCLE.find((w) => w === raw.width) ?? "half";
   return { type: "metric", title: String(raw.title ?? "").trim().slice(0, 80) || "My block", series, chart, grain, compare: Boolean(raw.compare), width, own };

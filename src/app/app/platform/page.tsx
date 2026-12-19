@@ -8,7 +8,7 @@ import { CopyField } from "@/components/CopyField";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { Badge, Button, Card, Notice } from "@/components/ui";
-import { checkGoogleAction, checkPlatformKeyAction, removePlatformKeyAction, savePlatformKeyAction } from "./actions";
+import { checkGoogleAction, checkPlatformKeyAction, removePlatformKeyAction, savePlatformKeyAction, switchGoogleAdsAction } from "./actions";
 import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
 import type { TFunction } from "@/lib/i18n";
@@ -139,6 +139,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
   const tiktokReady = Boolean(saved.tiktok || (cfg.studio.tiktok.clientKey && cfg.studio.tiktok.clientSecret));
   const tiktokAdsReady = Boolean(saved.tiktok_ads || (cfg.studio.tiktokAds.appId && cfg.studio.tiktokAds.secret));
   const googleReady = Boolean(cfg.google.clientId && cfg.google.clientSecret);
+  const googleAdsOn = Boolean(saved.google_ads) || cfg.google.adsEnabled;
   const fromEnv = (p: PlatformKeyProvider, ready: boolean) => ready && !saved[p] ? <p className="mb-3 text-xs text-gray-500">{t("Keys currently come from the server settings. Saving keys here replaces them.")}</p> : null;
 
   return (
@@ -152,10 +153,11 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
       {sp.ok && <Notice tone="green">{t(sp.ok)}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
 
-      <div className="grid gap-2 sm:grid-cols-4" data-testid="setup-overview">
+      <div className="grid gap-2 sm:grid-cols-5" data-testid="setup-overview">
         {[
           { id: "meta", label: "Facebook & Instagram", ready: metaReady },
           { id: "google", label: "YouTube", ready: googleReady },
+          { id: "google-ads", label: "Google Ads", ready: googleReady && googleAdsOn },
           { id: "tiktok", label: "TikTok", ready: tiktokReady },
           { id: "tiktok-ads", label: t("TikTok ads"), ready: tiktokAdsReady },
         ].map((x) => (
@@ -263,6 +265,70 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
 
       <Section
         t={t}
+        id="google-ads"
+        title="Google Ads"
+        ready={googleReady && googleAdsOn}
+        minutes={t("about 10 minutes")}
+        intro={t("Lets every business connect its Google Ads with one Google sign-in: spend, clicks and conversions per campaign and day go to Analytics, and ads can be built from the Media library. Agencies sign in once and pick their clients’ accounts.")}
+      >
+        <Steps
+          steps={[
+            {
+              text: <Rich text={t("Have a Google Ads account. If you have none, create one (free): sign in, and when it offers a first campaign choose **Switch to Expert Mode** → **Create an account without a campaign**. An agency can use a **manager account** instead.")} />,
+              link: { href: "https://ads.google.com/home/", label: "Google Ads" },
+            },
+            {
+              text: <Rich text={t("Switch on **Google Ads API** in the platform’s Google Cloud project (the same project as the Google sign-in client): open the link, check the project name at the top, press **Enable**.")} />,
+              link: { href: "https://console.cloud.google.com/apis/library/googleads.googleapis.com", label: "Google Ads API" },
+            },
+            {
+              text: <Rich text={t("Open **Data Access** → **Add or remove scopes**, paste this scope into “Manually add scopes”, press Add to table, Update, then Save.")} />,
+              link: { href: "https://console.cloud.google.com/auth/scopes", label: t("Google Auth Platform → Data Access") },
+              copy: [{ label: t("Scope"), value: "https://www.googleapis.com/auth/adwords" }],
+            },
+            {
+              text: <Rich text={t("Ask for **Explorer access** (free, usually approved automatically): open the Google Ads API page, press **Upgrade access level** → **Apply for access**. Until then Google lets the platform read only test accounts. Explorer is enough for reports and ads (2,880 requests a day); Basic is for later, when there are many clients.")} />,
+              link: { href: "https://console.cloud.google.com/apis/api/googleads.googleapis.com/overview", label: t("Google Ads API → Overview") },
+              copy: [{ label: t("Text for “how will you use the API”"), value: `Marketing Intelligence (${site}) is a reporting and ad-management dashboard for small businesses and their agencies. Each advertiser signs in with Google (OAuth) and picks its own Google Ads accounts (or its clients' accounts under a manager account). The platform reads campaign performance by day (impressions, clicks, cost, conversions, conversion value) for the advertiser's own dashboard, and builds Demand Gen campaigns that are always created paused; the advertiser switches them on. Data is used only inside the advertiser's own account. Privacy policy: ${site}/privacy.` }],
+            },
+            { text: <Rich text={t("Press **Switch on Google Ads** below. After that anyone opens a company → **Connectors** → **Add a connector** → **Google Ads**, signs in with Google and picks the account. Nothing else is needed from them.")} /> },
+          ]}
+        />
+        <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm" data-testid="google-ads-switch">
+          {!googleReady ? (
+            <span className="text-amber-800">{t("The Google sign-in client (GOOGLE_OAUTH_CLIENT_ID / SECRET) is not in the server settings yet.")}</span>
+          ) : googleAdsOn ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="flex-1 text-gray-700">{saved.google_ads ? t("Google Ads is switched on.") : t("Google Ads is switched on in the server settings (GOOGLE_ADS_ENABLED).")}</span>
+              {saved.google_ads && (
+                <ConfirmButton
+                  action={switchGoogleAdsAction}
+                  fields={{ on: "0" }}
+                  label={t("Switch off")}
+                  title={t("Switch Google Ads off?")}
+                  lines={[t("Nobody can connect new Google Ads accounts."), t("Accounts already connected keep loading data.")]}
+                  confirmLabel={t("Switch off")}
+                  pendingLabel={t("Switching off…")}
+                  triggerClassName="text-xs text-red-700 hover:underline"
+                />
+              )}
+            </div>
+          ) : (
+            <form action={switchGoogleAdsAction} className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+              <input type="hidden" name="on" value="1" />
+              <label className="block text-sm">
+                <span className="font-medium text-gray-800">{t("Developer token (not needed; only if you already have one)")}</span>
+                <input name="developer_token" type="password" autoComplete="off" className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              </label>
+              <SubmitButton pendingText={t("Saving…")}>{t("Switch on Google Ads")}</SubmitButton>
+            </form>
+          )}
+          <p className="mt-2 text-xs text-gray-500">{t("If something in Google is not done yet, the person connecting sees exactly which step is missing.")}</p>
+        </div>
+      </Section>
+
+      <Section
+        t={t}
         id="tiktok"
         title="TikTok"
         ready={tiktokReady}
@@ -315,9 +381,6 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
         <KeyForm t={t} provider="tiktok_ads" idLabel="App ID" secretLabel="Secret" saved={saved.tiktok_ads} />
       </Section>
 
-      <p className="text-xs text-gray-500">
-        {t("Google Ads campaigns need a Google Ads account and Google’s API approval (developer token); they are switched on in the server settings when ready.")}
-      </p>
     </div>
   );
 }

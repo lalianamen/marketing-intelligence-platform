@@ -54,7 +54,7 @@
    `https://<сайт>/api/studio/oauth/google/callback`, в Data Access добавить области `youtube.upload` и
    `youtube.force-ssl` и `yt-analytics.readonly`, включить YouTube Data API v3 и YouTube Analytics API. Области YouTube «чувствительные»: без проверки Google
    показывает экран «приложение не проверено» (владельцу можно продолжить). Google Ads — когда будет рекламный
-   аккаунт и доступ к API (`GOOGLE_ADS_ENABLED=true`).
+   аккаунт и доступ к API: «Настройка платформы» → Google Ads → «Включить Google Ads».
 5. **TikTok** — приложение на developers.tiktok.com: Login Kit (Web) + Content Posting API (Direct Post),
    адрес возврата `https://<сайт>/api/studio/oauth/tiktok/callback`, для фото — подтвердить префикс адреса
    `https://<сайт>/api/studio/file/`. В Vercel: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`. После аудита TikTok —

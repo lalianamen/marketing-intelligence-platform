@@ -216,7 +216,7 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
         </ul>
         <p className="text-xs text-gray-500">
           {t("Sign-ins are stored encrypted and never shown. To reconnect an expired account, press its Connect button again.")}
-          {!ready.googleAds && ready.google && ` ${t("Google Ads is not switched on for this server yet (it needs Google's API approval and an ad account).")}`}
+          {!ready.googleAds && ready.google && ` ${t("Google Ads is not switched on yet: the platform owner switches it on in Platform setup → Google Ads.")}`}
         </p>
       </section>
     </section>

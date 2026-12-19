@@ -6,8 +6,13 @@ import type { Layer, LayerGroup, Map as LeafletMap } from "leaflet";
 import { useT } from "./I18nProvider";
 import { enableMapDataAction } from "@/app/app/dashboard-actions";
 import { fmtInt, fmtMoney, fmtNumber } from "@/lib/format";
+import { US_STATES } from "@/lib/rankPlaces";
+import { keywordText, RANK_LANG_LABEL, type RankLang } from "@/lib/rankLang";
+
+const STATE_CENTRES: Record<string, [number, number]> = Object.fromEntries(US_STATES.map((s) => [s.label, [s.lat, s.lng]]));
 import {
   filterOptions,
+  matchesSearch,
   grandTotal,
   placeLabel,
   radiusFor,
@@ -17,7 +22,11 @@ import {
   heatColor,
   REACH_METRICS,
   REACH_SOURCES,
+  KIND_SOURCES,
   totalsByPlace,
+  rollUpRegions,
+  type ReachMapKind,
+  type ReachPlace,
   type ReachSource,
   type ReachFilter,
   type ReachMapData,
@@ -59,14 +68,17 @@ function adPlace(p: { country: string; region: string; city: string; adQuery?: s
 }
 
 /** enable: shown to people who manage the company, to switch on the map's own GA4 set. */
-export function ReachMap({ data, setupHref, enable = null, height = 440 }: { data: ReachMapData; setupHref: string | null; enable?: { companyId: string; period: string } | null; height?: number }) {
+export function ReachMap({ kind = "activity", data, setupHref, enable = null, height = 440 }: { kind?: ReachMapKind; data: ReachMapData; setupHref: string | null; enable?: { companyId: string; period: string } | null; height?: number }) {
   const t = useT();
-  const has = (m: (typeof REACH_METRICS)[number]) => data.rows.some((r) => r.src === m.src && (r.m[AVERAGE_METRICS[m.id] ?? m.id] ?? 0) > 0);
+  const own = KIND_SOURCES[kind];
+  const has = (m: (typeof REACH_METRICS)[number]) => own.includes(m.src) && data.rows.some((r) => r.src === m.src && (r.m[AVERAGE_METRICS[m.id] ?? m.id] ?? 0) > 0);
   const allAvailable = REACH_METRICS.filter(has);
-  const sources = REACH_SOURCES.filter((s) => allAvailable.some((m) => m.src === s.id));
-  const [src, setSrc] = useState<ReachSource>(sources[0]?.id ?? "ga4");
+  // The reach map always offers Google positions by city first (with a status while there are none yet).
+  const sources = own.map((id) => REACH_SOURCES.find((s) => s.id === id)!).filter((s) => (kind === "reach" && s.id === "rank") || allAvailable.some((m) => m.src === s.id));
+  const [src, setSrc] = useState<ReachSource>(sources[0]?.id ?? own[0]!);
   const available = allAvailable.filter((m) => m.src === src);
-  const [metric, setMetric] = useState<ReachMetric>(available[0]?.id ?? "visits");
+  const fallback = REACH_METRICS.filter((m) => m.src === src && !["posW", "rankW", "rankN", "mapsW", "mapsN"].includes(m.id)).slice(0, 1);
+  const [metric, setMetric] = useState<ReachMetric>(available[0]?.id ?? fallback[0]?.id ?? "visits");
   const [f, setF] = useState<ReachFilter>({});
   const srcData = useMemo(() => ({ ...data, rows: data.rows.filter((r) => r.src === src) }), [data, src]);
   const chooseSource = (id: ReachSource) => {
@@ -82,8 +94,21 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
   const [ready, setReady] = useState(false);
   const lastFit = useRef<string | null>(null);
 
-  const list = useMemo(() => totalsByPlace(srcData, f, metric), [srcData, f, metric]);
-  const all = useMemo(() => totalsByPlace(srcData, { campaign: f.campaign }, metric), [srcData, f.campaign, metric]);
+  // Activity map: states first; picking a state shows its cities.
+  const byState = kind === "activity" && !f.region && !f.city;
+  // A whole state or country stands for itself (state roll-up, position checks); a GA4 row whose city
+  // or state Google did not know says so: "California — city unknown".
+  const nameOf = (p: { index: number; place: ReachPlace }) => {
+    const whole = p.index < 0 || src === "rank";
+    if (p.place.precision === "region") return whole ? p.place.region : t("{place} — city unknown", { place: p.place.region });
+    if (p.place.precision === "country") return whole ? p.place.country : t("{place} — state unknown", { place: p.place.country });
+    return placeLabel(p.place);
+  };
+  const list = useMemo(() => {
+    const raw = totalsByPlace(srcData, f, metric);
+    return byState ? rollUpRegions(raw, metric, STATE_CENTRES) : raw;
+  }, [srcData, f, metric, byState]);
+  const all = useMemo(() => totalsByPlace(srcData, { campaign: f.campaign, lang: f.lang }, metric), [srcData, f.campaign, f.lang, metric]);
   const total = useMemo(() => grandTotal(list), [list]);
   const opts = useMemo(() => filterOptions(srcData, f), [srcData, f]);
   const isAvg = Boolean(AVERAGE_METRICS[metric]);
@@ -130,15 +155,17 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
     const perSearch = new Map<number, string[]>();
     if (src === "rank") {
       for (const r of srcData.rows) {
-        if (f.campaign && r.campaign !== f.campaign) continue;
+        if (!matchesSearch(r.campaign, f)) continue;
         const n = Number(r.m.rankN ?? 0);
         if (!n) continue;
         const pos = Number(r.m.rankW ?? 0) / n;
         const maps = Number(r.m.mapsN ?? 0) ? Number(r.m.mapsW ?? 0) / Number(r.m.mapsN) : 0;
-        const line = `${r.campaign}: ${pos > 10 ? t("not in top 10") : `#${Math.round(pos)}`}${maps && maps < 4 ? ` · ${t("Maps")} #${Math.round(maps)}` : ""}`;
+        const line = `${keywordText(r.campaign)}: ${pos > 10 ? t("not in top 10") : `#${Math.round(pos)}`}${maps && maps < 4 ? ` · ${t("Maps")} #${Math.round(maps)}` : ""}`;
         perSearch.set(r.p, [...(perSearch.get(r.p) ?? []), line]);
       }
     }
+    // Many points (e.g. 50 states) get smaller dots so they do not cover each other.
+    const dot = list.length > 20 ? 24 : 30;
     for (const p of [...list].reverse()) {
       const v = p.m[sizeOf];
       const colour = heatColor(goodness(metric, p.m[metric], maxValue));
@@ -147,9 +174,9 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
           ? mod.marker([p.place.lat, p.place.lng], {
               icon: mod.divIcon({
                 className: "",
-                iconSize: [30, 30],
-                iconAnchor: [15, 15],
-                html: `<div style="width:30px;height:30px;border-radius:9999px;background:${colour};color:#fff;font:600 12px/30px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff,0 1px 4px rgba(0,0,0,.35)">${p.m[metric] > 10 || (metric === "mapsPos" && p.m[metric] >= 4) ? (metric === "mapsPos" ? "—" : "10+") : Math.round(p.m[metric])}</div>`,
+                iconSize: [dot, dot],
+                iconAnchor: [dot / 2, dot / 2],
+                html: `<div style="width:${dot}px;height:${dot}px;border-radius:9999px;background:${colour};color:#fff;font:600 ${dot > 26 ? 12 : 10}px/${dot}px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff,0 1px 4px rgba(0,0,0,.35)">${p.m[metric] > 10 || (metric === "mapsPos" && p.m[metric] >= 4) ? (metric === "mapsPos" ? "—" : "10+") : Math.round(p.m[metric])}</div>`,
               }),
             })
           : mod.circleMarker([p.place.lat, p.place.lng], {
@@ -157,8 +184,8 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
               color: colour,
               weight: 1,
               fillColor: colour,
-              fillOpacity: p.place.precision === "city" ? 0.55 : 0.25,
-              dashArray: p.place.precision === "city" ? undefined : "4 3",
+              fillOpacity: p.place.precision === "city" || byState ? 0.55 : 0.25,
+              dashArray: p.place.precision === "city" || byState ? undefined : "4 3",
             });
       const lines = src === "rank"
         ? [
@@ -186,9 +213,9 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
             p.m.spend ? `${t("Ad spend")}: ${fmtMoney(p.m.spend, data.currency)}` : "",
             p.m.leads ? `${t("Ad leads")}: ${fmtInt(p.m.leads)}` : "",
           ];
-      const where = p.place.precision === "city" ? "" : `<br><i>${t(p.place.precision === "region" ? "Shown at the centre of the state" : "Shown at the centre of the country")}</i>`;
+      const where = p.place.precision === "city" || p.index < 0 || src === "rank" ? "" : `<br><i>${t(p.place.precision === "region" ? "Shown at the centre of the state" : "Shown at the centre of the country")}</i>`;
       const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
-      c.bindTooltip(`<b>${esc(placeLabel(p.place))}</b><br>${lines.filter(Boolean).map(esc).join("<br>")}${where}`, { sticky: true });
+      c.bindTooltip(`<b>${esc(nameOf(p))}</b><br>${lines.filter(Boolean).map(esc).join("<br>")}${where}`, { sticky: true });
       c.on("click", () => setF((x) => ({ ...x, country: p.place.country, region: p.place.region || undefined, city: p.place.city || undefined })));
       c.addTo(layer.current);
       markers.push(c);
@@ -206,7 +233,9 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
         acc += p.m[metric];
         return take;
       });
-      const framed = isAvg ? list : main;
+      // Alaska and Hawaii are far away: frame the mainland when there are mainland points too.
+      const mainland = list.filter((p) => !(p.place.country === "United States" && (p.place.lng < -129 || p.place.lat < 23)));
+      const framed = isAvg || byState ? (mainland.length ? mainland : list) : main;
       const b = mod.latLngBounds(framed.map((p) => [p.place.lat, p.place.lng] as [number, number]));
       // A circle at a country or state centre stands for the whole area, so never zoom in past that area.
       const zoom = maxZoomFor(framed.map((p) => p.place.precision));
@@ -214,13 +243,13 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
       else if (framed.length === 1) map.current.setView(b.getCenter(), zoom);
       else map.current.fitBounds(b.pad(0.2), { maxZoom: zoom });
     }
-  }, [ready, list, metric, sizeOf, isAvg, src, srcData, isGa4, data.currency, f, t]);
+  }, [ready, list, metric, sizeOf, isAvg, src, srcData, isGa4, data.currency, f, t, byState]);
 
   const sel = "rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm";
   const ga4Off = data.ga4 && !data.ga4.hasData;
-  const filtered = Boolean(f.country || f.region || f.city || f.campaign);
+  const filtered = Boolean(f.country || f.region || f.city || f.campaign || f.lang);
 
-  const offerMapSet = data.ga4 && !data.ga4.mapSet;
+  const offerMapSet = kind === "activity" && data.ga4 && !data.ga4.mapSet;
 
   return (
     <div className="space-y-3" data-testid="reach-map">
@@ -250,15 +279,15 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
             </select>
           </label>
         )}
-        {data.rank !== undefined && (
+        {kind === "reach" && data.rank !== undefined && (
           <a href="/app/rank" className="text-brand-700 hover:underline" data-testid="map-rank-setup">
-            {data.rank?.configured ? t("Google positions by city: settings") : t("Set up Google positions by city")}
+            {data.rank?.configured ? t("Google position settings") : t("Set up Google positions")}
           </a>
         )}
         {data.rank?.pending ? <span className="text-xs text-amber-700">{t("{n} position checks waiting for results", { n: data.rank.pending })}</span> : null}
       </div>
       <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t("Show on the map")}>
-        {(available.length ? available : REACH_METRICS.slice(0, 1)).map((m) => (
+        {(available.length ? available : fallback).map((m) => (
           <button
             key={m.id}
             type="button"
@@ -276,13 +305,13 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
 
       <div className="flex flex-wrap items-end gap-2 text-xs text-gray-600">
         <label>{t("Country")}
-          <select className={`${sel} mt-0.5 block`} value={f.country ?? ""} onChange={(e) => setF((x) => ({ campaign: x.campaign, country: e.target.value || undefined }))} data-testid="map-country">
+          <select className={`${sel} mt-0.5 block`} value={f.country ?? ""} onChange={(e) => setF((x) => ({ campaign: x.campaign, lang: x.lang, country: e.target.value || undefined }))} data-testid="map-country">
             <option value="">{t("All")}</option>
             {opts.countries.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
         <label>{t("State / region")}
-          <select className={`${sel} mt-0.5 block`} value={f.region ?? ""} onChange={(e) => setF((x) => ({ campaign: x.campaign, country: x.country, region: e.target.value || undefined }))} data-testid="map-region">
+          <select className={`${sel} mt-0.5 block`} value={f.region ?? ""} onChange={(e) => setF((x) => ({ campaign: x.campaign, lang: x.lang, country: x.country, region: e.target.value || undefined }))} data-testid="map-region">
             <option value="">{t("All")}</option>
             {opts.regions.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
@@ -293,11 +322,19 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
             {opts.cities.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
+        {src === "rank" && opts.langs.length > 1 && (
+          <label>{t("Search language")}
+            <select className={`${sel} mt-0.5 block`} value={f.lang ?? ""} onChange={(e) => setF((x) => ({ ...x, campaign: undefined, lang: e.target.value || undefined }))} data-testid="map-lang">
+              <option value="">{t("All")}</option>
+              {opts.langs.map((c) => <option key={c} value={c}>{t(RANK_LANG_LABEL[c as RankLang] ?? c)}</option>)}
+            </select>
+          </label>
+        )}
         {opts.campaigns.length > 1 && (
           <label>{t(srcDef.campaign)}
             <select className={`${sel} mt-0.5 block max-w-64`} value={f.campaign ?? ""} onChange={(e) => setF((x) => ({ ...x, campaign: e.target.value || undefined }))} data-testid="map-campaign">
               <option value="">{t("All")}</option>
-              {opts.campaigns.map((c) => <option key={c} value={c}>{c}</option>)}
+              {opts.campaigns.map((c) => <option key={c} value={c}>{src === "rank" ? keywordText(c) : c}</option>)}
             </select>
           </label>
         )}
@@ -309,7 +346,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
       <div className="grid gap-3 lg:grid-cols-3">
         <div className="relative lg:col-span-2">
           <style>{".reach-tiles{filter:grayscale(1) brightness(1.06) contrast(.9)}"}</style>
-          <div ref={mapEl} style={{ height }} className="z-0 w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-100" aria-label={t("Reach map")} />
+          <div ref={mapEl} style={{ height }} className="z-0 w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-100" aria-label={t(kind === "reach" ? "Reach map" : "Activity map")} />
           {src === "ga4" && list.length > 0 && list.every((p) => p.place.precision === "country") && (
             <div className="pointer-events-none absolute inset-x-0 top-2 z-[500] flex justify-center px-12" data-testid="map-country-only">
               <p className="rounded-lg bg-white/95 px-3 py-2 text-center text-xs text-gray-700 shadow">
@@ -319,7 +356,32 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
               </p>
             </div>
           )}
-          {list.length === 0 && (
+          {src === "rank" && list.length === 0 && all.length === 0 && (
+            <div className="absolute inset-0 z-[500] flex items-center justify-center p-6 text-center" data-testid="map-rank-status">
+              <div className="max-w-md rounded-lg bg-white/95 px-4 py-3 text-sm text-gray-800 shadow">
+                <p className="font-medium">
+                  {!data.rank?.keySaved
+                    ? t("Google positions by city are not set up yet.")
+                    : data.rank.pending
+                      ? t("Checking now: {n} checks waiting. Results arrive in about 5–45 minutes.", { n: data.rank.pending })
+                      : !data.rank.enabled
+                        ? t("Checks are switched off, so nothing has been checked yet.")
+                        : t("No results yet.")}
+                </p>
+                <p className="mt-1 text-xs text-gray-600">
+                  {!data.rank?.keySaved
+                    ? t("Connect your DataForSEO account, write your site and searches, then press Save.")
+                    : data.rank.pending
+                      ? t("Points from red (weak) to green (place 1) appear here by city.")
+                      : !data.rank.enabled
+                        ? t("Open the settings, tick \"Checks switched on\" and press Save. Without chosen places the whole US and its big cities are checked.")
+                        : t("Open the settings and press \"Check now\".")}
+                </p>
+                {!data.rank?.pending && <a href="/app/rank" className="mt-2 inline-block rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">{t("Open position settings")}</a>}
+              </div>
+            </div>
+          )}
+          {list.length === 0 && !(src === "rank" && all.length === 0) && (
             <div className="pointer-events-none absolute inset-0 z-[500] flex items-center justify-center p-6 text-center">
               <p className="rounded-lg bg-white/90 px-4 py-3 text-sm text-gray-700 shadow">{all.length === 0 ? t("No places with this number in the period.") : t("Nothing here with these filters.")}</p>
             </div>
@@ -329,7 +391,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
           <p className="text-sm text-gray-600">
             {t(def.label)}{filtered ? ` · ${t("filtered")}` : ""}
           </p>
-          <p className="text-2xl font-semibold text-gray-900" data-testid="map-total">{fmt(total[metric])}</p>
+          <p className="text-2xl font-semibold text-gray-900" data-testid="map-total">{list.length ? fmt(total[metric]) : "—"}</p>
           {isGa4 && total.visits > 0 && (
             <p className="text-xs text-gray-500">
               {t("{a} leads and actions from {v} visits", { a: fmtInt(total.actions), v: fmtInt(total.visits) })}
@@ -343,6 +405,16 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
             {metric === "position" && <span>· {t("Circle size = impressions")}</span>}
           </div>
           {src === "rank" && <p className="mt-1 text-xs text-gray-500">{t("Weakest places first. Pick a place to advertise there.")}</p>}
+          {kind === "activity" && list.length > 0 && (
+            <p className="mt-1 text-xs text-gray-500" data-testid="map-level">
+              {byState ? t("By state. Click a state to see its cities.") : (
+                <>
+                  {t("Cities in {state}.", { state: f.region ?? f.city ?? "" })}{" "}
+                  <button type="button" className="text-brand-700 hover:underline" onClick={() => setF((x) => ({ campaign: x.campaign, lang: x.lang, country: x.country }))}>{t("← All states")}</button>
+                </>
+              )}
+            </p>
+          )}
           {(f.city || f.region || f.country) && list[0] && (
             <a
               href={`/app/studio?where=${encodeURIComponent(adPlace(list.length === 1 ? list[0].place : { country: f.country ?? "", region: f.region ?? "", city: f.city ?? "" }))}`}
@@ -366,8 +438,7 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
                 {list.slice(0, 50).map((p) => (
                   <tr key={p.index} className="cursor-pointer border-t border-gray-100 hover:bg-gray-50" onClick={() => setF((x) => ({ ...x, country: p.place.country, region: p.place.region || undefined, city: p.place.city || undefined }))}>
                     <td className="py-1 pr-2">
-                      {placeLabel(p.place)}
-                      {p.place.precision !== "city" && <span className="ml-1 text-xs text-gray-400" title={t("Exact city unknown")}>≈</span>}
+                      {nameOf(p)}
                     </td>
                     <td className="py-1 pr-2 text-right tabular-nums">
                       <span className="rounded px-1.5 py-0.5 text-white" style={{ background: heatColor(goodness(metric, p.m[metric], list.reduce((a, x) => Math.max(a, x.m[metric]), 0))) }}>
@@ -386,14 +457,14 @@ export function ReachMap({ data, setupHref, enable = null, height = 440 }: { dat
       </div>
 
       <div className="space-y-1 text-xs text-gray-500">
-        {ga4Off && !offerMapSet && (
+        {kind === "activity" && ga4Off && !offerMapSet && (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900" data-testid="map-enable-location">
             {t("Location is switched on in GA4. The map fills in after the next load, or reload past days on the connector page.")}{" "}
             {setupHref && <a className="font-medium underline" href={setupHref}>{t("Open GA4 setup")}</a>}
           </p>
         )}
-        {!data.ga4 && <p>{t("Connect Google Analytics (GA4) to see visits, leads and purchases by city.")}</p>}
-        {data.meta && !data.meta.hasData && <p>{t("Facebook / Instagram ads appear by country when the \"Country\" breakdown is switched on in the Meta Ads connector.")}</p>}
+        {kind === "activity" && !data.ga4 && <p>{t("Connect Google Analytics (GA4) to see visits, leads and purchases by city.")}</p>}
+        {kind === "activity" && data.meta && !data.meta.hasData && <p>{t("Facebook / Instagram ads appear by country when the \"Country\" breakdown is switched on in the Meta Ads connector.")}</p>}
         {src === "gsc" && <p>{t("Search Console reports only the country, not the city. Position is the average place in Google results, weighted by impressions.")}</p>}
         {src === "ga4" && data.ga4?.hasData ? (
           <p>{t("GA4 places people by their internet connection (city level, not street). Circles with a dashed edge are placed at the centre of the state or country because the city is unknown.")}</p>

@@ -1,4 +1,5 @@
 import { tk } from "./i18n";
+import { keywordLang } from "./rankLang";
 
 // Reach map data (shared by the server loader and the map in the browser) and the filtering
 // and adding up the map does. Kept free of server code so it can be tested and run in the browser.
@@ -30,9 +31,13 @@ export type ReachSource = "ga4" | "meta" | "gsc" | "rank";
 export const REACH_SOURCES: { id: ReachSource; label: string; campaign: string }[] = [
   { id: "ga4", label: tk("Website (Google Analytics)"), campaign: tk("Campaign") },
   { id: "meta", label: tk("Facebook / Instagram ads"), campaign: tk("Campaign") },
-  { id: "gsc", label: tk("Google Search (Search Console)"), campaign: tk("Search query") },
-  { id: "rank", label: tk("Google positions by city"), campaign: tk("Search query") },
+  { id: "gsc", label: tk("Search Console: whole country only"), campaign: tk("Search query") },
+  { id: "rank", label: tk("Google positions: cities, states, ZIP"), campaign: tk("Search query") },
 ];
+
+/** Two map widgets: activity (people who visit, act, buy, click ads) and reach (where Google shows you). */
+export type ReachMapKind = "activity" | "reach";
+export const KIND_SOURCES: Record<ReachMapKind, ReachSource[]> = { activity: ["ga4", "meta"], reach: ["rank", "gsc"] };
 
 export interface ReachRow {
   /** Index into places. */
@@ -53,7 +58,7 @@ export interface ReachMapData {
   meta: { connectionId: string; locationOn: boolean; hasData: boolean } | null;
   gsc?: { connectionId: string; locationOn: boolean; hasData: boolean } | null;
   /** Google position checks: set up or not, checks still waiting, the latest check day. */
-  rank?: { configured: boolean; pending: number; lastChecked: string | null } | null;
+  rank?: { configured: boolean; pending: number; lastChecked: string | null; keySaved?: boolean; enabled?: boolean } | null;
   truncated: boolean;
 }
 
@@ -102,6 +107,15 @@ export interface ReachFilter {
   region?: string;
   city?: string;
   campaign?: string;
+  /** Google position searches in one language (en, es, ru). */
+  lang?: string;
+}
+
+/** A row passes the search and language filters. */
+export function matchesSearch(campaign: string, f: ReachFilter): boolean {
+  if (f.campaign && campaign !== f.campaign) return false;
+  if (f.lang && keywordLang(campaign) !== f.lang) return false;
+  return true;
 }
 
 export interface PlaceTotal {
@@ -137,7 +151,7 @@ export function totalsByPlace(data: Pick<ReachMapData, "places" | "rows">, f: Re
   for (const r of data.rows) {
     const place = data.places[r.p];
     if (!place || !matchesPlace(place, f)) continue;
-    if (f.campaign && r.campaign !== f.campaign) continue;
+    if (!matchesSearch(r.campaign, f)) continue;
     let t = by.get(r.p);
     if (!t) by.set(r.p, (t = { place, index: r.p, m: zero() }));
     for (const [k, v] of Object.entries(r.m)) t.m[k as ReachMetric] += Number(v) || 0;
@@ -145,6 +159,32 @@ export function totalsByPlace(data: Pick<ReachMapData, "places" | "rows">, f: Re
   const out = [...by.values()];
   out.forEach((t) => finish(t.m));
   // Search Console: biggest places first. Google positions: weakest places first (where to push ads).
+  const sortBy = metric === "position" ? "searchImpr" : metric;
+  return out.filter((t) => t.m[metric] > 0).sort((a, b) => b.m[sortBy] - a.m[sortBy]);
+}
+
+/** One circle per state (region): cities and state-level rows added up, drawn at the state's centre
+ * (US states from the bundled list, elsewhere the middle of its places weighted by the metric). Places with no state stay. */
+export function rollUpRegions(list: PlaceTotal[], metric: ReachMetric, centres: Record<string, [number, number]> = {}): PlaceTotal[] {
+  const groups = new Map<string, PlaceTotal[]>();
+  const out: PlaceTotal[] = [];
+  for (const t of list) {
+    if (!t.place.region) {
+      out.push(t);
+      continue;
+    }
+    const k = `${t.place.country}\u001f${t.place.region}`;
+    groups.set(k, [...(groups.get(k) ?? []), t]);
+  }
+  let i = 0;
+  for (const ts of groups.values()) {
+    const first = ts[0]!.place;
+    const m = grandTotal(ts);
+    const w = ts.reduce((a, t) => a + (t.m[AVERAGE_METRICS[metric] ?? metric] || 0), 0) || ts.length;
+    const at = (k: "lat" | "lng") => ts.reduce((a, t) => a + t.place[k] * ((t.m[AVERAGE_METRICS[metric] ?? metric] || 0) || (w === ts.length ? 1 : 0)), 0) / w;
+    const c = first.country === "United States" ? centres[first.region] : undefined;
+    out.push({ index: -1 - i++, m, place: { country: first.country, region: first.region, city: "", lat: c ? c[0] : at("lat"), lng: c ? c[1] : at("lng"), precision: "region" } });
+  }
   const sortBy = metric === "position" ? "searchImpr" : metric;
   return out.filter((t) => t.m[metric] > 0).sort((a, b) => b.m[sortBy] - a.m[sortBy]);
 }
@@ -166,7 +206,8 @@ export function filterOptions(data: Pick<ReachMapData, "places" | "rows">, f: Re
     countries: uniq(ps.map((p) => p.country)),
     regions: uniq(ps.filter((p) => !f.country || p.country === f.country).map((p) => p.region)),
     cities: uniq(ps.filter((p) => (!f.country || p.country === f.country) && (!f.region || p.region === f.region)).map((p) => p.city)),
-    campaigns: uniq(data.rows.map((r) => r.campaign)),
+    campaigns: uniq(data.rows.filter((r) => !f.lang || keywordLang(r.campaign) === f.lang).map((r) => r.campaign)),
+    langs: uniq(data.rows.map((r) => keywordLang(r.campaign))),
   };
 }
 

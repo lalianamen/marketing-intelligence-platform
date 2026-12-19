@@ -2,11 +2,12 @@ import { getPool, type Queryable } from "./db";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { loadConfig, type ServerConfig } from "./config";
 
-// App keys of Meta, TikTok and TikTok ads that the platform owner pasted on the Platform setup page.
+// App keys of Meta, TikTok and TikTok ads that the platform owner pasted on the Platform setup page,
+// and the Google Ads switch (row 'google_ads': it turns Google Ads on; its secret is an optional developer token).
 // A saved key wins over the environment variable, so no Vercel change or redeploy is needed.
 // The secret is encrypted with TOKEN_ENCRYPTION_KEY (AAD names the provider) and never sent back.
 
-export type PlatformKeyProvider = "meta" | "tiktok" | "tiktok_ads";
+export type PlatformKeyProvider = "meta" | "tiktok" | "tiktok_ads" | "google_ads";
 export const PLATFORM_KEY_PROVIDERS: PlatformKeyProvider[] = ["meta", "tiktok", "tiktok_ads"];
 
 export interface PlatformKey {
@@ -26,7 +27,7 @@ const aad = (p: PlatformKeyProvider) => `platform-key:${p}`;
 
 /** Overlay saved keys on the environment config (pure: easy to test). */
 export function applyPlatformKeys(cfg: ServerConfig, keys: Partial<Record<PlatformKeyProvider, PlatformKey>>): ServerConfig {
-  const out: ServerConfig = { ...cfg, meta: { ...cfg.meta }, studio: { ...cfg.studio, tiktok: { ...cfg.studio.tiktok }, tiktokAds: { ...cfg.studio.tiktokAds } } };
+  const out: ServerConfig = { ...cfg, google: { ...cfg.google }, meta: { ...cfg.meta }, studio: { ...cfg.studio, tiktok: { ...cfg.studio.tiktok }, tiktokAds: { ...cfg.studio.tiktokAds } } };
   if (keys.meta) {
     out.meta.appId = keys.meta.clientId;
     out.meta.appSecret = keys.meta.secret;
@@ -34,6 +35,10 @@ export function applyPlatformKeys(cfg: ServerConfig, keys: Partial<Record<Platfo
   if (keys.tiktok) {
     out.studio.tiktok.clientKey = keys.tiktok.clientId;
     out.studio.tiktok.clientSecret = keys.tiktok.secret;
+  }
+  if (keys.google_ads) {
+    out.google.adsEnabled = true;
+    if (keys.google_ads.secret && keys.google_ads.secret !== "-") out.google.adsDeveloperToken = keys.google_ads.secret;
   }
   if (keys.tiktok_ads) {
     out.studio.tiktokAds.appId = keys.tiktok_ads.clientId;

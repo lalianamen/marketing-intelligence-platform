@@ -80,7 +80,10 @@ and time zone come from `customer.*`.
   project with Google Ads API access at an access level that allows production accounts (Test access works only on
   test accounts; Explorer has 2,880 ops/day). Google's developer-token page states that developer tokens were sunset on
   2026-09-09. The adapter sends `developer-token` only if `GOOGLE_ADS_DEVELOPER_TOKEN` is set.
-  `login-customer-id` is needed when access comes through a manager account (`GOOGLE_ADS_LOGIN_CUSTOMER_ID`).
+  `login-customer-id` is needed when access comes through a manager account: discovery stores such accounts as
+  `client~manager` and the adapter sends the manager as `login-customer-id` (`GOOGLE_ADS_LOGIN_CUSTOMER_ID` is only a fallback).
+- Known Google Ads errors become plain messages (`ADS_ERRORS` in `connectors/google.ts`): API not enabled in the Cloud
+  project, test-only access (apply for Explorer), no access to the account, account not active, no Google Ads at all.
 - **An OAuth login alone does not grant report access.** The signed-in user must have access to the customer account.
   Otherwise `USER_PERMISSION_DENIED` → the connection shows an error.
 - API version: `GOOGLE_ADS_API_VERSION` (default `v26`). Google retires versions regularly, so check the release notes.
@@ -100,13 +103,16 @@ and time zone come from `customer.*`.
 Google user can read and connects it:
 - GA4: Google Analytics Admin API `v1beta/accountSummaries` (needs the *Google Analytics Admin API* enabled in the
   app's Google Cloud project; scope `analytics.readonly`).
-- Google Ads: `customers:listAccessibleCustomers`, plus `customer.descriptive_name` per account (manager accounts are skipped).
+- Google Ads: `customers:listAccessibleCustomers`, plus `customer.descriptive_name` per account. A manager (MCC) account is
+  not listed itself; its active client accounts are (GAQL `customer_client`, grouped under the manager's name), so an
+  agency signs in once and ticks its clients.
 - One account → connected at once and the first import starts. Several → `/app/connections/choose`, where the user
   ticks the ones that belong to the company. The refresh token waits encrypted in `oauth_pending_grants`
   (server-only, 30 minutes) and each chosen account gets its own encrypted copy.
 - Typing the ID manually is still possible ("Enter the ID manually instead").
-- The "Add a connector" page lists only what can be connected now: CSV, GA4, and Google Ads only when
-  `GOOGLE_ADS_ENABLED=true` (set it once Google approves API access for real accounts). "Try with sample data" is shown
+- The "Add a connector" page lists only what can be connected now: CSV, GA4, and Google Ads only when the platform
+  owner pressed **Switch on Google Ads** in Platform setup (row `google_ads` in `platform_app_keys`) or
+  `GOOGLE_ADS_ENABLED=true`. "Try with sample data" is shown
   only where live Google sign-in is not configured (local development).
 
 ## Connector page (`/app/connections/<id>`)

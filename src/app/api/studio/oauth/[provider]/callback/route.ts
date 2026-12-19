@@ -74,7 +74,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         return NextResponse.redirect(new URL(`/app/studio/channels/youtube?wait=${wait}`, cfg.appUrl));
       }
       if (ready.googleAds && tok.scopes.includes(ADS_SCOPE)) {
-        const ads = await listAdsCustomers(tok.accessToken, { apiVersion: cfg.google.adsApiVersion, developerToken: cfg.google.adsDeveloperToken, loginCustomerId: cfg.google.adsLoginCustomerId });
+        // A Google Ads problem (API off, test access only, no Ads account) must not block the YouTube channels.
+        const ads = await listAdsCustomers(tok.accessToken, { apiVersion: cfg.google.adsApiVersion, developerToken: cfg.google.adsDeveloperToken, loginCustomerId: cfg.google.adsLoginCustomerId }).catch((err) => {
+          if (found.length === 0) throw err;
+          console.error(JSON.stringify({ level: "warn", msg: "studio.google_ads_discovery_failed", error: redact(String((err as Error).message ?? "")) }));
+          return [];
+        });
         found.push(...ads.map((a) => ({ platform: "google_ads" as const, external_id: a.id, name: a.name, details: {}, token: tok.refreshToken! })));
       }
     } else {

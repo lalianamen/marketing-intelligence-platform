@@ -15,7 +15,11 @@ export interface RankTask {
   keyword: string;
   lat: number;
   lng: number;
+  /** A whole area instead of a point: { location_code: 2840 } or { location_name: "California,United States" }. */
+  area?: { location_code: number } | { location_name: string } | null;
   depth: number;
+  /** Google's interface and results language: en, es, ru. */
+  language?: string;
   /** Ours: comes back with the task, so a result can be matched to its row. */
   tag: string;
 }
@@ -103,7 +107,7 @@ export async function dfsPostTasks(key: DfsKey, tasks: RankTask[], f: FetchLike 
       key,
       "POST",
       "/serp/google/organic/task_post",
-      batch.map((t) => ({ keyword: t.keyword, location_coordinate: coordinate(t.lat, t.lng), language_code: "en", device: "desktop", depth: t.depth, tag: t.tag })),
+      batch.map((t) => ({ keyword: t.keyword, ...(t.area ?? { location_coordinate: coordinate(t.lat, t.lng) }), language_code: t.language ?? "en", device: "desktop", depth: t.depth, tag: t.tag })),
     );
     const got = (json.tasks as Record<string, unknown>[] | undefined) ?? [];
     for (const [j, t] of batch.entries()) {
@@ -111,6 +115,16 @@ export async function dfsPostTasks(key: DfsKey, tasks: RankTask[], f: FetchLike 
       const ok = r && Number(r.status_code) === 20100;
       out.push({ tag: t.tag, id: ok ? String(r.id) : null, error: ok ? null : String(r?.status_message ?? "not accepted").slice(0, 200) });
     }
+  }
+  return out;
+}
+
+/** Ids of finished tasks not collected yet (up to 1000; the list is limited to 20 calls a minute). */
+export async function dfsReadyTasks(key: DfsKey, f: FetchLike = fetch): Promise<Set<string>> {
+  const json = await call(f, key, "GET", "/serp/google/organic/tasks_ready");
+  const out = new Set<string>();
+  for (const task of (json.tasks as Record<string, unknown>[] | undefined) ?? []) {
+    for (const r of (task.result as { id?: string }[] | null | undefined) ?? []) if (r?.id) out.add(String(r.id));
   }
   return out;
 }

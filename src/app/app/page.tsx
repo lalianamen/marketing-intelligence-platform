@@ -27,6 +27,7 @@ import { ReachMap } from "@/components/ReachMap";
 import { loadJourney } from "@/server/journey";
 import { JourneyView } from "@/components/JourneyView";
 import { UniversalBlockEditor } from "@/components/UniversalBlockEditor";
+import { DashboardArrange } from "@/components/DashboardArrange";
 
 // The company's home: a dashboard the agency builds from widgets ("spent on ads → money back",
 // sales, leads, charts, a goal, a note), so the client sees the result of the work at a glance.
@@ -54,6 +55,8 @@ const SPAN: Record<Block["width"], string> = {
   quarter: "lg:col-span-3",
   third: "lg:col-span-4",
   half: "sm:col-span-2 lg:col-span-6",
+  two_thirds: "sm:col-span-2 lg:col-span-8",
+  three_quarters: "sm:col-span-2 lg:col-span-9",
   full: "sm:col-span-2 lg:col-span-12",
 };
 
@@ -192,8 +195,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const ready = space.status === "ready";
   const wh = await cachedWarehouseFor(db, company.id, (p) => getWarehouse(p, cfg));
   const needsSources = dash.blocks.some((b) => b.type === "sources");
-  const needsMap = dash.blocks.some((b) => b.type === "map");
-  const needsJourney = dash.blocks.some((b) => b.type === "metric" && b.chart === "journey");
+  const needsMap = dash.blocks.some((b) => b.type === "map" || b.type === "reach");
+  const needsJourney = dash.blocks.some((b) => b.type === "metric" && (b.chart === "journey" || b.chart === "channels"));
   const [data, overview, reach, journey, results] = await Promise.all([
     ready ? loadBoardData(db, wh, ctx.userId, company.id, range, dash.blocks) : null,
     needsSources && ready ? loadAnalytics(ctx.userId, company, { from: range.from, to: range.to }, wh) : null,
@@ -225,7 +228,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const shown = (data?.blocks ?? []).filter((r) => r.available || edit);
   const hasSimulated = overview?.data.current?.hasSimulated ?? false;
   const thisMonth = localDate(new Date(), company.timezone).slice(0, 7);
-  const widthLabel: Record<Block["width"], string> = { quarter: t("¼ width"), third: t("⅓ width"), half: t("½ width"), full: t("Full width") };
 
   return (
     <div className="space-y-5">
@@ -273,27 +275,23 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {hasSimulated && <SimulatedBanner what={t("This company has a sample-data connection.")} />}
 
       {data?.status === "ready" && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12" data-testid="dashboard">
-          {shown.map((r, i) => {
+        (() => {
+          const cards = shown.map((r) => {
             const b = r.block;
             const dark = b.type === "hero";
-            return (
-              <section key={b.id} id={`w-${b.id}`} className={`${SPAN[b.width]} scroll-mt-4 rounded-xl p-4 ${dark ? "bg-gray-900 text-white" : b.type === "note" ? "border border-amber-200 bg-amber-50" : "border border-gray-200 bg-white"} ${r.available ? "" : "opacity-60"}`} data-testid="dashboard-widget" data-widget-type={b.type}>
+            const boxClass = `rounded-xl p-4 ${dark ? "bg-gray-900 text-white" : b.type === "note" ? "border border-amber-200 bg-amber-50" : "border border-gray-200 bg-white"} ${r.available ? "" : "opacity-60"}`;
+            const inner = (
+              <>
                 <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
                   <h2 className={`text-sm font-medium ${dark ? "text-gray-100" : "text-gray-800"}`}>{t(b.title)}</h2>
                   {edit && (
-                    <div className="flex flex-wrap gap-1">
-                      <form action={dashboardAction}>{hidden({ op: "move", block_id: b.id, dir: "-1" })}<button className={btn} disabled={i === 0} title={t("Move up")} aria-label={t("Move up")}>↑</button></form>
-                      <form action={dashboardAction}>{hidden({ op: "move", block_id: b.id, dir: "1" })}<button className={btn} disabled={i === shown.length - 1} title={t("Move down")} aria-label={t("Move down")}>↓</button></form>
-                      <form action={dashboardAction}>{hidden({ op: "resize", block_id: b.id })}<button className={btn} title={t("Change width")}>{widthLabel[b.width]}</button></form>
-                      <form action={dashboardAction}>{hidden({ op: "remove", block_id: b.id })}<button className={`${btn} text-red-700`} data-testid="remove-widget">{t("Remove")}</button></form>
-                    </div>
+                    <form action={dashboardAction}>{hidden({ op: "remove", block_id: b.id })}<button className={`${btn} text-red-700`} data-testid="remove-widget">{t("Remove")}</button></form>
                   )}
                 </div>
-                {b.type === "metric" && b.chart === "journey" ? (
+                {b.type === "metric" && (b.chart === "journey" || b.chart === "channels") ? (
                   journey ? (
                     <div id="journey">
-                      <JourneyView data={journey} enable={canEdit ? { companyId: company.id, period } : null} />
+                      <JourneyView data={journey} mode={b.chart === "channels" ? "channels" : "path"} enable={canEdit ? { companyId: company.id, period } : null} />
                     </div>
                   ) : null
                 ) : b.type === "metric" && b.series.length === 0 ? (
@@ -304,10 +302,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                   <Hero r={r} t={t} catalog={catalogMap} />
                 ) : b.type === "goal" ? (
                   <Goal r={r} t={t} canEdit={canEdit} />
-                ) : b.type === "map" ? (
+                ) : b.type === "map" || b.type === "reach" ? (
                   reach && data?.status === "ready" ? (
-                    <div id="map">
-                      <ReachMap data={reach} setupHref={reach.ga4 && canEdit && seeConnectors ? `/app/connections/${reach.ga4.connectionId}#history` : null} enable={canEdit ? { companyId: company.id, period } : null} />
+                    <div id={b.type === "map" ? "map" : "reach"}>
+                      <ReachMap kind={b.type === "map" ? "activity" : "reach"} data={reach} setupHref={reach.ga4 && canEdit && seeConnectors ? `/app/connections/${reach.ga4.connectionId}#history` : null} enable={canEdit ? { companyId: company.id, period } : null} />
                     </div>
                   ) : null
                 ) : b.type === "sources" ? (
@@ -322,7 +320,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 {edit && b.type === "metric" && (
                   <UniversalBlockEditor block={b} options={metricOptions} companyId={company.id} period={period} open={sp.open === b.id || b.series.length === 0} />
                 )}
-                {edit && (b.type === "note" || b.type === "goal" || b.type === "hero" || b.type === "sources" || b.type === "map") && (
+                {edit && (b.type === "note" || b.type === "goal" || b.type === "hero" || b.type === "sources" || b.type === "map" || b.type === "reach") && (
                   <form action={dashboardAction} className="mt-3 space-y-2 border-t border-gray-200 pt-3 text-gray-900">
                     {hidden({ op: "edit", block_id: b.id })}
                     <label className="block text-xs text-gray-600">{t("Title")}
@@ -341,18 +339,30 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                     <button className={btn}>{t("Save")}</button>
                   </form>
                 )}
-              </section>
+              </>
             );
-          })}
-          {shown.length === 0 && (
-            <div className="sm:col-span-2 lg:col-span-12">
-              <EmptyState title={t("Nothing to show yet")}>
-                {t("The widgets need data that is not here yet: connect ad platforms and payments, or enter results by hand.")}
-                {canEdit ? ` ${t("Use Customize dashboard to change the widgets.")}` : ""}
-              </EmptyState>
+            return { b, boxClass, inner };
+          });
+          if (edit && cards.length > 0)
+            return <DashboardArrange companyId={company.id} items={cards.map(({ b, boxClass, inner }) => ({ id: b.id, width: b.width, type: b.type, className: boxClass, children: inner }))} />;
+          return (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12" data-testid="dashboard">
+              {cards.map(({ b, boxClass, inner }) => (
+                <section key={b.id} id={`w-${b.id}`} className={`${SPAN[b.width]} scroll-mt-4 ${boxClass}`} data-testid="dashboard-widget" data-widget-type={b.type}>
+                  {inner}
+                </section>
+              ))}
+              {shown.length === 0 && (
+                <div className="sm:col-span-2 lg:col-span-12">
+                  <EmptyState title={t("Nothing to show yet")}>
+                    {t("The widgets need data that is not here yet: connect ad platforms and payments, or enter results by hand.")}
+                    {canEdit ? ` ${t("Use Customize dashboard to change the widgets.")}` : ""}
+                  </EmptyState>
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          );
+        })()
       )}
 
       {edit && data?.status === "ready" && (

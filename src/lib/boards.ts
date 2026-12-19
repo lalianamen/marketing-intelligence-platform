@@ -6,8 +6,9 @@ import { FormulaError, parseFormula } from "./formula";
 
 /** bar: one series as columns over time, or several series as period totals side by side. columns: several series as columns per day / week / month. share: each series' part of their sum.
  * journey (universal block only): not numbers over time but the buyer journey from GA4: where people first saw the
- * business → where they came from when they bought (needs no series). */
-export type ChartKind = "number" | "line" | "bar" | "columns" | "share" | "table" | "journey";
+ * business → where they came from when they bought (needs no series). channels (universal block only): purchases,
+ * revenue and visits per channel (ChatGPT, Google search, Google Ads, Facebook / Instagram ads…) from the same data. */
+export type ChartKind = "number" | "line" | "bar" | "columns" | "share" | "table" | "journey" | "channels";
 export type Grain = "day" | "week" | "month";
 
 export interface BlockSeries {
@@ -39,8 +40,34 @@ export interface OwnSeries {
   points: [string, number][];
 }
 
-export type BlockType = "metric" | "overview" | "hero" | "goal" | "note" | "sources" | "map";
-export type BlockWidth = "quarter" | "third" | "half" | "full";
+export type BlockType = "metric" | "overview" | "hero" | "goal" | "note" | "sources" | "map" | "reach";
+export type BlockWidth = "quarter" | "third" | "half" | "two_thirds" | "three_quarters" | "full";
+
+/** Widths in columns of the dashboard's 12-column grid (wide screens), narrowest first. */
+export const WIDTH_COLS: Record<BlockWidth, number> = { quarter: 3, third: 4, half: 6, two_thirds: 8, three_quarters: 9, full: 12 };
+export const WIDTH_ORDER: BlockWidth[] = ["quarter", "third", "half", "two_thirds", "three_quarters", "full"];
+
+/** The allowed width closest to a number of grid columns (used while dragging a block's edge). */
+export function widthForCols(cols: number): BlockWidth {
+  let best: BlockWidth = "full";
+  for (const w of WIDTH_ORDER) if (Math.abs(WIDTH_COLS[w] - cols) < Math.abs(WIDTH_COLS[best] - cols)) best = w;
+  return best;
+}
+
+/** Puts the blocks in the given order (ids) with the given widths; blocks not named keep their order after the named ones. */
+export function arrangeBlocks(blocks: Block[], layout: { id: string; width?: string }[]): Block[] {
+  const byId = new Map(blocks.map((b) => [b.id, b]));
+  const out: Block[] = [];
+  const seen = new Set<string>();
+  for (const l of layout) {
+    const b = byId.get(l.id);
+    if (!b || seen.has(l.id)) continue;
+    seen.add(l.id);
+    out.push({ ...b, width: WIDTH_ORDER.includes(l.width as BlockWidth) ? (l.width as BlockWidth) : b.width });
+  }
+  for (const b of blocks) if (!seen.has(b.id)) out.push(b);
+  return out;
+}
 
 export interface Block {
   id: string;
@@ -72,11 +99,11 @@ export const MAX_BOARDS = 30;
 export const MAX_OWN = 6;
 export const MAX_OWN_POINTS = 1000;
 
-const CHARTS: ChartKind[] = ["number", "line", "bar", "columns", "share", "table", "journey"];
+const CHARTS: ChartKind[] = ["number", "line", "bar", "columns", "share", "table", "journey", "channels"];
 const OWN_UNITS: OwnSeries["unit"][] = ["count", "money", "percent", "number"];
 const OWN_AGGS: OwnSeries["agg"][] = ["sum", "avg", "last"];
-const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources", "map"];
-const WIDTHS: BlockWidth[] = ["quarter", "third", "half", "full"];
+const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources", "map", "reach"];
+const WIDTHS: BlockWidth[] = ["quarter", "third", "half", "two_thirds", "three_quarters", "full"];
 /** Blocks that need at least one valid series. */
 const NEEDS_SERIES: BlockType[] = ["metric", "hero", "goal"];
 const GRAINS: Grain[] = ["day", "week", "month"];
@@ -148,8 +175,10 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
 // will supply their own list in this same shape.
 // ---------------------------------------------------------------------------
 
-/** Reach map widget: where visitors, leads and buyers are, with filters by place. */
-export const REACH_MAP_BLOCK: Omit<Block, "id"> = { type: "map", title: "Reach map", series: [], chart: "number", grain: "day", compare: false, width: "full" };
+/** Activity map widget: where visitors, leads, buyers and ad clicks are (GA4, Meta), with filters by place. */
+export const ACTIVITY_MAP_BLOCK: Omit<Block, "id"> = { type: "map", title: "Activity map", series: [], chart: "number", grain: "day", compare: false, width: "full" };
+/** Reach map widget: where the business is seen in Google (positions by city or ZIP, Search Console by country). */
+export const REACH_MAP_BLOCK: Omit<Block, "id"> = { type: "reach", title: "Reach map", series: [], chart: "number", grain: "day", compare: false, width: "full" };
 
 export function dashboardTemplate(_businessType?: string | null): Omit<Block, "id">[] {
   return [
@@ -163,6 +192,7 @@ export function dashboardTemplate(_businessType?: string | null): Omit<Block, "i
     m("Search clicks: Google and Bing", ["gsc.clicks", "bing.clicks"], "line", { width: "half" }),
     { type: "sources", title: "Where the money came from", series: [], chart: "table", grain: "day", compare: false, width: "half" },
     { type: "note", title: "What we did this month", series: [], chart: "number", grain: "day", compare: false, width: "half", text: "" },
+    ACTIVITY_MAP_BLOCK,
     REACH_MAP_BLOCK,
   ];
 }
@@ -170,6 +200,7 @@ export function dashboardTemplate(_businessType?: string | null): Omit<Block, "i
 /** Ready widgets offered in the dashboard's "Add a widget" gallery (one click). */
 export const WIDGET_GALLERY: { key: string; title: string; hint: string; block: Omit<Block, "id"> }[] = [
   { key: "custom", title: "Universal block", hint: "You choose what to show and compare: any numbers, your own data, formulas. As a number, lines, columns, shares or a table.", block: { type: "metric", title: "My block", series: [], chart: "line", grain: "week", compare: true, width: "half", own: [] } },
+  { key: "purchases_by_channel", title: "Purchases by channel", hint: "Which channel each purchase came from: ChatGPT, Google search, Google Ads, Facebook / Instagram ads and more. Ad spend, purchases, revenue, cost per purchase and return per $1.", block: { type: "metric", title: "Purchases by channel", series: [], chart: "channels", grain: "week", compare: false, width: "full", own: [] } },
   { key: "hero", title: "Spent → got back", hint: "Ad spend, money back and what each $1 returned (ROAS).", block: dashboardTemplate()[0]! },
   { key: "roas", title: "Return on ad spend", hint: "Money back ÷ ad spend.", block: m("Each $1 of ads returned", ["x.roas"], "number", { width: "quarter" }) },
   { key: "roi", title: "ROI", hint: "(Money back − ad spend) ÷ ad spend.", block: m("ROI", ["x.roi"], "number", { width: "quarter" }) },
@@ -185,7 +216,8 @@ export const WIDGET_GALLERY: { key: string; title: string; hint: string; block: 
   { key: "visits", title: "Website visits", hint: "GA4 visits per day.", block: dashboardTemplate()[6]! },
   { key: "search", title: "Search clicks", hint: "Google and Bing.", block: dashboardTemplate()[7]! },
   { key: "sources", title: "Channels table", hint: "Spend, leads and money back by channel.", block: dashboardTemplate()[8]! },
-  { key: "map", title: "Reach map", hint: "Where visitors, leads and buyers are: map with filters by country, state, city.", block: REACH_MAP_BLOCK },
+  { key: "map", title: "Activity map", hint: "Where visitors, leads, buyers and ad clicks are: map with filters by country, state, city.", block: ACTIVITY_MAP_BLOCK },
+  { key: "reach", title: "Reach map", hint: "Where you are seen in Google: your place in search by city or ZIP, red = weak, green = strong.", block: REACH_MAP_BLOCK },
   { key: "note", title: "Agency note", hint: "Your text: what was done, plans.", block: dashboardTemplate()[9]! },
 ];
 
@@ -216,7 +248,8 @@ export function sanitizeBlocks(value: unknown): Block[] {
     out.push({
       id: /^[a-z0-9]{4,16}$/.test(String(b?.id ?? "")) ? String(b!.id) : newBlockId(),
       type,
-      title: String(b?.title ?? "").trim().slice(0, 80) || "Untitled",
+      // The first map widget (visits, leads, ads) was called "Reach map"; it is the activity map now.
+      title: type === "map" && String(b?.title ?? "").trim() === "Reach map" ? "Activity map" : String(b?.title ?? "").trim().slice(0, 80) || "Untitled",
       series,
       chart: CHARTS.includes(b?.chart as ChartKind) ? (b!.chart as ChartKind) : "line",
       grain: GRAINS.includes(b?.grain as Grain) ? (b!.grain as Grain) : "day",

@@ -19,6 +19,7 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200
 /** Fake DataForSEO: accepts every task; Los Angeles has the site at #2 and in the Maps block at #1, elsewhere not found. */
 function fakeDfs() {
   const tasks = new Map<string, { keyword: string; coord: string }>();
+  const got = new Set<string>();
   let n = 0;
   const f = async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
@@ -33,7 +34,11 @@ function fakeDfs() {
         }),
       });
     }
+    if (u.endsWith("/tasks_ready")) {
+      return json({ status_code: 20000, tasks: [{ status_code: 20000, result: [...tasks.keys()].filter((k) => !got.has(k)).map((id) => ({ id })) }] });
+    }
     const id = u.split("/").pop()!;
+    got.add(id);
     const t = tasks.get(id)!;
     const la = t.coord.startsWith("34.0522");
     return json({

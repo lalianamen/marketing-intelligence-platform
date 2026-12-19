@@ -4,7 +4,10 @@ import { getT } from "@/server/i18n";
 import { Badge, Card, Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { getTracker, latestRanks } from "@/server/rank/tracker";
-import { DFS_PRICE_PER_PAGE, monthlyCost, US_BIG_CITIES } from "@/lib/rankPlaces";
+import { DFS_PRICE_PER_PAGE, monthlyCost, RADIUS_MILES, US_BIG_CITIES, US_STATES } from "@/lib/rankPlaces";
+import { RankCost } from "@/components/RankCost";
+import { RankKeywords } from "@/components/RankKeywords";
+import { keywordLang, keywordText } from "@/lib/rankLang";
 import { localDate } from "@/lib/dates";
 import { checkRankNowAction, removeRankKeyAction, saveRankAction, saveRankKeyAction } from "./actions";
 import { ConfirmButton } from "@/components/ConfirmButton";
@@ -22,7 +25,8 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
   const keyReady = Boolean(tracker?.keySaved);
   const today = localDate(new Date(), ctx.company.timezone);
   const { rows, pending } = await latestRanks(db, ctx.company.id, { from: today, to: today });
-  const mode = tracker?.mode ?? "cities";
+  const isStates = Boolean(tracker?.places.length) && tracker!.places.every((p) => p.key.startsWith("state:"));
+  const mode = isStates ? "states" : (tracker?.mode ?? "cities");
   const picked = new Set((tracker?.places ?? []).map((p) => p.key));
   const bigKeys = new Set(US_BIG_CITIES.map((c) => c.key));
   const moreCities = (tracker?.places ?? []).filter((p) => p.key.startsWith("city:") && !bigKeys.has(p.key)).map((p) => p.label).join("\n");
@@ -126,19 +130,33 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
                 <input name="business_name" defaultValue={tracker?.businessName ?? ctx.company.name} className={input} />
               </label>
             </div>
-            <label className="block text-sm">
+            <div className="block text-sm">
               <span className="font-medium text-gray-800">{t("Searches")}</span>
-              <span className="block text-xs text-gray-500">{t("One per line, as people type them, e.g. \"ac repair\" or \"contractor license exam\". Without the city: the city comes from the place.")}</span>
-              <textarea name="keywords" rows={4} defaultValue={(tracker?.keywords ?? []).join("\n")} className={input} data-testid="rank-keywords" />
-            </label>
+              <span className="block text-xs text-gray-500">{t("One per line, as people type them, e.g. \"ac repair\" or \"contractor license exam\". Without the city: the city comes from the place. English, Spanish and Russian: the language is picked from the words, and you can change it below.")}</span>
+              <RankKeywords initial={tracker?.keywords ?? []} className={input} />
+            </div>
 
             <div className="space-y-2 text-sm">
               <span className="font-medium text-gray-800">{t("Where to check from")}</span>
               <div className="flex flex-wrap gap-4">
                 <label className="flex items-center gap-2"><input type="radio" name="mode" value="cities" defaultChecked={mode === "cities"} className="peer/cities" /> {t("Cities")}</label>
+                <label className="flex items-center gap-2"><input type="radio" name="mode" value="states" defaultChecked={mode === "states"} data-testid="rank-mode-states" /> {t("States")}</label>
                 <label className="flex items-center gap-2"><input type="radio" name="mode" value="zips" defaultChecked={mode === "zips"} /> {t("ZIP codes (local business)")}</label>
               </div>
+              <details className="rounded-lg border border-gray-200 p-3" open={mode === "states"}>
+                <summary className="cursor-pointer text-xs text-gray-500">{t("States: Google is asked for the whole state, one point per state. All 50 are ticked; untick the ones you do not need.")}</summary>
+                <div className="mt-2 grid gap-1 sm:grid-cols-3 lg:grid-cols-5">
+                  {US_STATES.map((s) => (
+                    <label key={s.key} className="flex items-center gap-2">
+                      <input type="checkbox" name="state" value={s.key} defaultChecked={!isStates || picked.has(s.key)} /> {s.label}
+                    </label>
+                  ))}
+                </div>
+              </details>
               <div className="rounded-lg border border-gray-200 p-3">
+                <label className="mb-2 flex items-center gap-2">
+                  <input type="checkbox" name="whole_us" defaultChecked={!tracker || tracker.places.length === 0 || picked.has("country:us")} data-testid="rank-whole-us" /> {t("Whole United States: one overall check, Google without a city")}
+                </label>
                 <p className="text-xs text-gray-500">{t("Cities: one point at the centre of each city. US cities of a million people or more:")}</p>
                 <div className="mt-2 grid gap-1 sm:grid-cols-3 lg:grid-cols-4">
                   {US_BIG_CITIES.map((c) => (
@@ -152,13 +170,27 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
                   <textarea name="more_cities" rows={2} defaultValue={moreCities} className={input} />
                 </label>
               </div>
-              <div className="rounded-lg border border-gray-200 p-3">
+              <div className="space-y-3 rounded-lg border border-gray-200 p-3">
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="block">
+                    <span className="text-xs text-gray-500">{t("Your business ZIP")}</span>
+                    <input name="home_zip" inputMode="numeric" maxLength={5} placeholder="91201" className="mt-1 block w-28 rounded-lg border border-gray-300 px-3 py-2 text-sm" data-testid="rank-home-zip" />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs text-gray-500">{t("Radius")}</span>
+                    <select name="radius" defaultValue="" className="mt-1 block rounded-lg border border-gray-300 px-3 py-2 text-sm" data-testid="rank-radius">
+                      <option value="">{t("No radius")}</option>
+                      {RADIUS_MILES.map((m) => <option key={m} value={m}>{t("{n} miles", { n: m })}</option>)}
+                    </select>
+                  </label>
+                  <p className="max-w-md text-xs text-gray-500">{t("Every ZIP code within the radius is added (up to 200, nearest first). After saving they appear in the list below, where you can remove some.")}</p>
+                </div>
                 <label className="block">
                   <span className="text-xs text-gray-500">{t("ZIP codes: one point at the centre of each ZIP. Separate with commas or spaces.")}</span>
                   <textarea name="zips" rows={2} defaultValue={zips} placeholder="90012, 91201, 91505" className={input} data-testid="rank-zips" />
                 </label>
               </div>
-              <p className="text-xs text-gray-500">{t("Only the places of the chosen mode are checked.")}</p>
+              <p className="text-xs text-gray-500">{t("Only the places of the chosen mode are checked.")} {t("If you choose nothing, the whole country is checked: one overall US check plus every big city above.")}</p>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-3">
@@ -185,6 +217,7 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
             <p className="text-xs text-gray-500">
               {t("Price: searches × places × pages of 10 results × ${p} per page, per check (DataForSEO standard queue).", { p: String(DFS_PRICE_PER_PAGE) })}
             </p>
+            <RankCost />
             {manage && <SubmitButton pendingText={t("Saving…")}>{t("Save")}</SubmitButton>}
           </fieldset>
         </form>
@@ -222,7 +255,7 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
               <tbody>
                 {rows.map((r) => (
                   <tr key={`${r.keyword}|${r.placeKey}`} className="border-t border-gray-100">
-                    <td className="py-1 pr-2">{r.keyword}</td>
+                    <td className="py-1 pr-2">{keywordText(r.keyword)}{keywordLang(r.keyword) !== "en" && <span className="ml-1 rounded bg-gray-100 px-1 text-[10px] uppercase text-gray-500">{keywordLang(r.keyword)}</span>}</td>
                     <td className="py-1 pr-2">{r.placeLabel}</td>
                     <td className="py-1 pr-2 text-right"><span className={`rounded px-1.5 py-0.5 tabular-nums ${band(r.position)}`}>{r.position ?? `${r.depth}+`}</span></td>
                     <td className="py-1 pr-2 text-right tabular-nums">{r.localPosition ?? "—"}</td>
