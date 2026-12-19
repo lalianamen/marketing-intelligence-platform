@@ -1,4 +1,4 @@
-import { GOOGLE_ADS_SCOPE, type FetchLike, postJson, refreshAccessToken } from "./google";
+import { adsFetch, GOOGLE_ADS_SCOPE, type FetchLike, parseAdsAccountId, postJson, refreshAccessToken } from "./google";
 import { type Connector, ConnectorError, type FetchContext, type FetchResult, type ProviderDailyRecord } from "./types";
 
 // GOOGLE ADS LIVE connector — Google Ads API REST `googleAds:searchStream` (GAQL).
@@ -8,8 +8,10 @@ import { type Connector, ConnectorError, type FetchContext, type FetchResult, ty
 // Access: OAuth scope adwords + a Google Cloud project with Google Ads API
 // access. An OAuth login alone does not grant report access: the signed-in
 // user must have access to the customer account; manager access needs
-// login-customer-id. Status: implemented and unit-tested against mocked HTTP;
-// NOT verified live.
+// login-customer-id: accounts reached through a manager are stored as
+// "client~manager" (see parseAdsAccountId). Since 2026-09 Google ties API
+// access to the Cloud project; the developer-token header is optional and
+// ignored. Status: unit-tested against mocked HTTP; NOT verified live.
 
 export function buildGaql(from: string, to: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new Error("invalid dates");
@@ -52,14 +54,16 @@ export class GoogleAdsConnector implements Connector {
 
   async fetchDaily(ctx: FetchContext): Promise<FetchResult> {
     if (!ctx.credentials) throw new ConnectorError("auth_expired", "google_ads: connection has no stored authorization");
-    const customerId = ctx.externalAccountId.replace(/-/g, "");
-    if (!/^\d{10}$/.test(customerId)) throw new ConnectorError("invalid_request", "google_ads: customer id must be 10 digits");
+    const parsed = parseAdsAccountId(ctx.externalAccountId);
+    if (!parsed) throw new ConnectorError("invalid_request", "google_ads: customer id must be 10 digits");
+    const customerId = parsed.customerId;
     if (!/^v\d{1,3}$/.test(this.cfg.apiVersion)) throw new ConnectorError("not_configured", "google_ads: invalid API version");
-    const f = this.cfg.fetch ?? fetch;
+    const f = adsFetch(this.cfg.fetch ?? fetch);
     const accessToken = await refreshAccessToken(this.cfg, ctx.credentials.refreshToken);
     const headers: Record<string, string> = { authorization: `Bearer ${accessToken}` };
     if (this.cfg.developerToken) headers["developer-token"] = this.cfg.developerToken;
-    if (this.cfg.loginCustomerId) headers["login-customer-id"] = this.cfg.loginCustomerId.replace(/-/g, "");
+    const login = parsed.loginCustomerId ?? this.cfg.loginCustomerId?.replace(/-/g, "");
+    if (login) headers["login-customer-id"] = login;
 
     const { json, calls } = await postJson(
       f,

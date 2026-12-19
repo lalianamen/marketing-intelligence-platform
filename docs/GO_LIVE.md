@@ -74,8 +74,9 @@ Data Connections → + Add connector → **Supabase** → Connect (3 steps):
 
 ## Шаг 5. Google Ads — когда будет рекламный аккаунт
 
-Нужны аккаунт Google Ads и доступ к Google Ads API для боевых аккаунтов (заявка в Google Ads API Center).
-После одобрения: в Vercel `GOOGLE_ADS_ENABLED=true` → Redeploy. До этого карточка скрыта.
+Пошагово — на сайте: «Настройка платформы» → Google Ads. Коротко: аккаунт Google Ads (можно без кампании);
+в Google Cloud включить Google Ads API и добавить область `adwords`; запросить Explorer access (developer token с
+2026-09 не нужен, API Center в Google Ads больше не используется); нажать «Включить Google Ads». Без Vercel и Redeploy.
 
 ## Что НЕ является «тестом» и менять не нужно
 

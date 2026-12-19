@@ -6,7 +6,7 @@ import type { ConnectorError } from "@/server/connectors/types";
 import { googleOAuthConfigured, loadConfig } from "@/server/config";
 import { getCompanyAccess } from "@/server/auth/authz";
 import { decryptSecret, encryptSecret, redact, sha256Hex } from "@/server/crypto";
-import { type DiscoveredAccount, exchangeCode, GA4_SCOPE, GOOGLE_ADS_SCOPE, listAdsCustomers, listGa4Properties, refreshAccessToken } from "@/server/connectors/google";
+import { ADS_ERRORS, type DiscoveredAccount, exchangeCode, GA4_SCOPE, GOOGLE_ADS_SCOPE, listAdsCustomers, listGa4Properties, refreshAccessToken } from "@/server/connectors/google";
 import { GA4_EDIT_SCOPE, GA4_MANAGE_USERS_SCOPE } from "@/server/connectors/ga4Admin";
 import { linkGa4Export } from "@/server/ga4export/link";
 import { GSC_SCOPE, listSearchConsoleSites } from "@/server/connectors/searchConsole";
@@ -94,6 +94,8 @@ export async function GET(request: NextRequest) {
     } catch (err) {
       const e = err as ConnectorError;
       console.error(JSON.stringify({ level: "warn", msg: "oauth.discovery_failed", provider: st.provider_id, code: e.code, error: redact(e.message ?? "") }));
+      // Google Ads: say exactly which step is missing (API off, test access only, …).
+      if (st.provider_id === "google_ads" && (Object.values(ADS_ERRORS) as string[]).includes(e.message)) return back(e.message);
       if (e.code === "not_configured") {
         const project = /project number (\d+)/.exec(e.message)?.[1];
         return back(`${label} account listing is not enabled for this app yet (administrator: enable the API in Google Cloud${project ? `, project number ${project}` : ""}; it can take a few minutes to apply).`);

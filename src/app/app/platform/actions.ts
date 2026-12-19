@@ -93,3 +93,24 @@ export async function checkGoogleAction(): Promise<void> {
   const result = await checkGoogleClient(cfg.google.clientId!, cfg.google.clientSecret!, cfg.studio.googleRedirectUri);
   go(result.ok ? { ok: result.message } : { error: redact(result.message) }, "google");
 }
+
+/**
+ * Google Ads on/off for the whole platform. Since 2026-09 Google ties Google Ads API access to the
+ * Cloud project (no developer token needed), so switching on is a stored flag; an optional legacy
+ * developer token can be pasted and is sent as a header (Google ignores it).
+ */
+export async function switchGoogleAdsAction(form: FormData): Promise<void> {
+  const userId = await admin();
+  const cfg = loadConfig();
+  const db = getPool();
+  if (String(form.get("on") ?? "") !== "1") {
+    await deletePlatformKey(db, "google_ads");
+    go({ ok: "Google Ads is switched off. People can no longer connect Google Ads accounts." }, "google-ads");
+  }
+  if (!cfg.tokenEncryptionKey) go({ error: "TOKEN_ENCRYPTION_KEY is missing on the server, so keys cannot be stored safely." }, "google-ads");
+  if (!cfg.google.clientId || !cfg.google.clientSecret) go({ error: "The Google sign-in client is not in the server settings." }, "google-ads");
+  const token = String(form.get("developer_token") ?? "").trim();
+  if (token && !/^[A-Za-z0-9_-]{10,60}$/.test(token)) go({ error: "This does not look like a developer token. Leave the field empty: it is not needed." }, "google-ads");
+  await savePlatformKey(db, cfg.tokenEncryptionKey!, "google_ads", "enabled", token || "-", userId, { ok: true, message: "Google Ads is switched on." });
+  go({ ok: "Google Ads is switched on. Now connect a Google Ads account in a company: Connectors → Add a connector → Google Ads." }, "google-ads");
+}
