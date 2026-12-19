@@ -291,7 +291,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
               link: { href: "https://console.cloud.google.com/apis/api/googleads.googleapis.com/overview", label: t("Google Ads API → Overview") },
               copy: [{ label: t("Text for “how will you use the API”"), value: `Marketing Intelligence (${site}) is a reporting and ad-management dashboard for small businesses and their agencies. Each advertiser signs in with Google (OAuth) and picks its own Google Ads accounts (or its clients' accounts under a manager account). The platform reads campaign performance by day (impressions, clicks, cost, conversions, conversion value) for the advertiser's own dashboard, and builds Demand Gen campaigns that are always created paused; the advertiser switches them on. Data is used only inside the advertiser's own account. Privacy policy: ${site}/privacy.` }],
             },
-            { text: <Rich text={t("Press **Switch on Google Ads** below. After that anyone opens a company → **Connectors** → **Add a connector** → **Google Ads**, signs in with Google and picks the account. Nothing else is needed from them.")} /> },
+            { text: <Rich text={t("Press **Switch on Google Ads** below: it lets the Media library build Google Ads campaigns. The numbers connector is always there: a company → **Connectors** → **Add a connector** → **Google Ads**, sign in with Google, pick the account.")} /> },
           ]}
         />
         <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm" data-testid="google-ads-switch">

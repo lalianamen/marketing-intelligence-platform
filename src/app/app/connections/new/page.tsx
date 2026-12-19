@@ -20,11 +20,10 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
   const bingReady = bingOAuthConfigured(cfg);
   const metaReady = metaOAuthConfigured(cfg);
   // Only what can be connected today. Sample data is offered only where live Google sign-in is not configured
-  // (local development); Google Ads only once its API access for real accounts is approved (GOOGLE_ADS_ENABLED).
-  // Search Console has no sample data: shown only when live Google sign-in works.
-  const providersNow = (["ga4", "google_search_console", "google_ads"] as const).filter((p) =>
-    p === "ga4" ? true : p === "google_search_console" ? oauthReady : cfg.google.adsEnabled || !oauthReady,
-  );
+  // (local development). Google Ads is always its own card (owner, 2026-12-19): if Google's side is not set up
+  // yet, connecting says exactly which step is missing. Search Console has no sample data: shown only when live
+  // Google sign-in works.
+  const providersNow = (["ga4", "google_search_console", "google_ads"] as const).filter((p) => (p === "google_search_console" ? oauthReady : true));
   const live = (p: string) => connections.find((c) => c.provider_id === p && c.mode === "live");
   // A live connector whose sign-in expired is not t("Connected"): show it and offer to sign in again.
   const state = (p: string) => {

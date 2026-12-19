@@ -110,9 +110,9 @@ Google user can read and connects it:
   ticks the ones that belong to the company. The refresh token waits encrypted in `oauth_pending_grants`
   (server-only, 30 minutes) and each chosen account gets its own encrypted copy.
 - Typing the ID manually is still possible ("Enter the ID manually instead").
-- The "Add a connector" page lists only what can be connected now: CSV, GA4, and Google Ads only when the platform
-  owner pressed **Switch on Google Ads** in Platform setup (row `google_ads` in `platform_app_keys`) or
-  `GOOGLE_ADS_ENABLED=true`. "Try with sample data" is shown
+- The "Add a connector" page always shows Google Ads as its own card (owner, 2026-12-19); if Google's side is not
+  ready, connecting names the missing step. **Switch on Google Ads** in Platform setup (row `google_ads` in
+  `platform_app_keys`, or `GOOGLE_ADS_ENABLED=true`) turns on Google Ads campaigns in the Media library. "Try with sample data" is shown
   only where live Google sign-in is not configured (local development).
 
 ## Connector page (`/app/connections/<id>`)
