@@ -2,6 +2,7 @@ import { AREAS } from "../../lib/studio/platforms";
 import { googleChannels, googleSchedule, LANGUAGES, type Targeting } from "../../lib/studio/targeting";
 import { tagList } from "../../lib/studio/postOptions";
 import { addToPlaylist } from "./youtubeManage";
+import { parseAdsAccountId } from "../connectors/google";
 import { errorMessage, errorFromStatus, requestJson, StudioError, type FetchLike } from "./http";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, StepResult } from "./types";
 
@@ -129,9 +130,16 @@ export interface GoogleAdsCfg {
   loginCustomerId?: string;
 }
 
-function adsHeaders(cfg: GoogleAdsCfg, token: string, customer: string): Record<string, string> {
+function adsHeaders(cfg: GoogleAdsCfg, token: string, customer: string, login?: string | null): Record<string, string> {
   if (!/^v\d{1,3}$/.test(cfg.apiVersion)) throw new StudioError("not_configured", "google ads: invalid API version");
-  return { ...bearer(token), ...(cfg.developerToken ? { "developer-token": cfg.developerToken } : {}), "login-customer-id": cfg.loginCustomerId || customer };
+  return { ...bearer(token), ...(cfg.developerToken ? { "developer-token": cfg.developerToken } : {}), "login-customer-id": login || cfg.loginCustomerId || customer };
+}
+
+/** The account id saved for a Google Ads account: "client" or "client~manager" (reached through a manager). */
+export function adsIds(externalId: string): { cid: string; login: string | null } {
+  const p = parseAdsAccountId(externalId);
+  if (!p) throw new StudioError("invalid", "google ads: account id must be 10 digits");
+  return { cid: p.customerId, login: p.loginCustomerId };
 }
 
 const ratio = (w: number | null, h: number | null) => (w && h ? w / h : 0);
@@ -155,7 +163,7 @@ export interface GoogleTargetIds {
 }
 
 export function demandGenOperations(job: CampaignJob, files: { logo: string; image?: string }, ids?: GoogleTargetIds): unknown[] {
-  const cid = job.account.external_id;
+  const cid = job.account.external_id.split("~")[0]!; // "client~manager": resource names use the client
   const c = job.campaign;
   const m = job.media[0]!;
   const rn = (type: string, n: number) => `customers/${cid}/${type}/-${n}`;
@@ -227,7 +235,7 @@ export function demandGenOperations(job: CampaignJob, files: { logo: string; ima
 export async function buildGoogleCampaign(cfg: GoogleAdsCfg, job: CampaignJob): Promise<StepResult> {
   const f = job.fetch ?? fetch;
   const c = job.campaign;
-  const cid = job.account.external_id;
+  const { cid, login } = adsIds(job.account.external_id);
   const m = job.media[0];
   if (!m) throw new StudioError("invalid", "no file chosen");
   if (c.goal !== "traffic" && c.goal !== "awareness") throw new StudioError("invalid", "google ads: this goal is not available here; choose website visits or reach");
@@ -239,7 +247,7 @@ export async function buildGoogleCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
   if (m.kind === "image" && !imageSlot(m.width, m.height)) throw new StudioError("invalid", "google ads: the picture must be landscape 1.91:1 (e.g. 1200×628), square (1:1) or portrait 4:5");
   if (job.state.campaign) return { done: true, externalId: String(job.state.campaign), url: null, state: job.state };
 
-  const ids = await googleTargetIds(f, cfg, job.account.token, cid, c.targeting);
+  const ids = await googleTargetIds(f, cfg, job.account.token, cid, c.targeting, login);
   const files = {
     logo: (await job.readFile(job.logo)).toString("base64"),
     ...(m.kind === "image" ? { image: (await job.readFile(m)).toString("base64") } : {}),
@@ -247,7 +255,7 @@ export async function buildGoogleCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
   const r = await requestJson(
     f,
     `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${cid}/googleAds:mutate`,
-    { method: "POST", headers: adsHeaders(cfg, job.account.token, cid), json: { mutateOperations: demandGenOperations(job, files, ids) } },
+    { method: "POST", headers: adsHeaders(cfg, job.account.token, cid, login), json: { mutateOperations: demandGenOperations(job, files, ids) } },
     googleStudioError,
   );
   const results = (r.mutateOperationResponses as Record<string, { resourceName?: string }>[] | undefined) ?? [];
@@ -258,14 +266,14 @@ export async function buildGoogleCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
 }
 
 /** Looks up typed places (Google's own place suggestions) and language constants. */
-export async function googleTargetIds(f: FetchLike, cfg: GoogleAdsCfg, token: string, cid: string, t: Targeting): Promise<GoogleTargetIds> {
+export async function googleTargetIds(f: FetchLike, cfg: GoogleAdsCfg, token: string, cid: string, t: Targeting, login?: string | null): Promise<GoogleTargetIds> {
   const places: string[] = [];
   if (t.area === "custom") {
     for (const p of t.places) {
       const r = await requestJson(
         f,
         `https://googleads.googleapis.com/${cfg.apiVersion}/geoTargetConstants:suggest`,
-        { method: "POST", headers: adsHeaders(cfg, token, cid), json: { locale: "en", ...(/^\d{5}$/.test(p.q) ? { countryCode: "US" } : {}), locationNames: { names: [p.q] } } },
+        { method: "POST", headers: adsHeaders(cfg, token, cid, login), json: { locale: "en", ...(/^\d{5}$/.test(p.q) ? { countryCode: "US" } : {}), locationNames: { names: [p.q] } } },
         googleStudioError,
       );
       const list = ((r.geoTargetConstantSuggestions as { geoTargetConstant?: { resourceName?: string; status?: string } }[] | undefined) ?? [])
@@ -284,7 +292,7 @@ export async function googleTargetIds(f: FetchLike, cfg: GoogleAdsCfg, token: st
       `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${cid}/googleAds:search`,
       {
         method: "POST",
-        headers: adsHeaders(cfg, token, cid),
+        headers: adsHeaders(cfg, token, cid, login),
         json: { query: `SELECT language_constant.resource_name, language_constant.code FROM language_constant WHERE language_constant.code IN (${codes.map((c) => `'${c.replace(/[^a-zA-Z_]/g, "")}'`).join(", ")})` },
       },
       googleStudioError,
@@ -296,12 +304,12 @@ export async function googleTargetIds(f: FetchLike, cfg: GoogleAdsCfg, token: st
 
 export async function switchGoogleCampaign(cfg: GoogleAdsCfg, sw: CampaignSwitch): Promise<void> {
   const f = sw.fetch ?? fetch;
-  const cid = sw.account.external_id;
+  const { cid, login } = adsIds(sw.account.external_id);
   if (typeof sw.state.campaign !== "string") throw new StudioError("invalid", "google ads: the campaign is not built");
   await requestJson(
     f,
     `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${cid}/googleAds:mutate`,
-    { method: "POST", headers: adsHeaders(cfg, sw.account.token, cid), json: { mutateOperations: [{ campaignOperation: { update: { resourceName: sw.state.campaign, status: sw.on ? "ENABLED" : "PAUSED" }, updateMask: "status" } }] } },
+    { method: "POST", headers: adsHeaders(cfg, sw.account.token, cid, login), json: { mutateOperations: [{ campaignOperation: { update: { resourceName: sw.state.campaign, status: sw.on ? "ENABLED" : "PAUSED" }, updateMask: "status" } }] } },
     googleStudioError,
   );
 }

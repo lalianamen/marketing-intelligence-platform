@@ -95,6 +95,7 @@ export async function postJson(
         signal: AbortSignal.timeout(60_000),
       });
     } catch (err) {
+      if (err instanceof ConnectorError) throw err; // already explained (e.g. a Google Ads error in plain words)
       last = new ConnectorError("timeout", `${provider}: request failed (${(err as Error).name})`);
       await sleep((opts.baseDelayMs ?? 500) * 2 ** i);
       continue;
@@ -126,6 +127,7 @@ async function getJson(f: FetchLike, url: string, headers: Record<string, string
   try {
     res = await f(url, { headers, signal: AbortSignal.timeout(20_000) });
   } catch (err) {
+    if (err instanceof ConnectorError) throw err;
     throw new ConnectorError("timeout", `${provider}: ${(err as Error).name}`);
   }
   const body = await res.text();
@@ -165,37 +167,127 @@ export async function listGa4Properties(accessToken: string, fetchImpl?: FetchLi
   return out;
 }
 
-/** Google Ads customer accounts the user can access (customers:listAccessibleCustomers), with names when readable. */
+// ---------------------------------------------------------------------------
+// Google Ads helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * A connected Google Ads account id: "1234567890" for an account the user reaches directly, or
+ * "1234567890~9876543210" for an account reached through a manager (MCC) account; the part after
+ * "~" is sent as login-customer-id (Google requires it for accounts reached through a manager).
+ */
+export function adsAccountId(customerId: string, managerId?: string | null): string {
+  return managerId && managerId !== customerId ? `${customerId}~${managerId}` : customerId;
+}
+
+export function parseAdsAccountId(id: string): { customerId: string; loginCustomerId: string | null } | null {
+  const m = /^(\d{10})(?:~(\d{10}))?$/.exec(id.replace(/-/g, "").trim());
+  if (!m) return null;
+  return { customerId: m[1]!, loginCustomerId: m[2] ?? null };
+}
+
+/** Google Ads API errors in plain words (the exact sentences are translated in the interface). */
+export const ADS_ERRORS = {
+  apiOff: "Google Ads API is not switched on in the platform's Google Cloud project yet. The platform owner switches it on in Platform setup → Google Ads.",
+  testOnly: "The platform's Google Ads API access still works only with test accounts. The platform owner applies for Explorer access in Platform setup → Google Ads.",
+  noAccess: "This Google user has no access to this Google Ads account (or the manager link was removed). Connect again with the Google account that manages the ads.",
+  notEnabled: "This Google Ads account is not active: its setup (billing) is not finished, or it was cancelled or suspended. Open Google Ads to finish it.",
+  notAdsUser: "This Google account has no Google Ads accounts. Sign in with the Google account that has access to your Google Ads.",
+} as const;
+
+/** Map a Google Ads API error body to a plain ConnectorError, or null for the generic handling. */
+export function adsErrorFromBody(status: number, body: string): ConnectorError | null {
+  if (/SERVICE_DISABLED|has not been used in project|API has not been used|is disabled/.test(body)) return new ConnectorError("not_configured", ADS_ERRORS.apiOff);
+  if (/DEVELOPER_TOKEN_NOT_APPROVED|approved for use with test accounts|only test accounts/i.test(body)) return new ConnectorError("permission_denied", ADS_ERRORS.testOnly);
+  if (/NOT_ADS_USER/.test(body)) return new ConnectorError("permission_denied", ADS_ERRORS.notAdsUser);
+  if (/CUSTOMER_NOT_ENABLED/.test(body)) return new ConnectorError("permission_denied", ADS_ERRORS.notEnabled);
+  if (/USER_PERMISSION_DENIED|CUSTOMER_NOT_FOUND/.test(body)) return new ConnectorError("permission_denied", ADS_ERRORS.noAccess);
+  void status;
+  return null;
+}
+
+/** fetch wrapper for Google Ads calls: known Ads errors become plain ConnectorErrors, the rest pass through. */
+export function adsFetch(f: FetchLike): FetchLike {
+  return async (input, init) => {
+    const res = await f(input, init);
+    if (res.ok) return res;
+    const body = await res.text();
+    const known = adsErrorFromBody(res.status, body);
+    if (known) throw known;
+    return new Response(body, { status: res.status, headers: res.headers });
+  };
+}
+
+const ADS_CLIENTS_GAQL =
+  "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.status, customer_client.level " +
+  "FROM customer_client WHERE customer_client.manager = false AND customer_client.status = 'ENABLED' AND customer_client.level <= 5";
+
+/**
+ * Google Ads accounts the user can read: accounts they reach directly (customers:listAccessibleCustomers)
+ * plus the active client accounts under any manager (MCC) account they reach, so an agency signs in once
+ * and picks its clients. A manager account itself is not listed (it has no campaigns of its own).
+ */
 export async function listAdsCustomers(
   accessToken: string,
   cfg: { apiVersion: string; developerToken?: string; loginCustomerId?: string; fetch?: FetchLike },
 ): Promise<DiscoveredAccount[]> {
   if (!/^v\d{1,3}$/.test(cfg.apiVersion)) throw new ConnectorError("not_configured", "google_ads: invalid API version");
-  const f = cfg.fetch ?? fetch;
+  const f = adsFetch(cfg.fetch ?? fetch);
   const headers: Record<string, string> = { authorization: `Bearer ${accessToken}` };
   if (cfg.developerToken) headers["developer-token"] = cfg.developerToken;
-  const json = (await getJson(f, `https://googleads.googleapis.com/${cfg.apiVersion}/customers:listAccessibleCustomers`, headers, "google_ads")) as {
-    resourceNames?: string[];
-  };
-  const ids = (json.resourceNames ?? []).map((r) => /^customers\/(\d{10})$/.exec(r)?.[1]).filter((x): x is string => Boolean(x));
-  const out: DiscoveredAccount[] = [];
-  for (const id of ids.slice(0, 50)) {
-    let name = `Google Ads ${id.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3")}`;
-    try {
-      const r = (await postJson(
-        f,
-        `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${id}/googleAds:search`,
-        { ...headers, "login-customer-id": id },
-        { query: "SELECT customer.descriptive_name, customer.manager FROM customer LIMIT 1" },
-        "google_ads",
-      )) as { json: { results?: { customer?: { descriptiveName?: string; manager?: boolean } }[] } };
-      const c = r.json.results?.[0]?.customer;
-      if (c?.manager) continue; // manager (MCC) accounts have no campaigns of their own
-      if (c?.descriptiveName) name = c.descriptiveName.slice(0, 150);
-    } catch {
-      // Name is optional; the account stays selectable by its id.
-    }
-    out.push({ id, name, group: null });
+  let json: { resourceNames?: string[] };
+  try {
+    json = (await getJson(f, `https://googleads.googleapis.com/${cfg.apiVersion}/customers:listAccessibleCustomers`, headers, "google_ads")) as typeof json;
+  } catch (err) {
+    if (err instanceof ConnectorError && err.message === ADS_ERRORS.notAdsUser) return [];
+    throw err;
   }
-  return out;
+  const ids = (json.resourceNames ?? []).map((r) => /^customers\/(\d{10})$/.exec(r)?.[1]).filter((x): x is string => Boolean(x));
+  const search = async (customer: string, login: string, query: string) =>
+    (
+      (await postJson(f, `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${customer}/googleAds:search`, { ...headers, "login-customer-id": login }, { query }, "google_ads", { attempts: 2 })) as {
+        json: { results?: Record<string, unknown>[] };
+      }
+    ).json.results ?? [];
+
+  const direct: DiscoveredAccount[] = [];
+  const managers: { id: string; name: string }[] = [];
+  for (const id of ids.slice(0, 50)) {
+    let name = `Google Ads ${fmtAdsId(id)}`;
+    let manager = false;
+    try {
+      const c = (await search(id, id, "SELECT customer.descriptive_name, customer.manager FROM customer LIMIT 1"))[0]?.customer as { descriptiveName?: string; manager?: boolean } | undefined;
+      manager = Boolean(c?.manager);
+      if (c?.descriptiveName) name = c.descriptiveName.slice(0, 150);
+    } catch (err) {
+      // The whole API being off or test-only is worth telling; anything else keeps the account selectable by id.
+      if (err instanceof ConnectorError && (err.message === ADS_ERRORS.apiOff || err.message === ADS_ERRORS.testOnly)) throw err;
+    }
+    if (manager) managers.push({ id, name });
+    else direct.push({ id, name, group: null });
+  }
+
+  const seen = new Set(direct.map((a) => a.id));
+  const viaManager: DiscoveredAccount[] = [];
+  for (const m of managers) {
+    let rows: Record<string, unknown>[] = [];
+    try {
+      rows = await search(m.id, m.id, ADS_CLIENTS_GAQL);
+    } catch {
+      continue; // one unreadable manager does not hide the other accounts
+    }
+    for (const r of rows) {
+      const c = r.customerClient as { id?: string | number; descriptiveName?: string; manager?: boolean } | undefined;
+      const cid = c?.id !== undefined ? String(c.id) : "";
+      if (!/^\d{10}$/.test(cid) || c?.manager || seen.has(cid)) continue;
+      seen.add(cid);
+      viaManager.push({ id: adsAccountId(cid, m.id), name: (c?.descriptiveName || `Google Ads ${fmtAdsId(cid)}`).slice(0, 150), group: m.name });
+      if (direct.length + viaManager.length >= 500) break;
+    }
+  }
+  return [...direct, ...viaManager];
+}
+
+export function fmtAdsId(id: string): string {
+  return id.replace(/^(\d{3})(\d{3})(\d{4})$/, "$1-$2-$3");
 }
