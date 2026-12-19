@@ -8,12 +8,19 @@ import { loadTeam, ROLE_LABEL } from "@/server/team/team";
 import { cookies } from "next/headers";
 import { getT } from "@/server/i18n";
 import { tk } from "@/lib/i18n";
+import { getAuthOptions } from "@/server/authOptions";
+import { profileOf } from "@/server/userPrefs";
+import { PasskeysManager } from "@/components/auth/PasskeysManager";
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; invited?: string; users_error?: string; users_saved?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getAppContext();
-  const { supabase } = await getUser();
+  const { supabase, user } = await getUser();
+  const authOptions = await getAuthOptions();
+  const profile = profileOf(user);
+  const PROVIDER_LABEL: Record<string, string> = { email: "Email", google: "Google", azure: "Microsoft", apple: "Apple" };
+  const methods = ((user?.app_metadata?.providers as string[] | undefined) ?? ["email"]).map((p) => PROVIDER_LABEL[p] ?? p);
   const cfg = loadConfig();
   const isAdmin = ["owner", "admin"].includes(ctx.workspace.role);
   const [{ data: resources }, { data: jobs }, { data: usage }, { data: audit }] = await Promise.all([
@@ -46,11 +53,24 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       <div className="grid gap-4 md:grid-cols-2">
         <Card title={t("Your account")}>
-          <p className="text-xs text-gray-500">{t("Signed in as")}</p>
-          <p className="text-sm font-medium text-gray-900">{ctx.email}</p>
+          <div className="flex items-center gap-3">
+            {profile.avatarUrl
+              ? <img src={profile.avatarUrl} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full" />
+              : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-600 text-sm font-semibold text-white" aria-hidden>{((profile.name ?? ctx.email)[0] ?? "?").toUpperCase()}</span>}
+            <div className="min-w-0">
+              {profile.name && <p className="truncate text-sm font-medium text-gray-900">{profile.name}</p>}
+              <p className={profile.name ? "truncate text-xs text-gray-500" : "truncate text-sm font-medium text-gray-900"}>{ctx.email}</p>
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-gray-500">{t("Sign-in methods:")} {methods.join(", ")}</p>
           <p className="mt-1 text-xs text-gray-500">{t("Role in this workspace:")} {t(ctx.workspace.role)}</p>
           <a className="mt-3 inline-block text-sm text-brand-700" href="/forgot-password">{t("Change password")}</a>
         </Card>
+        {authOptions.passkeys && (
+          <Card title={t("Passkeys")}>
+            <PasskeysManager />
+          </Card>
+        )}
         <Card title={t("Workspace")}>
           {isAdmin ? (
             <form action={renameWorkspaceAction} className="space-y-3">

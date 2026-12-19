@@ -1,4 +1,5 @@
 import "server-only";
+import { profileOf } from "@/server/userPrefs";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getUser } from "./supabase/server";
@@ -18,6 +19,8 @@ export interface CompanySummary {
 export interface AppContext {
   userId: string;
   email: string;
+  /** Name and photo from Google / Microsoft / Apple, or the name typed at sign-up. */
+  profile: { name: string | null; avatarUrl: string | null };
   workspaces: { id: string; name: string; role: string }[];
   workspace: { id: string; name: string; role: string };
   companies: CompanySummary[];
@@ -99,7 +102,7 @@ export async function getAppContext(companyParam?: string | null): Promise<AppCo
       }
     }
   }
-  return { userId: user.id, email: user.email ?? "", workspaces, workspace, companies: list, company, access, tabs, preview };
+  return { userId: user.id, email: user.email ?? "", profile: profileOf(user), workspaces, workspace, companies: list, company, access, tabs, preview };
 }
 
 /**

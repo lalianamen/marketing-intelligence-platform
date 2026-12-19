@@ -1,12 +1,13 @@
 "use server";
 
 
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getPool } from "@/server/db";
 import { supabaseServer } from "@/server/supabase/server";
 import { loadConfig } from "@/server/config";
-import { isLocale, LOCALE_COOKIE } from "@/lib/i18n";
+import { applyUserPrefs } from "@/server/userPrefs";
+import { getAuthOptions } from "@/server/authOptions";
 
 async function clientIp(): Promise<string> {
   const h = await headers();
@@ -37,6 +38,7 @@ function back(path: string, params: Record<string, string>): never {
 export async function signUpAction(form: FormData): Promise<void> {
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   const password = String(form.get("password") ?? "");
+  const fullName = String(form.get("name") ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) back("/signup", { error: "Please enter a valid email address." });
   if (password.length < 10 || !/[a-zA-Z]/.test(password) || !/\d/.test(password))
     back("/signup", { error: "Use at least 10 characters with letters and numbers." });
@@ -45,7 +47,7 @@ export async function signUpAction(form: FormData): Promise<void> {
   const { error } = await supabase.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: `${loadConfig().appUrl}/auth/confirm` },
+    options: { emailRedirectTo: `${loadConfig().appUrl}/auth/confirm`, data: fullName ? { full_name: fullName } : undefined },
   });
   // Same response whether or not the email already exists (no account enumeration).
   if (error && !/already registered/i.test(error.message)) {
@@ -66,16 +68,7 @@ export async function signInAction(form: FormData): Promise<void> {
     if (/not confirmed/i.test(error.message)) redirect(`/check-email?email=${encodeURIComponent(email)}`);
     back("/login", { error: "Email or password is incorrect." });
   }
-  // The account's appearance follows the user to every browser they sign in on.
-  const theme = data.user?.user_metadata?.theme;
-  if (theme === "light" || theme === "dark" || theme === "system") {
-    (await cookies()).set("theme", theme, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production" });
-  }
-  // So does the interface language.
-  const lang = data.user?.user_metadata?.lang;
-  if (isLocale(lang)) {
-    (await cookies()).set(LOCALE_COOKIE, lang, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
-  }
+  await applyUserPrefs(data.user);
   redirect("/app/companies");
 }
 
@@ -105,4 +98,29 @@ export async function resendConfirmationAction(form: FormData): Promise<void> {
     await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${loadConfig().appUrl}/auth/confirm` } });
   }
   redirect(`/check-email?email=${encodeURIComponent(email)}&resent=1`);
+}
+
+const OAUTH_PROVIDERS = ["google", "azure", "apple"] as const;
+type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
+
+/** "Continue with Google / Microsoft / Apple": Supabase sends the person to the provider and back to /auth/confirm. */
+export async function oauthSignInAction(form: FormData): Promise<void> {
+  const provider = String(form.get("provider") ?? "") as OAuthProvider;
+  const from = String(form.get("from") ?? "/login") === "/signup" ? "/signup" : "/login";
+  if (!OAUTH_PROVIDERS.includes(provider)) back(from, { error: "Sign-in failed. Please try again." });
+  const options = await getAuthOptions();
+  if (!options[provider]) back(from, { error: "This sign-in method is not switched on yet." });
+  if (!(await allow(`oauth:ip:${await clientIp()}`, 30, 300))) back(from, { error: "Too many attempts. Please wait a few minutes." });
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: {
+      redirectTo: `${loadConfig().appUrl}/auth/confirm`,
+      // Microsoft needs the email scope to share the address; Google shows the account picker every time.
+      scopes: provider === "azure" ? "email" : undefined,
+      queryParams: provider === "google" ? { prompt: "select_account" } : undefined,
+    },
+  });
+  if (error || !data.url) back(from, { error: "Sign-in failed. Please try again." });
+  redirect(data.url);
 }
