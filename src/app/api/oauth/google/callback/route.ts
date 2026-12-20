@@ -10,6 +10,7 @@ import { ADS_ERRORS, type DiscoveredAccount, exchangeCode, GA4_SCOPE, GOOGLE_ADS
 import { GA4_EDIT_SCOPE, GA4_MANAGE_USERS_SCOPE } from "@/server/connectors/ga4Admin";
 import { linkGa4Export } from "@/server/ga4export/link";
 import { GSC_SCOPE, listSearchConsoleSites } from "@/server/connectors/searchConsole";
+import { GBP_SCOPE, listBusinessLocations } from "@/server/connectors/businessProfile";
 import { platformAccessToken, platformServiceAccountEmail } from "@/server/warehouse";
 
 // OAuth callback: validates single-use state bound to the same signed-in user,
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
       [sha256Hex(state), user.id],
     )
   ).rows[0] as
-    | { company_id: string; workspace_id: string; provider_id: "ga4" | "google_ads" | "google_search_console"; code_verifier_ciphertext: string; external_account_id: string; purpose: string; connection_id: string | null }
+    | { company_id: string; workspace_id: string; provider_id: "ga4" | "google_ads" | "google_search_console" | "google_business_profile"; code_verifier_ciphertext: string; external_account_id: string; purpose: string; connection_id: string | null }
     | undefined;
   if (!st) return back("This connection attempt expired. Please try again.");
   if ((await getCompanyAccess(db, user.id, st.company_id)) !== "manage") return back("Not found, or you do not have access.");
@@ -72,11 +73,11 @@ export async function GET(request: NextRequest) {
     return page(result.status === "failed" ? "export_error=" + encodeURIComponent(result.message) : "export=started");
   }
 
-  const required = st.provider_id === "ga4" ? GA4_SCOPE : st.provider_id === "google_search_console" ? GSC_SCOPE : GOOGLE_ADS_SCOPE;
+  const required = st.provider_id === "ga4" ? GA4_SCOPE : st.provider_id === "google_search_console" ? GSC_SCOPE : st.provider_id === "google_business_profile" ? GBP_SCOPE : GOOGLE_ADS_SCOPE;
   if (!tokens.scopes.includes(required)) return back("The required permission was not granted. Please tick the box to allow access.");
   if (!tokens.refreshToken) return back("Google did not return a long-lived authorization. Remove the app's access in your Google account and try again.");
   const refreshToken = tokens.refreshToken;
-  const label = st.provider_id === "ga4" ? "Google Analytics" : st.provider_id === "google_search_console" ? "Search Console" : "Google Ads";
+  const label = st.provider_id === "ga4" ? "Google Analytics" : st.provider_id === "google_search_console" ? "Search Console" : st.provider_id === "google_business_profile" ? "Business Profile" : "Google Ads";
 
   // Which accounts can this Google user read? (Skipped when an ID was typed in.)
   let accounts: DiscoveredAccount[];
@@ -90,12 +91,17 @@ export async function GET(request: NextRequest) {
           ? await listGa4Properties(accessToken)
           : st.provider_id === "google_search_console"
           ? await listSearchConsoleSites(accessToken)
+          : st.provider_id === "google_business_profile"
+          ? await listBusinessLocations(accessToken)
           : await listAdsCustomers(accessToken, { apiVersion: cfg.google.adsApiVersion, developerToken: cfg.google.adsDeveloperToken });
     } catch (err) {
       const e = err as ConnectorError;
       console.error(JSON.stringify({ level: "warn", msg: "oauth.discovery_failed", provider: st.provider_id, code: e.code, error: redact(e.message ?? "") }));
       // Google Ads: say exactly which step is missing (API off, test access only, …).
       if (st.provider_id === "google_ads" && (Object.values(ADS_ERRORS) as string[]).includes(e.message)) return back(e.message);
+      if (st.provider_id === "google_business_profile" && e.code === "not_configured") {
+        return back("Google has not opened its Business Profile data to this platform yet: the platform administrator requests access from Google once; it usually takes up to two weeks. Try again after that.");
+      }
       if (e.code === "not_configured") {
         const project = /project number (\d+)/.exec(e.message)?.[1];
         return back(`${label} account listing is not enabled for this app yet (administrator: enable the API in Google Cloud${project ? `, project number ${project}` : ""}; it can take a few minutes to apply).`);
@@ -108,6 +114,8 @@ export async function GET(request: NextRequest) {
   if (accounts.length === 0) {
     return back(st.provider_id === "ga4"
       ? "This Google account has no Google Analytics 4 properties. Sign in with the Google account that has access to your GA4."
+      : st.provider_id === "google_business_profile"
+      ? "This Google account manages no Business Profile. Sign in with the Google account that manages your business on Google Maps."
       : st.provider_id === "google_search_console"
       ? "This Google account has no verified sites in Search Console. Sign in with the Google account that has access to your site in Search Console."
       : "This Google account has no Google Ads accounts. Sign in with the Google account that has access to your Google Ads.");

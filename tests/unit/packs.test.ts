@@ -61,12 +61,12 @@ describe("business packs", () => {
   it("checklist states: connected, problem, coming, to do", () => {
     const pack = packFor("local_service");
     const gads = pack.sources.find((s) => s.provider === "google_ads")!;
-    const gbp = pack.sources.find((s) => s.provider === "google_business_profile")!;
+    const calls = pack.sources.find((s) => s.provider === "field_service_crm")!;
     expect(sourceState(gads, [])).toBe("todo");
     expect(sourceState(gads, [{ provider_id: "google_ads", mode: "live", status: "connected" }])).toBe("connected");
     expect(sourceState(gads, [{ provider_id: "google_ads", mode: "live", status: "expired" }])).toBe("problem");
     expect(sourceState(gads, [{ provider_id: "google_ads", mode: "simulated", status: "connected" }])).toBe("todo");
-    expect(sourceState(gbp, [])).toBe("soon");
+    expect(sourceState(calls, [])).toBe("soon");
     for (const s of pack.sources.filter((x) => x.soon)) expect(s.meanwhile).toBeTruthy(); // never a dead end
   });
 });

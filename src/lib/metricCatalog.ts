@@ -41,6 +41,8 @@ export const ORIGIN_PREFIX: Partial<Record<Origin, string>> = {
   meta_ads: "meta",
   google_ads: "gads",
   yelp_ads: "yelp",
+  google_business_profile: "gbp",
+  callrail: "callrail",
   csv: "csv",
 };
 
@@ -53,6 +55,8 @@ const SOURCE: Partial<Record<Origin, string>> = {
   meta_ads: "Meta Ads",
   google_ads: "Google Ads",
   yelp_ads: "Yelp",
+  google_business_profile: "Google Business Profile",
+  callrail: "CallRail",
   csv: "CSV",
 };
 
@@ -87,6 +91,12 @@ const BASES: Partial<Record<Origin, Base[]>> = {
     ...AD_BASE,
     { field: "leads", key: "lsa_leads", label: "Local Services leads", unit: "count", description: "Leads from Google Local Services Ads (calls, messages, bookings), counted on the day they came in." },
   ],
+  google_business_profile: [
+    { field: "impressions", key: "views", label: "Views on Google Maps and Search", unit: "count", description: "Views of your Business Profile on Google Maps and Search (a person counts once a day)." },
+    { field: "clicks", key: "website_clicks", label: "Website clicks", unit: "count", description: "Clicks from your Business Profile to your website." },
+    { field: "leads", key: "contacts", label: "Calls, messages and bookings", unit: "count", description: "Taps on Call and Message and bookings from your Business Profile." },
+  ],
+  callrail: [{ field: "leads", key: "calls", label: "Phone calls", unit: "count", description: "Incoming calls tracked by CallRail, all sources." }],
   yelp_ads: [
     { field: "spend", key: "spend", label: "Ad spend", unit: "money", description: "Money spent on Yelp Ads." },
     { field: "impressions", key: "impressions", label: "Ad impressions", unit: "count", description: "Billed Yelp Ads impressions." },
@@ -153,7 +163,9 @@ function resultTotals(have: Set<string>): MetricDef[] {
   };
   add("x.ad_spend", "Ad spend, all platforms", "money", ["gads.spend", "meta.spend", "yelp.spend", "csv.spend"], "Money spent on ads");
   add("x.revenue", "Money back", "money", ["stripe.revenue", "manual.revenue", "csv.billed_revenue"], "Money received from customers");
-  add("x.leads", "Leads and calls", "count", ["app.signups", "gads.lsa_leads", "yelp.leads", "manual.leads", "csv.leads"], "Leads, sign-ups and calls");
+  // With call tracking the real calls replace taps on Call in the Business Profile (the same calls, counted twice otherwise).
+  const leadParts = ["app.signups", "gads.lsa_leads", have.has("callrail.calls") ? "callrail.calls" : "gbp.contacts", "yelp.leads", "manual.leads", "csv.leads"];
+  add("x.leads", "Leads and calls", "count", leadParts, "Leads, sign-ups and calls");
   add("x.sales", "Sales", "count", ["app.purchases", "manual.sales"], "Purchases or closed jobs");
   const ids = new Set(out.map((m) => m.id));
   const f = (id: string, label: string, unit: MetricUnit, expr: string, needs: string[], description: string) => {

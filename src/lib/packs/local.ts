@@ -29,25 +29,11 @@ export const LOCAL_PACK: BusinessPack = {
   types: ["local_service", "retail_store"],
   sources: [
     { provider: "google_ads", label: "Google Ads + Local Services Ads", why: "Ad spend and clicks, and Local Services leads (calls, messages, bookings) with the Google Guaranteed badge.", href: "/app/connections/new" },
-    {
-      provider: "google_business_profile",
-      label: "Google Business Profile",
-      why: "Views on Google Maps and Search, calls, direction requests, website clicks and reviews.",
-      href: "/app/connections/new",
-      soon: true,
-      meanwhile: { label: "Enter calls by hand", href: "/app?edit=1#results" },
-    },
+    { provider: "google_business_profile", label: "Google Business Profile", why: "Views on Google Maps and Search, calls, direction requests, website clicks and reviews.", href: "/app/connections/new" },
     { provider: "yelp_ads", label: "Yelp", why: "Yelp page views, calls, messages and quotes, reviews and Yelp Ads.", href: "/app/connections/yelp" },
     { provider: "ga4", label: "Google Analytics 4", why: "Visits to your site and the cities they come from.", href: "/app/connections/new" },
     { provider: "google_search_console", label: "Google Search Console", why: "Searches that bring people to your site.", href: "/app/connections/new" },
-    {
-      provider: "call_tracking",
-      label: "Call tracking (CallRail and others)",
-      why: "Every call: which ad or page it came from, missed calls, call length.",
-      href: "/app/connections/new",
-      soon: true,
-      meanwhile: { label: "Enter calls by hand", href: "/app?edit=1#results" },
-    },
+    { provider: "callrail", label: "Call tracking (CallRail)", why: "Every call: which source it came from, missed calls, first-time callers, call length.", href: "/app/connections/callrail" },
     {
       provider: "field_service_crm",
       label: "Jobs and invoices (Housecall Pro, Jobber, ServiceTitan)",
