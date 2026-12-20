@@ -93,6 +93,22 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
             )}
           </div>
         </Card>
+        {oauthReady && (
+          <Card title="Google Business Profile" actions={state("google_business_profile")}>
+            <p className="text-sm text-gray-600">{t("Your business on Google Maps and Search per day: views, calls, website clicks, direction requests, messages, bookings and new reviews with their stars.")}</p>
+            <div className="mt-4">
+              <LinkButton href={`/api/oauth/google/start?provider=google_business_profile&company=${company.id}`}>{t("Connect with Google")}</LinkButton>
+              <p className="mt-2 text-xs text-gray-500">{t("Sign in with the Google account that manages your business on Google Maps. We read numbers and review stars only, never reviewers' names or texts.")}</p>
+            </div>
+          </Card>
+        )}
+        <Card title="CallRail" actions={state("callrail")}>
+          <p className="text-sm text-gray-600">{t("Every incoming call per day and source: answered, missed, voicemails, first-time callers, talk time. Calls count as leads on the dashboard.")}</p>
+          <div className="mt-4">
+            <LinkButton href="/app/connections/callrail">{t("Connect with a CallRail API key")}</LinkButton>
+            <p className="mt-2 text-xs text-gray-500">{t("You create the key in CallRail (Profile → API keys). Takes a minute.")}</p>
+          </div>
+        </Card>
         <Card title="Yelp" actions={state("yelp_ads")}>
           <p className="text-sm text-gray-600">{t("Your Yelp page and Yelp Ads per day: views, calls, messages and quotes, leads, website clicks, rating and reviews, ad spend and clicks.")}</p>
           <div className="mt-4">

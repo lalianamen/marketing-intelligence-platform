@@ -31,6 +31,11 @@ export default async function NewCompanyPage({ searchParams }: { searchParams: P
                 <div key={pack.id} className="rounded-xl border border-gray-200 p-3" data-testid="pack-choice">
                   <p className="font-semibold text-gray-900">{t(pack.label)}</p>
                   {pack.id !== "other" && <p className="text-xs text-gray-500">{t(pack.description)}</p>}
+                  {pack.sources.length > 0 && (
+                    <p className="mt-1 text-xs text-gray-600">
+                      <span className="font-medium">{t("You will connect:")}</span> {pack.sources.map((s) => t(s.label)).join(" · ")}
+                    </p>
+                  )}
                   <div className="mt-2 space-y-1.5">
                     {pack.types.map((bt, i) => (
                       <label key={bt} className="flex cursor-pointer gap-2 rounded-lg border border-gray-200 p-2 text-sm hover:bg-gray-50">

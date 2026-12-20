@@ -8,6 +8,8 @@ import { BingWebmasterConnector } from "./bing";
 import { MetaAdsConnector } from "./meta";
 import { AppDatabaseConnector } from "./appDatabase";
 import { YelpConnector } from "./yelp";
+import { BusinessProfileConnector } from "./businessProfile";
+import { CallRailConnector } from "./callrail";
 import { SimulatedConnector } from "./simulated";
 import { type Connector, ConnectorError } from "./types";
 import type { FetchLike } from "./google";
@@ -45,6 +47,15 @@ export function connectorFor(
   if (providerId === "microsoft_clarity") {
     if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for Clarity");
     return new ClarityConnector({ fetch: fetchImpl });
+  }
+  if (providerId === "callrail") {
+    if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for CallRail");
+    return new CallRailConnector({ fetch: fetchImpl });
+  }
+  if (providerId === "google_business_profile") {
+    if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for Google Business Profile");
+    if (!googleOAuthConfigured(cfg)) throw new ConnectorError("not_configured", "Google OAuth is not configured by the administrator");
+    return new BusinessProfileConnector({ clientId: cfg.google.clientId!, clientSecret: cfg.google.clientSecret!, fetch: fetchImpl });
   }
   if (providerId !== "ga4" && providerId !== "google_ads" && providerId !== "google_search_console") {
     throw new ConnectorError("not_configured", `no API connector for provider ${providerId}`);

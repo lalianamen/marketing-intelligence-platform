@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
   // RLS-scoped read: a foreign company id is simply not found.
   const { data: company } = await supabase
     .from("companies")
-    .select("id, name, timezone, website, business_type")
+    .select("id, name, timezone, website, business_type, industry")
     .eq("id", typeof body.companyId === "string" ? body.companyId : "")
     .eq("status", "active")
     .maybeSingle();

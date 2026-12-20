@@ -64,6 +64,8 @@ const PROVIDER_ORIGIN: Record<string, Origin> = {
   meta_ads: "meta_ads",
   app_database: "app_database",
   yelp_ads: "yelp_ads",
+  google_business_profile: "google_business_profile",
+  callrail: "callrail",
 };
 
 /** Adds the mart rows into per-metric day sums; real rows win over sample rows per origin. */
@@ -318,7 +320,7 @@ export function computeBlock(block: Block, base: Loaded, range: { from: string; 
   }
   const ok = (s: SeriesResult) => s.missing.length === 0;
   const available =
-    block.type === "overview" || block.type === "note" || block.type === "sources" || block.type === "map" || block.type === "reach" || block.chart === "journey" || block.chart === "channels"
+    block.type === "overview" || block.type === "note" || block.type === "sources" || block.type === "map" || block.type === "reach" || block.type === "zones" || block.chart === "journey" || block.chart === "channels"
       ? true
       : block.type === "hero"
         ? series.length >= 2 && ok(series[0]!) && ok(series[1]!)
