@@ -36,7 +36,14 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
       </div>
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {sp.deleted && <Notice tone="green">{t("Company deleted. Its data space is being removed in the background.")}</Notice>}
-      {sp.created && <Notice tone="green">{t("Company added. We are preparing its private data space — this page updates automatically.")}</Notice>}
+      {sp.created && (
+        <Notice tone="green">
+          {t("Company added. We are preparing its private data space — this page updates automatically.")}
+          {statuses[sp.created]?.status === "ready" && (
+            <span className="mt-2 block"><a className="font-semibold underline" href={`/app/companies/${encodeURIComponent(sp.created)}/open?to=connections`}>{t("Next: connect the sources this business needs →")}</a></span>
+          )}
+        </Notice>
+      )}
       <AutoRefresh active={pending} />
       {offers.map((o) => (
         <section key={o.id} className="rounded-2xl border-2 border-brand-300 bg-brand-50 p-5" data-testid="transfer-offer">

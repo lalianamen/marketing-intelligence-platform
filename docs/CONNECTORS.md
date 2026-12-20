@@ -342,6 +342,40 @@ business's numbers. No scraping, no review texts (Yelp's API terms forbid storin
 - **Not yet:** automatic data checks (weekly recheck would also have to wait for a report); Yelp Leads API (lead details, partner +
   business-owner sign-in); Respond to Reviews (partner + OAuth).
 
+## Google Business Profile (implemented, not verified live)
+
+- What: one table per location and day: views on Google Maps / Search (phone and computer), calls, website clicks,
+  direction requests, message clicks, bookings, new reviews and their average stars, and on the last day of each load
+  the profile's rating and number of reviews. Dashboard: `gbp.views` (impressions), `gbp.website_clicks` (clicks),
+  `gbp.contacts` = calls + messages + bookings (leads, part of "Leads and calls").
+- How: Google sign-in (scope `business.manage`), the user picks a location (`accounts/{a}/locations/{l}`).
+  Performance API `locations/{l}:fetchMultiDailyMetricsTimeSeries`; reviews from `mybusiness.googleapis.com/v4/…/reviews`
+  (only `starRating` and `createTime` are read, never the reviewer or text). A reviews failure keeps the numbers (note).
+  Lookback and finalization 7 days (Google fills the days in late).
+- **Google must approve the platform once** (administrator, Google Cloud project of the platform's Google sign-in):
+  1. Business Profile of the applicant: verified and active for 60+ days, with a website.
+  2. Form: https://support.google.com/business/contact/api_default → "Application for Basic API Access", from an
+     email that is owner or manager of that Business Profile; give the project number of the platform's Cloud project.
+  3. After the approval email, enable in that project: My Business Account Management API, My Business Business
+     Information API, Business Profile Performance API, Google My Business API (reviews).
+  4. Approved = quota 300 per minute in Cloud console (0 = not yet). Until then sign-in ends with a plain
+     "Google has not opened its Business Profile data to this platform yet".
+  5. Add the scope `https://www.googleapis.com/auth/business.manage` to the OAuth consent screen (Data access).
+
+## CallRail (implemented, not verified live)
+
+- What: one row per day and call source (CallRail's own source: Google My Business, Google Ads, Website, Yelp…):
+  incoming calls, answered, missed, voicemails, first-time callers, total and average talk time. Outbound calls are
+  skipped. Dashboard: `callrail.calls` (leads). When CallRail is connected, "Leads and calls" uses CallRail calls
+  instead of Business Profile call taps, so a call is not counted twice.
+- How: the user pastes an API v3 key (CallRail → Profile → API keys → Create API V3 Key); if the key sees several
+  companies, the user picks one (`ACCOUNT/COMPANY`). `GET /v3/a/{account}/calls.json` with `start_date`, `end_date`,
+  `time_zone` (the company's), `per_page=250`, `fields=source,source_name,first_call`. Names, phone numbers and
+  recordings are never read or stored. Lookback 2 days, finalization 1 day. A wrong key = "sign in again".
+- Zones map: also counts calls per day × caller's city (`customer_city` / `customer_state`, where the number is
+  registered) × source into its own set `callrail_geo` (not counted on the dashboard). Google Ads does the same with
+  `user_location_view` + `segments.geo_target_city` → `google_ads_geo` (names from `geo_target_constant`).
+
 ## Automatic data checks (every live connector)
 
 The user never has to compare numbers by hand. Code: `src/server/checks/checks.ts` (flows),
