@@ -11,6 +11,8 @@ import { GA4_EDIT_SCOPE, GA4_MANAGE_USERS_SCOPE } from "@/server/connectors/ga4A
 import { linkGa4Export } from "@/server/ga4export/link";
 import { GSC_SCOPE, listSearchConsoleSites } from "@/server/connectors/searchConsole";
 import { platformAccessToken, platformServiceAccountEmail } from "@/server/warehouse";
+import { createScopes } from "@/server/connectors/googleCreate";
+import { insertJob, latestTosJob, runJob } from "@/server/oauth/googleCreateJob";
 
 // OAuth callback: validates single-use state bound to the same signed-in user,
 // re-checks company authorization, exchanges the code (PKCE), stores ONLY the
@@ -26,9 +28,15 @@ export async function GET(request: NextRequest) {
   if (url.searchParams.get("error")) return back("Google sign-in was cancelled or denied.");
   const state = url.searchParams.get("state") ?? "";
   const code = url.searchParams.get("code") ?? "";
+  const db = getPool();
+  if (!state && !code) {
+    // Google Analytics sends the person here after they accept its terms for a new account
+    // (the ticket's return address must be one of the app's registered addresses): continue that job.
+    const job = await latestTosJob(db, user.id);
+    if (job) return NextResponse.redirect(new URL(`/api/google/create/run?job=${job}`, cfg.appUrl));
+  }
   if (!state || !code) return back("Invalid response from Google.");
 
-  const db = getPool();
   const st = (
     await db.query(
       `update public.oauth_states set used_at = now()
@@ -37,7 +45,16 @@ export async function GET(request: NextRequest) {
       [sha256Hex(state), user.id],
     )
   ).rows[0] as
-    | { company_id: string; workspace_id: string; provider_id: "ga4" | "google_ads" | "google_search_console"; code_verifier_ciphertext: string; external_account_id: string; purpose: string; connection_id: string | null }
+    | {
+        company_id: string;
+        workspace_id: string;
+        provider_id: "ga4" | "google_ads" | "google_search_console";
+        code_verifier_ciphertext: string;
+        external_account_id: string;
+        purpose: string;
+        connection_id: string | null;
+        create_options: { site: string; share_email: string | null } | null;
+      }
     | undefined;
   if (!st) return back("This connection attempt expired. Please try again.");
   if ((await getCompanyAccess(db, user.id, st.company_id)) !== "manage") return back("Not found, or you do not have access.");
@@ -72,6 +89,26 @@ export async function GET(request: NextRequest) {
     return page(result.status === "failed" ? "export_error=" + encodeURIComponent(result.message) : "export=started");
   }
 
+  if (st.purpose === "create" && st.create_options && st.provider_id !== "google_ads") {
+    const createPage = (msg: string) =>
+      NextResponse.redirect(new URL(`/app/connections/create?provider=${st.provider_id}&error=${encodeURIComponent(msg)}`, cfg.appUrl));
+    const needed = createScopes(st.provider_id, Boolean(st.create_options.share_email));
+    if (needed.some((s) => !tokens.scopes.includes(s))) return createPage("Please allow all the permissions on Google's screen (tick every box) so the platform can create it.");
+    if (!tokens.refreshToken) return createPage("Google did not return a long-lived authorization. Remove the app's access in your Google account and try again.");
+    const job = await insertJob(db, cfg.tokenEncryptionKey!, {
+      userId: user.id,
+      workspaceId: st.workspace_id,
+      companyId: st.company_id,
+      provider: st.provider_id,
+      site: st.create_options.site,
+      shareEmail: st.create_options.share_email,
+      refreshToken: tokens.refreshToken,
+      scopes: tokens.scopes,
+    });
+    const next = await runJob(db, { clientId: cfg.google.clientId!, clientSecret: cfg.google.clientSecret!, encryptionKey: cfg.tokenEncryptionKey!, redirectUri: cfg.google.redirectUri }, job);
+    return NextResponse.redirect("external" in next ? next.external : new URL(`/app/connections/create/${next.job}`, cfg.appUrl).toString());
+  }
+
   const required = st.provider_id === "ga4" ? GA4_SCOPE : st.provider_id === "google_search_console" ? GSC_SCOPE : GOOGLE_ADS_SCOPE;
   if (!tokens.scopes.includes(required)) return back("The required permission was not granted. Please tick the box to allow access.");
   if (!tokens.refreshToken) return back("Google did not return a long-lived authorization. Remove the app's access in your Google account and try again.");
@@ -104,6 +141,10 @@ export async function GET(request: NextRequest) {
         return back("Google Ads did not allow this app to read your accounts yet: the app's Google Ads API access is still limited to test accounts.");
       return back(`Could not read your ${label} accounts from Google. Please try again.`);
     }
+  }
+  if (accounts.length === 0 && st.provider_id !== "google_ads") {
+    // Nothing to connect yet: offer to create it right here (owner, 2026-12-20).
+    return NextResponse.redirect(new URL(`/app/connections/create?provider=${st.provider_id}&none=1`, cfg.appUrl));
   }
   if (accounts.length === 0) {
     return back(st.provider_id === "ga4"
