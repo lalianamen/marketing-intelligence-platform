@@ -5,7 +5,8 @@ import { TABS, TAB_GROUPS, type TabKey } from "@/lib/tabs";
 import { useT } from "./I18nProvider";
 
 // Simple outline icons (24×24, stroke), one per tab.
-const ICON: Record<TabKey, string> = {
+const ICON: Record<TabKey | "products", string> = {
+  products: "M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8",
   dashboard: "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z",
   analytics: "M4 20V10M10 20V4M16 20v-7M22 20H2",
   funnel: "M3 4h18l-7 8v6l-4 2v-8z",
@@ -16,7 +17,7 @@ const ICON: Record<TabKey, string> = {
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
 };
 
-export function TabIcon({ tab, className = "h-5 w-5" }: { tab: TabKey; className?: string }) {
+export function TabIcon({ tab, className = "h-5 w-5" }: { tab: TabKey | "products"; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`} aria-hidden>
       <path d={ICON[tab]} />
@@ -29,12 +30,18 @@ export function TabIcon({ tab, className = "h-5 w-5" }: { tab: TabKey; className
  * own menu with a way back to the list. Wide screens: a sidebar with the menu in
  * three sections (results · work · setup). Phones: one row of large buttons.
  */
-export function AppNav({ company, tabs }: { company: { name: string } | null; tabs: TabKey[] }) {
+export function AppNav({ company, tabs, products = false }: { company: { name: string } | null; tabs: TabKey[]; products?: boolean }) {
   const path = usePathname();
   const t = useT();
   const onList = path.startsWith("/app/companies") || path.startsWith("/app/account") || path.startsWith("/app/platform");
   if (onList || !company) return null;
-  const visible = TABS.filter((i) => tabs.includes(i.key));
+  // Product companies get a "Products" item right after Analytics (same access as Analytics).
+  const visible: { key: TabKey; icon: TabKey | "products"; href: string; label: string; group: string; hint: string }[] = [];
+  for (const i of TABS) {
+    if (!tabs.includes(i.key)) continue;
+    visible.push({ ...i, icon: i.key });
+    if (i.key === "analytics" && products) visible.push({ key: "analytics", icon: "products", href: "/app/products", label: "Products", group: i.group, hint: "Which products sell, and where" });
+  }
   const isActive = (href: string) => (href === "/app" ? path === "/app" : path.startsWith(href));
 
   return (
@@ -65,7 +72,7 @@ export function AppNav({ company, tabs }: { company: { name: string } | null; ta
                             aria-current={active ? "page" : undefined}
                             className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium transition ${active ? "bg-brand-600 text-white shadow-sm" : "text-gray-700 hover:bg-white hover:shadow-sm"}`}
                           >
-                            <TabIcon tab={i.key} />
+                            <TabIcon tab={i.icon} />
                             {t(i.label)}
                           </a>
                         </li>
@@ -95,7 +102,7 @@ export function AppNav({ company, tabs }: { company: { name: string } | null; ta
                 aria-current={active ? "page" : undefined}
                 className={`flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-[15px] font-medium ${active ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-700"}`}
               >
-                <TabIcon tab={i.key} className="h-[18px] w-[18px]" />
+                <TabIcon tab={i.icon} className="h-[18px] w-[18px]" />
                 {t(i.label)}
               </a>
             );

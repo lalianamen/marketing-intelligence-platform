@@ -16,7 +16,8 @@ Last updated: 2026-12-13. Status meanings: **Working** = connected to a real acc
 | Your app's database (Supabase) + Funnel | Implemented, **not verified live** (integration-tested against a local database with the generated read-only login) | live |
 | Meta Ads | Implemented, **not verified live** ("Connect with Facebook"; mocked tests) | live |
 | Ad Studio (posting + paid campaigns: Facebook, Instagram, TikTok, YouTube, Meta ads, TikTok ads, Google Ads Demand Gen) | Implemented, **not verified live** (mocked tests; see `docs/AD_STUDIO.md`) | publish / ads |
-| Microsoft Advertising, Semrush, TikTok, Shopify, WordPress, CRM, call tracking | Planned (catalog entry only); use CSV meanwhile | — |
+| Microsoft Advertising, Semrush, TikTok, WordPress, CRM | Planned (catalog entry only); use CSV meanwhile | — |
+| Stores and marketplaces: Shopify, WooCommerce, Amazon Seller Central, Walmart Marketplace, Mirakl marketplaces (Home Depot suppliers, Lowe's, Best Buy, Macy's…) | Implemented, **not verified live** (mocked tests on each API's documented answers) | live |
 | Yelp (page + Yelp Ads) | Implemented, **not verified live** (Reporting API v3; needs a Yelp API key that Yelp enabled for Reporting; mocked tests on Yelp's documented answers) | live |
 
 ## Common contract
@@ -376,6 +377,36 @@ business's numbers. No scraping, no review texts (Yelp's API terms forbid storin
   registered) × source into its own set `callrail_geo` (not counted on the dashboard). Google Ads does the same with
   `user_location_view` + `segments.geo_target_city` → `google_ads_geo` (names from `geo_target_constant`).
 
+## Stores and marketplaces (implemented, not verified live)
+
+Products pack (2026-12-20). Shared code: `src/server/connectors/store.ts`. Every store turns its orders into order
+lines (order id, time, SKU, product, units, sales after discounts without tax/shipping, refunds, currency, cancelled)
+and gets the same rows:
+
+- Dashboard, one row per day (`role: dashboard`): **orders** = `conversions` (`csv_conversion`), **net sales**
+  (sales − refunds) = `billed_revenue`. Metrics `<p>.orders`, `<p>.sales` with p = `amazon`, `shopify`, `walmart`,
+  `mirakl`, `woo`; totals `x.orders`, `x.store_sales`, `x.avg_order`, `x.ad_cost_share`; store sales also go into
+  `x.revenue` ("Money back") and orders into `x.sales`.
+- Connector table and the **Products page** (`/app/products`, menu item for business type `ecommerce`), one row per
+  day and product (`role: table`): channel, sku, product, units, orders, sales, refunds, net_sales, currency.
+  The page adds them up per channel and SKU (`rawGroupSums` on each store's raw rows).
+- Days are the company's time zone; refunds count on the order's day; cancelled lines are skipped; mixed
+  currencies are added as they are (with a note). Never the buyer's name, address, email or phone.
+- Lookback 7 days, finalization 3 days. Keys are one encrypted JSON secret per connection.
+
+| Store | How the user connects | API used | Limits / notes |
+|---|---|---|---|
+| Shopify | Own app in the [Dev Dashboard](https://dev.shopify.com/dashboard/) (legacy admin custom apps cannot be created since 2026-01-01): scopes `read_orders`, `read_products` (+ `read_all_orders`), install on the store, paste store address + Client ID + Client secret | Client credentials grant `POST https://{shop}/admin/oauth/access_token` (24 h token, each load) → Admin GraphQL `2026-10` `orders` (25 per page, 30 lines each, query on `created_at`) | Works only when app and store are in the same Shopify organization (`shop_not_permitted` otherwise). Without `read_all_orders` only the last 60 days. A "Connect with Shopify" button needs a public app + Shopify review (later) |
+| WooCommerce | One button: `{shop}/wc-auth/v1/authorize` (scope `read`); WooCommerce POSTs the key to `/api/connect/woocommerce` with our signed `user_id` (HMAC with the token key, 30 min); or a key pasted by hand | REST `GET /wp-json/wc/v3/orders` (`after`/`before` GMT, 100 per page) with Basic auth | Paid statuses only (not pending, failed, cancelled, draft, trash). Typed addresses must be public https sites: private / local addresses are refused (`src/server/net/publicUrl.ts`), redirects are not followed |
+| Amazon Seller Central | Seller registers as a **private developer** (Seller Central → Apps and Services → Develop Apps, role Inventory and Order Tracking), adds an app, presses Authorize; pastes region + LWA Client ID + Client Secret + refresh token. Amazon.com is chosen when the account sells there; other marketplaces one connection each | LWA token → Reports API `GET_FLAT_FILE_ALL_ORDERS_DATA_BY_ORDER_DATE_GENERAL`, 30-day pieces; asked, then read on a later run (`report_pending`, like Yelp; report ids kept in the connection state) | No refunds in this report (returns later via Finances API). SP-API fees announced for 2026 were delayed by Amazon. Brand Analytics (sessions, page views, buy box) and Amazon Ads are next. A button needs public-developer approval |
+| Walmart Marketplace | Seller Center → [API Key Management](https://seller.walmart.com/api-key) → Client ID + Client Secret (or a separate key with Orders: View only) | `POST /v3/token` (client credentials, 15 min) → `GET /v3/orders` (`createdStartDate`/`createdEndDate`, 200 per page, `nextCursor`) | Orders API keeps 180 days; 404 "not found" = no orders |
+| Mirakl marketplaces | Seller portal → your name → API Key; paste the portal's address (`https://xxx.mirakl.net`) and the key; choose the marketplace name (Home Depot, Lowe's, Best Buy, Macy's, Kroger, other) | A01 `GET /api/account` (check), OR11 `GET /api/orders` (`start_date`/`end_date`, `max=100`, `offset`) with header `Authorization: <key>` | Home Depot has no open marketplace: drop-ship suppliers by invitation (on Mirakl). Retailers on Rithum/CommerceHub: CSV for now |
+
+Not built yet (need the platform registered with each, then a button): eBay (Sell Fulfillment + Analytics APIs,
+OAuth; marketplace account deletion notifications), Etsy (Open API v3, personal access for one shop is automatic,
+commercial access is reviewed), TikTok Shop (Partner Center app + review), Target Plus and Wayfair (partner
+programs), Google Merchant Center (Merchant API), Amazon Ads.
+
 ## Automatic data checks (every live connector)
 
 The user never has to compare numbers by hand. Code: `src/server/checks/checks.ts` (flows),
@@ -407,7 +438,6 @@ yellow label with the reason and "Reload these days" (owner / admin / editor; vi
 | Microsoft Clarity | Data export API with limited history. Not verified |
 | Semrush | Paid API units (see Semrush pricing). Not verified |
 | TikTok Ads | Marketing API app approval. Not verified |
-| Shopify | Admin API (orders → billed revenue). Not verified |
 | WordPress | Site plugin or form/webhook integration. Not verified |
 | CRM | Per CRM (HubSpot, Salesforce…). Would supply leads/billed revenue; personal data would need a privacy design first |
 | **Yelp** | Ads API: "Access is not available by default"; partner APIs are reserved for contracted partners; the API terms restrict storage (24 h), commercial analysis, and use on behalf of third parties. Marked `requires_partner_access`. **No scraping.** Use CSV exports from the Yelp business account meanwhile, where the user is entitled to them |
