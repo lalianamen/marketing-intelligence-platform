@@ -5,6 +5,7 @@ import { datasetIdForCompany } from "../warehouse/datasetId";
 import { CURRENT_SCHEMA_VERSION, type Warehouse, WarehouseError, type WarehouseProvider } from "../warehouse/types";
 import type { ClaimedJob } from "../jobs/queue";
 import { recordUsage } from "../usage/usage";
+import { datasetBelongsTo } from "./datasetOwner";
 
 // Provisioning: company → isolated dataset. Every step is idempotent so a retry
 // after a crash at any point converges to the same single dataset:
@@ -83,7 +84,7 @@ export async function provisionCompanyDataset(db: Queryable, job: ClaimedJob, de
     created = (await warehouse.ensureDataset(ref, labels)) === "created";
     const found = await warehouse.getDatasetLabels(ref);
     if (!found) throw new ProvisioningError("dataset_missing_after_create", "dataset not found after creation", true);
-    if (found.mip_company !== company.id || found.mip_workspace !== company.workspace_id) {
+    if (!(await datasetBelongsTo(db, found, company))) {
       // Never adopt a dataset that belongs to another company/workspace.
       throw new ProvisioningError("dataset_owner_mismatch", "existing dataset has labels of a different tenant", false);
     }

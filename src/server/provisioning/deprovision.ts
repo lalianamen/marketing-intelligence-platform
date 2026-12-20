@@ -3,6 +3,7 @@ import { getResourceForCompany, toDatasetRef } from "../registry/registry";
 import { WarehouseError } from "../warehouse/types";
 import type { ClaimedJob } from "../jobs/queue";
 import { ProvisioningError, type ProvisionDeps } from "./provision";
+import { datasetBelongsTo } from "./datasetOwner";
 
 // Company deletion, worker side (the delete_company RPC already stopped all
 // work and marked the company 'deleting'). Every step is idempotent, so a
@@ -34,7 +35,7 @@ export async function deleteCompanyDataset(db: Queryable, job: ClaimedJob, deps:
       const warehouse = await deps.getWarehouse(resource.provider);
       const labels = await warehouse.getDatasetLabels(ref);
       if (labels) {
-        if (labels.mip_company !== company.id || labels.mip_workspace !== company.workspace_id) {
+        if (!(await datasetBelongsTo(db, labels, company))) {
           throw new ProvisioningError("dataset_owner_mismatch", "dataset labels name a different tenant; refusing to delete", false);
         }
         dropped = (await warehouse.deleteDataset(ref)) === "deleted";
@@ -94,7 +95,7 @@ export async function clearCompanyData(db: Queryable, job: ClaimedJob, deps: Pro
     const warehouse = await deps.getWarehouse(resource.provider);
     const labels = await warehouse.getDatasetLabels(ref);
     if (!labels) return;
-    if (labels.mip_company !== company.id || labels.mip_workspace !== company.workspace_id) {
+    if (!(await datasetBelongsTo(db, labels, company))) {
       throw new ProvisioningError("dataset_owner_mismatch", "dataset labels name a different tenant; refusing to clear", false);
     }
     await warehouse.clearData(ref);
