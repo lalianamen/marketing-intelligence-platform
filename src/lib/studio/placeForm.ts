@@ -38,10 +38,11 @@ export interface AdDefaults {
 
 export const DEFAULT_AD: AdDefaults = { goal: "traffic", budget: "", budgetType: "daily", targeting: DEFAULT_TARGETING };
 
-export function adDefaultsFrom(stored: unknown): AdDefaults {
+/** packGoal: the goal the company's business pack starts new ads with, when nothing was saved. */
+export function adDefaultsFrom(stored: unknown, packGoal?: CampaignGoal): AdDefaults {
   const s = (stored && typeof stored === "object" ? stored : {}) as Partial<AdDefaults>;
   return {
-    goal: s.goal ?? DEFAULT_AD.goal,
+    goal: s.goal ?? packGoal ?? DEFAULT_AD.goal,
     budget: typeof s.budget === "string" ? s.budget : DEFAULT_AD.budget,
     budgetType: s.budgetType === "total" ? "total" : "daily",
     targeting: { ...DEFAULT_TARGETING, ...(s.targeting ?? {}) },

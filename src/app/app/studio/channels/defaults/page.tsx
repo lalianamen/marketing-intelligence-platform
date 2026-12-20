@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { packFor } from "@/lib/packs";
 import { getCompanyContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { getT } from "@/server/i18n";
@@ -46,7 +47,7 @@ export default async function ChannelDefaultsPage({ searchParams }: { searchPara
           {isAd ? (
             <AdVariants
               account={a!.id}
-              defaults={adDefaultsFrom(a!.defaults?.ad)}
+              defaults={adDefaultsFrom(a!.defaults?.ad, packFor(ctx.company.business_type).adGoal?.[a!.platform])}
               today={localDate(new Date(), ctx.company.timezone)}
               text={text}
               lists={{ ...lists, placements: PLACEMENT_IDS.filter((id) => PLACEMENTS[id].platform === a!.platform).map((id) => [id, t(PLACEMENTS[id].label)]) }}

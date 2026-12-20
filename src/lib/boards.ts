@@ -1,4 +1,5 @@
 import { FormulaError, parseFormula } from "./formula";
+import { packFor } from "./packs";
 
 // Analytics boards ("sets"): a board is an ordered list of blocks. Standard boards come from
 // the templates below and can be kept, edited or deleted (and restored); users add their own.
@@ -171,8 +172,8 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
 
 // ---------------------------------------------------------------------------
 // Company dashboard: one board per company (kind = 'dashboard'), built from widgets.
-// The default set depends on the business type; business packs (src/lib/packs/, planned)
-// will supply their own list in this same shape.
+// The default set depends on the business type: a business pack (src/lib/packs/) may supply its
+// own list in this same shape; otherwise the standard set below.
 // ---------------------------------------------------------------------------
 
 /** Activity map widget: where visitors, leads, buyers and ad clicks are (GA4, Meta), with filters by place. */
@@ -180,7 +181,9 @@ export const ACTIVITY_MAP_BLOCK: Omit<Block, "id"> = { type: "map", title: "Acti
 /** Reach map widget: where the business is seen in Google (positions by city or ZIP, Search Console by country). */
 export const REACH_MAP_BLOCK: Omit<Block, "id"> = { type: "reach", title: "Reach map", series: [], chart: "number", grain: "day", compare: false, width: "full" };
 
-export function dashboardTemplate(_businessType?: string | null): Omit<Block, "id">[] {
+export function dashboardTemplate(businessType?: string | null): Omit<Block, "id">[] {
+  const own = businessType ? packFor(businessType).dashboard : undefined;
+  if (own) return own.map((b) => ({ ...b, series: b.series.map((s) => ({ ...s })) }));
   return [
     { type: "hero", title: "Spent on ads → money back", series: [{ expr: "x.ad_spend" }, { expr: "x.revenue" }], chart: "number", grain: "day", compare: true, width: "full" },
     m("Leads and calls", ["x.leads"], "number", { width: "quarter" }),

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { packFor } from "@/lib/packs";
 import { getCompanyContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { loadConfig, studioStorageConfigured } from "@/server/config";
@@ -167,7 +168,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                         <div className="mt-3 hidden group-has-[.ad-pick:checked]/acc:block">
                           <AdVariants
                             account={a.id}
-                            defaults={withPlace(adDefaultsFrom(a.defaults?.ad), where)}
+                            defaults={withPlace(adDefaultsFrom(a.defaults?.ad, packFor(ctx.company.business_type).adGoal?.[a.platform]), where)}
                             today={today}
                             text={variantText}
                             lists={{ ...variantLists, placements: PLACEMENT_IDS.filter((id) => PLACEMENTS[id].platform === a.platform).map((id) => [id, t(PLACEMENTS[id].label)]) }}
