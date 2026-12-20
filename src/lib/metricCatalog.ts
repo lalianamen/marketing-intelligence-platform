@@ -83,7 +83,10 @@ const BASES: Partial<Record<Origin, Base[]>> = {
     { field: "conversions", key: "purchases", label: "Purchases", unit: "count", description: "Purchases recorded by your app." },
   ],
   meta_ads: AD_BASE,
-  google_ads: AD_BASE,
+  google_ads: [
+    ...AD_BASE,
+    { field: "leads", key: "lsa_leads", label: "Local Services leads", unit: "count", description: "Leads from Google Local Services Ads (calls, messages, bookings), counted on the day they came in." },
+  ],
   yelp_ads: [
     { field: "spend", key: "spend", label: "Ad spend", unit: "money", description: "Money spent on Yelp Ads." },
     { field: "impressions", key: "impressions", label: "Ad impressions", unit: "count", description: "Billed Yelp Ads impressions." },
@@ -150,7 +153,7 @@ function resultTotals(have: Set<string>): MetricDef[] {
   };
   add("x.ad_spend", "Ad spend, all platforms", "money", ["gads.spend", "meta.spend", "yelp.spend", "csv.spend"], "Money spent on ads");
   add("x.revenue", "Money back", "money", ["stripe.revenue", "manual.revenue", "csv.billed_revenue"], "Money received from customers");
-  add("x.leads", "Leads and calls", "count", ["app.signups", "yelp.leads", "manual.leads", "csv.leads"], "Leads, sign-ups and calls");
+  add("x.leads", "Leads and calls", "count", ["app.signups", "gads.lsa_leads", "yelp.leads", "manual.leads", "csv.leads"], "Leads, sign-ups and calls");
   add("x.sales", "Sales", "count", ["app.purchases", "manual.sales"], "Purchases or closed jobs");
   const ids = new Set(out.map((m) => m.id));
   const f = (id: string, label: string, unit: MetricUnit, expr: string, needs: string[], description: string) => {

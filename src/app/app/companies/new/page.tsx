@@ -2,7 +2,8 @@ import { getAppContext } from "@/server/appContext";
 import { Card, Field, Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { createCompanyAction } from "../../actions";
-import { BUSINESS_PROFILES, BUSINESS_TYPES } from "@/lib/businessTypes";
+import { BUSINESS_PROFILES } from "@/lib/businessTypes";
+import { PACKS } from "@/lib/packs";
 import { getT } from "@/server/i18n";
 
 const TIMEZONES = ["America/Los_Angeles", "America/Denver", "America/Chicago", "America/New_York", "America/Phoenix", "Pacific/Honolulu", "America/Anchorage", "Europe/London", "Europe/Berlin", "Asia/Yerevan", "Asia/Tokyo", "Australia/Sydney", "UTC"];
@@ -25,14 +26,23 @@ export default async function NewCompanyPage({ searchParams }: { searchParams: P
           <fieldset>
             <legend className="text-sm font-medium text-gray-800">{t("What kind of business is it?")}</legend>
             <p className="mb-2 text-xs text-gray-500">{t("We use this to suggest the right data sources and show the most useful numbers first.")}</p>
-            <div className="space-y-1.5">
-              {BUSINESS_TYPES.map((bt, i) => (
-                <label key={bt} className="flex cursor-pointer gap-2 rounded-lg border border-gray-200 p-2 text-sm hover:bg-gray-50">
-                  <input type="radio" name="business_type" value={bt} defaultChecked={i === 0} className="mt-1" />
-                  <span><span className="font-medium">{t(BUSINESS_PROFILES[bt].label)}</span><span className="block text-xs text-gray-500">{t(BUSINESS_PROFILES[bt].description)}</span></span>
-                </label>
+            <div className="space-y-3">
+              {PACKS.map((pack, pi) => (
+                <div key={pack.id} className="rounded-xl border border-gray-200 p-3" data-testid="pack-choice">
+                  <p className="font-semibold text-gray-900">{t(pack.label)}</p>
+                  {pack.id !== "other" && <p className="text-xs text-gray-500">{t(pack.description)}</p>}
+                  <div className="mt-2 space-y-1.5">
+                    {pack.types.map((bt, i) => (
+                      <label key={bt} className="flex cursor-pointer gap-2 rounded-lg border border-gray-200 p-2 text-sm hover:bg-gray-50">
+                        <input type="radio" name="business_type" value={bt} defaultChecked={pi === 0 && i === 0} className="mt-1" />
+                        <span><span className="font-medium">{t(BUSINESS_PROFILES[bt].label)}</span><span className="block text-xs text-gray-500">{t(BUSINESS_PROFILES[bt].description)}</span></span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
+            <p className="mt-2 text-xs text-gray-500">{t("Each direction comes with its own set: what to connect first, the dashboard, AI hints and ad settings. You can change it later in Settings.")}</p>
           </fieldset>
           <Field label={t("Website")} name="website" placeholder="example.com" />
           <Field label={t("Industry")} name="industry" placeholder={t("e.g. HVAC services")} />

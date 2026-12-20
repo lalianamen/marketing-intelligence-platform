@@ -5,6 +5,7 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { Badge, Button, EmptyState, LinkButton, Notice } from "@/components/ui";
 import { retryProvisioningAction } from "../actions";
 import { profileFor } from "@/lib/businessTypes";
+import { PACKS, packFor } from "@/lib/packs";
 import { getT } from "@/server/i18n";
 import { tk } from "@/lib/i18n";
 
@@ -40,39 +41,48 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
           {canCreate && <div className="mt-4"><LinkButton href="/app/companies/new">{t("+ Add company")}</LinkButton></div>}
         </EmptyState>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {ctx.companies.map((c) => {
-            const s = statuses[c.id]!;
-            const meta = STATUS[s.status];
-            return (
-              <li key={c.id} className="relative rounded-xl border border-gray-200 bg-white transition hover:border-brand-300 hover:shadow-sm" data-testid="company-row">
-                <a href={`/app/companies/${c.id}/open`} className="block p-4" aria-label={t("Open {name}", { name: c.name })}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-lg font-semibold text-gray-900">{c.name}</p>
-                      <p className="text-sm text-gray-500">{t(profileFor(c.business_type).label)}</p>
-                      {c.website && <p className="truncate text-xs text-gray-400">{c.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}</p>}
-                    </div>
-                    <span className="text-xl text-gray-300" aria-hidden>›</span>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Badge tone={meta.tone} title={t(meta.help)}>{t(meta.text)}</Badge>
-                    {s.status === "ready" && s.simulated && (
-                      <Badge tone="amber" title={t("Stored in the local simulated warehouse, not in Google BigQuery.")}>{t("Simulated warehouse")}</Badge>
+        <div className="space-y-6">
+          {PACKS.map((pack) => ({ pack, list: ctx.companies.filter((c) => packFor(c.business_type).id === pack.id) }))
+            .filter((g) => g.list.length > 0)
+            .map(({ pack, list }) => (
+              <section key={pack.id} className="space-y-2" data-testid="pack-group">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">{t(pack.label)} · {list.length}</h2>
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {list.map((c) => {
+                const s = statuses[c.id]!;
+                const meta = STATUS[s.status];
+                return (
+                  <li key={c.id} className="relative rounded-xl border border-gray-200 bg-white transition hover:border-brand-300 hover:shadow-sm" data-testid="company-row">
+                    <a href={`/app/companies/${c.id}/open`} className="block p-4" aria-label={t("Open {name}", { name: c.name })}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-lg font-semibold text-gray-900">{c.name}</p>
+                          <p className="text-sm text-gray-500">{t(packFor(c.business_type).label)}{packFor(c.business_type).id !== "other" && ` · ${t(profileFor(c.business_type).label)}`}</p>
+                          {c.website && <p className="truncate text-xs text-gray-400">{c.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}</p>}
+                        </div>
+                        <span className="text-xl text-gray-300" aria-hidden>›</span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Badge tone={meta.tone} title={t(meta.help)}>{t(meta.text)}</Badge>
+                        {s.status === "ready" && s.simulated && (
+                          <Badge tone="amber" title={t("Stored in the local simulated warehouse, not in Google BigQuery.")}>{t("Simulated warehouse")}</Badge>
+                        )}
+                      </div>
+                    </a>
+                    {s.status === "failed" && (
+                      <form action={retryProvisioningAction} className="border-t border-gray-100 px-4 py-3">
+                        <input type="hidden" name="company_id" value={c.id} />
+                        <p className="mb-2 text-xs text-gray-500">{t("Reason code:")} {s.error}</p>
+                        <Button variant="secondary">{t("Retry")}</Button>
+                      </form>
                     )}
-                  </div>
-                </a>
-                {s.status === "failed" && (
-                  <form action={retryProvisioningAction} className="border-t border-gray-100 px-4 py-3">
-                    <input type="hidden" name="company_id" value={c.id} />
-                    <p className="mb-2 text-xs text-gray-500">{t("Reason code:")} {s.error}</p>
-                    <Button variant="secondary">{t("Retry")}</Button>
-                  </form>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  </li>
+                );
+              })}
+            </ul>
+              </section>
+            ))}
+        </div>
       )}
     </div>
   );

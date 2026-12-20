@@ -1,4 +1,5 @@
 import { getCompanyContext } from "@/server/appContext";
+import { packFor } from "@/lib/packs";
 import { getPool } from "@/server/db";
 import { listAiKeys } from "@/server/assistant/credentials";
 import { PROVIDER_IDS, PROVIDERS, type ProviderInfo } from "@/lib/assistant/providers";
@@ -75,6 +76,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
         <AssistantChat
           companyId={ctx.company.id}
           companyName={ctx.company.name}
+          examples={packFor(ctx.company.business_type).starterQuestions}
           providers={connected.map((p) => {
             const i = PROVIDERS[p];
             return { id: p, label: i.label, kind: i.kind, models: i.models, defaultModel: i.defaultModel, extras: i.extras };
