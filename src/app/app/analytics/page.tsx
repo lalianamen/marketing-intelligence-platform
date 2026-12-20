@@ -71,7 +71,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           {PRESETS.map((d) => (
             <a key={d} href={`/app/analytics?days=${d}${board ? `&board=${board.id}` : ""}${edit ? "&edit=1" : ""}`} className={`rounded-lg px-3 py-1.5 text-sm ring-1 ring-gray-300 ${!sp.from && days === d ? "bg-brand-50 text-brand-700" : "bg-white"}`}>{t("Last {n} days", { n: d })}</a>
           ))}
-          <form className="flex items-center gap-1 text-sm" action="/app/analytics">
+          <form className="flex flex-wrap items-center gap-1 text-sm" action="/app/analytics">
             {board && <input type="hidden" name="board" value={board.id} />}
             <input aria-label={t("From")} type="date" name="from" defaultValue={range.from} className="rounded border border-gray-300 px-2 py-1" />
             <input aria-label={t("To")} type="date" name="to" defaultValue={range.to} className="rounded border border-gray-300 px-2 py-1" />
