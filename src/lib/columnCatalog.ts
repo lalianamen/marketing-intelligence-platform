@@ -18,6 +18,8 @@ import { BING_GROUPS, BING_MAX_BREAKDOWNS } from "./bingCatalog";
 import { META_GROUPS, META_MAX_BREAKDOWNS } from "./metaCatalog";
 import { APP_DB_GROUPS } from "./appDbCatalog";
 import { YELP_GROUPS } from "./yelpCatalog";
+import { GBP_GROUPS } from "./gbpCatalog";
+import { CALLRAIL_GROUPS } from "./callrailCatalog";
 
 export interface ColumnCatalog {
   provider: string;
@@ -93,6 +95,8 @@ const CATALOGS: Record<string, ColumnCatalog> = {
   stripe: generic("stripe", "columns", STRIPE_GROUPS),
   app_database: generic("app_database", "columns", APP_DB_GROUPS),
   yelp_ads: generic("yelp_ads", "columns", YELP_GROUPS),
+  google_business_profile: generic("google_business_profile", "columns", GBP_GROUPS),
+  callrail: generic("callrail", "columns", CALLRAIL_GROUPS),
   meta_ads: generic("meta_ads", "columns", META_GROUPS, { maxBreakdowns: META_MAX_BREAKDOWNS, sourceName: "Meta" }),
   bing_webmaster: generic("bing_webmaster", "columns", BING_GROUPS, { maxBreakdowns: BING_MAX_BREAKDOWNS, sourceName: "Bing" }),
   microsoft_clarity: generic("microsoft_clarity", "columns", CLARITY_GROUPS, { maxBreakdowns: CLARITY_MAX_BREAKDOWNS, metricsFromData: true, sourceName: "Clarity" }),

@@ -541,6 +541,53 @@ export async function connectYelpAction(form: FormData): Promise<void> {
   redirect(`/app/connections/${id}?setup=1`);
 }
 
+/** Connects CallRail with the account's API key (checked by listing its accounts and companies first). */
+export async function connectCallRailAction(form: FormData): Promise<void> {
+  const { user } = await requireUser();
+  const companyId = String(form.get("company_id") ?? "");
+  const key = String(form.get("key") ?? "").trim();
+  const chosen = String(form.get("target") ?? "").trim();
+  const back = (msg: string) => redirect("/app/connections/callrail?error=" + encodeURIComponent(msg));
+  if (key.length < 20 || key.length > 200 || /\s/.test(key)) back("This does not look like a CallRail API key. Copy it again from CallRail (your name → Profile → API keys).");
+  const db = getPool();
+  const cfg = loadConfig();
+  if (!cfg.tokenEncryptionKey) back("Connections are not configured on this server yet.");
+  if ((await getCompanyAccess(db, user.id, companyId)) !== "manage") back("Not found, or you do not have access.");
+  const { listCallRailTargets } = await import("@/server/connectors/callrail");
+  let targets: { id: string; name: string }[] = [];
+  try {
+    targets = await listCallRailTargets(fetch, key);
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    console.error(JSON.stringify({ level: "warn", msg: "callrail.connect_check_failed", code, error: String((err as Error).message).slice(0, 300) }));
+    back(code === "auth_expired" || code === "permission_denied"
+      ? "CallRail did not accept this API key. Check that it was copied completely and that the key's user can see call data."
+      : code === "rate_limited" ? "CallRail's request limit is reached. Please try again in a few minutes." : "CallRail did not answer. Please try again in a minute.");
+  }
+  if (!targets.length) back("This CallRail key sees no account with call tracking.");
+  const target = chosen ? targets.find((x) => x.id === chosen) : targets.length === 1 ? targets[0] : undefined;
+  if (!target) {
+    // Several companies in CallRail: ask which one belongs to this company (the key is not kept meanwhile).
+    redirect("/app/connections/callrail?choose=" + encodeURIComponent(JSON.stringify(targets.slice(0, 50))));
+  }
+  const ws = (await db.query<{ workspace_id: string }>(`select workspace_id from public.companies where id = $1`, [companyId])).rows[0]!.workspace_id;
+  const id = await withTransaction((c) =>
+    createLiveConnection(c, {
+      workspaceId: ws,
+      companyId,
+      userId: user.id,
+      provider: "callrail",
+      account: { id: target!.id, name: target!.name.slice(0, 150), group: null },
+      refreshToken: key,
+      scopes: [],
+      encryptionKey: cfg.tokenEncryptionKey!,
+      localTime: "02:00",
+    }),
+  );
+  revalidatePath("/app", "layout");
+  redirect(`/app/connections/${id}?setup=1`);
+}
+
 /** Connects Stripe with a restricted read-only key (checked with one small request first). */
 export async function connectStripeAction(form: FormData): Promise<void> {
   const { user } = await requireUser();

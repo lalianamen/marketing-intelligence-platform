@@ -98,6 +98,8 @@ export const PROVIDER_LABEL: Record<string, string> = {
   meta_ads: "Meta Ads",
   app_database: "Supabase",
   yelp_ads: "Yelp",
+  google_business_profile: "Google Business Profile",
+  callrail: "CallRail",
 };
 
 export function modeBadge(mode: string): { tone: "green" | "amber" | "blue"; text: string } {

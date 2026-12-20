@@ -28,6 +28,7 @@ export default async function ChooseAccountsPage({ searchParams }: { searchParam
   const isGsc = row.provider_id === "google_search_console";
   const isBing = row.provider_id === "bing_webmaster";
   const isMeta = row.provider_id === "meta_ads";
+  const isGbp = row.provider_id === "google_business_profile";
   const sitesWord = isBing ? t("Bing sites") : t("Search Console sites");
   const groups = new Map<string, DiscoveredAccount[]>();
   for (const a of row.accounts) {
@@ -39,9 +40,9 @@ export default async function ChooseAccountsPage({ searchParams }: { searchParam
     <div className="max-w-2xl space-y-4">
       <div>
         <a href="/app/connections" className="text-sm text-brand-700 hover:underline">{t("← Connectors")}</a>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Choose")} {isMeta ? t("Meta ad accounts") : isGa4 ? t("Google Analytics properties") : isGsc || isBing ? sitesWord : t("Google Ads accounts")}</h1>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Choose")} {isGbp ? t("Business Profile locations") : isMeta ? t("Meta ad accounts") : isGa4 ? t("Google Analytics properties") : isGsc || isBing ? sitesWord : t("Google Ads accounts")}</h1>
         <p className="text-sm text-gray-600">
-          {t("Your {platform} account has access to {n} {what}.", { platform: isMeta ? "Facebook" : isBing ? "Bing" : "Google", n: row.accounts.length, what: isMeta ? t("ad accounts") : isGa4 ? t("properties") : isGsc || isBing ? t("sites") : t("accounts") })} {t("Pick the ones that belong to")} <strong>{ctx.company.name}</strong>.
+          {t("Your {platform} account has access to {n} {what}.", { platform: isMeta ? "Facebook" : isBing ? "Bing" : "Google", n: row.accounts.length, what: isGbp ? t("locations") : isMeta ? t("ad accounts") : isGa4 ? t("properties") : isGsc || isBing ? t("sites") : t("accounts") })} {t("Pick the ones that belong to")} <strong>{ctx.company.name}</strong>.
         </p>
       </div>
       {sp.error && <Notice tone="red">{t("Please choose at least one.")}</Notice>}
@@ -56,7 +57,7 @@ export default async function ChooseAccountsPage({ searchParams }: { searchParam
                   <input type="checkbox" name="account" value={a.id} defaultChecked={row.accounts.length <= 3 || (i === 0 && groups.size === 1)} />
                   <span className="flex-1">
                     <span className="font-medium text-gray-900">{a.name}</span>
-                    <span className="block text-xs text-gray-500">{isMeta ? `${t("Ad account")} ${a.id.replace(/^act_/, "")}` : isBing ? t("Bing site") : isGsc ? t("Search Console site") : isGa4 ? `${t("Property ID")} ${a.id}` : `${t("Customer ID")} ${a.id.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3")}`}</span>
+                    <span className="block text-xs text-gray-500">{isGbp ? t("Google Business Profile") : isMeta ? `${t("Ad account")} ${a.id.replace(/^act_/, "")}` : isBing ? t("Bing site") : isGsc ? t("Search Console site") : isGa4 ? `${t("Property ID")} ${a.id}` : `${t("Customer ID")} ${a.id.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3")}`}</span>
                   </span>
                 </label>
               ))}

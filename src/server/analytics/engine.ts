@@ -64,6 +64,8 @@ const PROVIDER_ORIGIN: Record<string, Origin> = {
   meta_ads: "meta_ads",
   app_database: "app_database",
   yelp_ads: "yelp_ads",
+  google_business_profile: "google_business_profile",
+  callrail: "callrail",
 };
 
 /** Adds the mart rows into per-metric day sums; real rows win over sample rows per origin. */
