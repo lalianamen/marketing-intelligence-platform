@@ -185,3 +185,24 @@ html.dark {
   & dialog { background-color: #151a21; color: #e6e9ee; }
   }
 }
+
+/* Phones and tablets: the page never slides sideways or zooms out.
+   - nothing may make the page wider than the screen (wide content scrolls inside its own box);
+   - grid/flex children may shrink below their content width;
+   - every table scrolls sideways inside its card instead of squeezing or spilling its text;
+   - form fields use 16px text, so iPhone does not zoom in when one is tapped. */
+html, body { overflow-x: clip; overscroll-behavior-x: none; }
+main .grid > *, main .flex > * { min-width: 0; }
+@media (max-width: 1023px) {
+  main table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  main th, main td { white-space: nowrap; }
+  main td > div, main td > p, main td > small { white-space: normal; min-width: 9rem; }
+}
+/* Space between table columns (a class on the cell still wins). */
+@layer base {
+  main th, main td { padding-right: 0.75rem; }
+  main th:last-child, main td:last-child { padding-right: 0; }
+}
+@media (max-width: 767px) {
+  input, select, textarea { font-size: 16px !important; }
+}
