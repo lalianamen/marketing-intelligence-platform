@@ -66,6 +66,14 @@ export default async function ChooseAccountsPage({ searchParams }: { searchParam
           <SubmitButton pendingText={t("Connecting…")}>{t("Connect selected")}</SubmitButton>
         </form>
       </Card>
+      {(isGa4 || isGsc) && (
+        <p className="text-sm text-gray-600">
+          {t("The right one is not in the list?")}{" "}
+          <a href={`/app/connections/create?provider=${row.provider_id}`} className="font-medium text-brand-700 hover:underline">
+            {isGa4 ? t("Create new Google Analytics for {name}", { name: ctx.company.name }) : t("Add a new site to Search Console")}
+          </a>
+        </p>
+      )}
     </div>
   );
 }
