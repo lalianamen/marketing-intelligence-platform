@@ -105,6 +105,9 @@ export const PROVIDER_LABEL: Record<string, string> = {
   amazon_seller: "Amazon",
   walmart_seller: "Walmart",
   mirakl: "Marketplaces (Mirakl)",
+  google_merchant_center: "Google Merchant Center",
+  ebay: "eBay",
+  etsy: "Etsy",
 };
 
 export function modeBadge(mode: string): { tone: "green" | "amber" | "blue"; text: string } {

@@ -14,6 +14,8 @@ import { GBP_SCOPE, listBusinessLocations } from "@/server/connectors/businessPr
 import { platformAccessToken, platformServiceAccountEmail } from "@/server/warehouse";
 import { createScopes } from "@/server/connectors/googleCreate";
 import { insertJob, latestTosJob, runJob } from "@/server/oauth/googleCreateJob";
+import { listMerchantAccounts, MERCHANT_SCOPE, registerMerchantProject } from "@/server/connectors/merchantCenter";
+import { isPlatformAdmin, savePlatformKey } from "@/server/platformKeys";
 
 // OAuth callback: validates single-use state bound to the same signed-in user,
 // re-checks company authorization, exchanges the code (PKCE), stores ONLY the
@@ -49,7 +51,7 @@ export async function GET(request: NextRequest) {
     | {
         company_id: string;
         workspace_id: string;
-        provider_id: "ga4" | "google_ads" | "google_search_console" | "google_business_profile";
+        provider_id: "ga4" | "google_ads" | "google_search_console" | "google_business_profile" | "google_merchant_center";
         code_verifier_ciphertext: string;
         external_account_id: string;
         purpose: string;
@@ -90,6 +92,16 @@ export async function GET(request: NextRequest) {
     return page(result.status === "failed" ? "export_error=" + encodeURIComponent(result.message) : "export=started");
   }
 
+  if (st.purpose === "register_gcp" && st.provider_id === "google_merchant_center") {
+    const setup = (q: string) => NextResponse.redirect(new URL(`/app/platform?${q}#merchant`, cfg.appUrl));
+    if (!(await isPlatformAdmin(db, user.id))) return back("Not found, or you do not have access.");
+    if (!tokens.scopes.includes(MERCHANT_SCOPE) || !tokens.accessToken) return setup("error=" + encodeURIComponent("Please allow access to Merchant Center on Google's screen."));
+    const result = await registerMerchantProject(tokens.accessToken, st.external_account_id);
+    if (!result.ok) return setup("error=" + encodeURIComponent(result.message));
+    await savePlatformKey(db, cfg.tokenEncryptionKey!, "google_merchant", st.external_account_id, "-", user.id, result);
+    return setup("ok=" + encodeURIComponent(result.message));
+  }
+
   if (st.purpose === "create" && st.create_options && (st.provider_id === "ga4" || st.provider_id === "google_search_console")) {
     const createPage = (msg: string) =>
       NextResponse.redirect(new URL(`/app/connections/create?provider=${st.provider_id}&error=${encodeURIComponent(msg)}`, cfg.appUrl));
@@ -110,11 +122,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect("external" in next ? next.external : new URL(`/app/connections/create/${next.job}`, cfg.appUrl).toString());
   }
 
-  const required = st.provider_id === "ga4" ? GA4_SCOPE : st.provider_id === "google_search_console" ? GSC_SCOPE : st.provider_id === "google_business_profile" ? GBP_SCOPE : GOOGLE_ADS_SCOPE;
+  const required = st.provider_id === "ga4" ? GA4_SCOPE : st.provider_id === "google_search_console" ? GSC_SCOPE : st.provider_id === "google_business_profile" ? GBP_SCOPE : st.provider_id === "google_merchant_center" ? MERCHANT_SCOPE : GOOGLE_ADS_SCOPE;
   if (!tokens.scopes.includes(required)) return back("The required permission was not granted. Please tick the box to allow access.");
   if (!tokens.refreshToken) return back("Google did not return a long-lived authorization. Remove the app's access in your Google account and try again.");
   const refreshToken = tokens.refreshToken;
-  const label = st.provider_id === "ga4" ? "Google Analytics" : st.provider_id === "google_search_console" ? "Search Console" : st.provider_id === "google_business_profile" ? "Business Profile" : "Google Ads";
+  const label = st.provider_id === "ga4" ? "Google Analytics" : st.provider_id === "google_search_console" ? "Search Console" : st.provider_id === "google_business_profile" ? "Business Profile" : st.provider_id === "google_merchant_center" ? "Merchant Center" : "Google Ads";
 
   // Which accounts can this Google user read? (Skipped when an ID was typed in.)
   let accounts: DiscoveredAccount[];
@@ -130,6 +142,8 @@ export async function GET(request: NextRequest) {
           ? await listSearchConsoleSites(accessToken)
           : st.provider_id === "google_business_profile"
           ? await listBusinessLocations(accessToken)
+          : st.provider_id === "google_merchant_center"
+          ? await listMerchantAccounts(accessToken)
           : await listAdsCustomers(accessToken, { apiVersion: cfg.google.adsApiVersion, developerToken: cfg.google.adsDeveloperToken });
     } catch (err) {
       const e = err as ConnectorError;
@@ -138,6 +152,9 @@ export async function GET(request: NextRequest) {
       if (st.provider_id === "google_ads" && (Object.values(ADS_ERRORS) as string[]).includes(e.message)) return back(e.message);
       if (st.provider_id === "google_business_profile" && e.code === "not_configured") {
         return back("Google has not opened its Business Profile data to this platform yet: the platform administrator requests access from Google once; it usually takes up to two weeks. Try again after that.");
+      }
+      if (st.provider_id === "google_merchant_center" && e.code === "not_configured" && /not registered/.test(e.message)) {
+        return back("Merchant Center is not switched on for this platform yet: the platform administrator registers it once on the Platform setup page. Try again after that.");
       }
       if (e.code === "not_configured") {
         const project = /project number (\d+)/.exec(e.message)?.[1];
@@ -157,6 +174,8 @@ export async function GET(request: NextRequest) {
       ? "This Google account has no Google Analytics 4 properties. Sign in with the Google account that has access to your GA4."
       : st.provider_id === "google_business_profile"
       ? "This Google account manages no Business Profile. Sign in with the Google account that manages your business on Google Maps."
+      : st.provider_id === "google_merchant_center"
+      ? "This Google account has no Merchant Center accounts. Sign in with the Google account that manages your products in Merchant Center."
       : st.provider_id === "google_search_console"
       ? "This Google account has no verified sites in Search Console. Sign in with the Google account that has access to your site in Search Console."
       : "This Google account has no Google Ads accounts. Sign in with the Google account that has access to your Google Ads.");

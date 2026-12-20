@@ -5,6 +5,13 @@ export type WarehouseMode = "local" | "bigquery";
 
 export interface ServerConfig {
   appUrl: string;
+  /** Store apps saved on Platform setup (products pack). Absent until saved there. */
+  commerce?: {
+    ebay?: { appId: string; certId: string; ruName: string };
+    etsy?: { keystring: string; secret: string };
+    /** Merchant Center ID the platform's Cloud project was registered with (Merchant API). */
+    merchantRegistered?: string;
+  };
   supabaseUrl: string;
   supabaseAnonKey: string;
   supabaseServiceRoleKey: string | undefined;

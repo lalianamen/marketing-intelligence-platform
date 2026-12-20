@@ -28,12 +28,27 @@ async function admin(): Promise<string> {
 
 function provider(form: FormData): PlatformKeyProvider {
   const p = String(form.get("provider") ?? "") as PlatformKeyProvider;
-  if (!PLATFORM_KEY_PROVIDERS.includes(p)) redirect("/app/platform");
+  if (!PLATFORM_KEY_PROVIDERS.includes(p) && p !== "ebay") redirect("/app/platform");
   return p;
 }
 
 async function check(p: PlatformKeyProvider, clientId: string, secret: string): Promise<CheckResult> {
   const cfg = loadConfig();
+  if (p === "etsy") {
+    const { checkEtsyApp, etsyKeyProblem } = await import("@/server/connectors/etsy");
+    const problem = etsyKeyProblem({ keystring: clientId, secret });
+    return problem ? { ok: false, message: problem } : checkEtsyApp(fetch, { keystring: clientId, secret });
+  }
+  if (p === "ebay") {
+    const { checkEbayApp } = await import("@/server/connectors/ebay");
+    let e: { certId?: string; ruName?: string } = {};
+    try {
+      e = JSON.parse(secret) as typeof e;
+    } catch {
+      /* checked below */
+    }
+    return checkEbayApp(fetch, { appId: clientId, certId: e.certId ?? "", ruName: e.ruName ?? "" });
+  }
   if (p === "meta") return checkMetaKeys(clientId, secret, cfg.meta.apiVersion);
   if (p === "tiktok") return checkTikTokKeys(clientId, secret);
   return checkTikTokAdsKeys(clientId, secret);
@@ -113,4 +128,42 @@ export async function switchGoogleAdsAction(form: FormData): Promise<void> {
   if (token && !/^[A-Za-z0-9_-]{10,60}$/.test(token)) go({ error: "This does not look like a developer token. Leave the field empty: it is not needed." }, "google-ads");
   await savePlatformKey(db, cfg.tokenEncryptionKey!, "google_ads", "enabled", token || "-", userId, { ok: true, message: "Google Ads is switched on." });
   go({ ok: "Google Ads is switched on. Now connect a Google Ads account in a company: Connectors → Add a connector → Google Ads." }, "google-ads");
+}
+
+/**
+ * eBay app keys: App ID, Cert ID and RuName (eBay's name for the return address). Cert ID and
+ * RuName are stored together, encrypted. An empty Cert ID keeps the saved one.
+ */
+export async function saveEbayKeysAction(form: FormData): Promise<void> {
+  const userId = await admin();
+  const cfg = loadConfig();
+  if (!cfg.tokenEncryptionKey) go({ error: "TOKEN_ENCRYPTION_KEY is missing on the server, so keys cannot be stored safely." }, "ebay");
+  const db = getPool();
+  const { ebayKeyProblem } = await import("@/server/connectors/ebay");
+  const appId = String(form.get("app_id") ?? "").trim();
+  const ruName = String(form.get("ru_name") ?? "").trim();
+  let certId = String(form.get("cert_id") ?? "").trim();
+  if (!certId) {
+    const saved = (await readPlatformKeys(db, cfg.tokenEncryptionKey!)).ebay;
+    try {
+      certId = saved ? (JSON.parse(saved.secret) as { certId?: string }).certId ?? "" : "";
+    } catch {
+      certId = "";
+    }
+    if (!certId) go({ error: "Paste the Cert ID too." }, "ebay");
+  }
+  const problem = ebayKeyProblem({ appId, certId, ruName });
+  if (problem) go({ error: problem }, "ebay");
+  const secret = JSON.stringify({ certId, ruName });
+  const result = await check("ebay", appId, secret);
+  if (!result.ok) go({ error: redact(result.message) }, "ebay");
+  await savePlatformKey(db, cfg.tokenEncryptionKey!, "ebay", appId, secret, userId, result);
+  go({ ok: result.message }, "ebay");
+}
+
+/** Forget the Merchant API registration mark (the registration itself stays with Google). */
+export async function forgetMerchantRegistrationAction(): Promise<void> {
+  await admin();
+  await deletePlatformKey(getPool(), "google_merchant");
+  go({ ok: "Done. Register again when needed." }, "merchant");
 }

@@ -8,7 +8,10 @@ import { CopyField } from "@/components/CopyField";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { Badge, Button, Card, Notice } from "@/components/ui";
-import { checkGoogleAction, checkPlatformKeyAction, removePlatformKeyAction, savePlatformKeyAction, switchGoogleAdsAction } from "./actions";
+import { checkGoogleAction, checkPlatformKeyAction, forgetMerchantRegistrationAction, removePlatformKeyAction, saveEbayKeysAction, savePlatformKeyAction, switchGoogleAdsAction } from "./actions";
+import { ebayCallbackUrl, ebayDeletionEndpoint, ebayVerificationToken } from "@/server/connectors/ebay";
+import { etsyRedirectUri } from "@/server/connectors/etsy";
+import { MERCHANT_SCOPE } from "@/server/connectors/merchantCenter";
 import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
 import type { TFunction } from "@/lib/i18n";
@@ -140,6 +143,9 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
   const tiktokAdsReady = Boolean(saved.tiktok_ads || (cfg.studio.tiktokAds.appId && cfg.studio.tiktokAds.secret));
   const googleReady = Boolean(cfg.google.clientId && cfg.google.clientSecret);
   const googleAdsOn = Boolean(saved.google_ads) || cfg.google.adsEnabled;
+  const ebayReady = Boolean(saved.ebay);
+  const etsyReady = Boolean(saved.etsy);
+  const merchantReady = Boolean(saved.google_merchant);
   const fromEnv = (p: PlatformKeyProvider, ready: boolean) => ready && !saved[p] ? <p className="mb-3 text-xs text-gray-500">{t("Keys currently come from the server settings. Saving keys here replaces them.")}</p> : null;
 
   return (
@@ -153,13 +159,16 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
       {sp.ok && <Notice tone="green">{t(sp.ok)}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
 
-      <div className="grid gap-2 sm:grid-cols-5" data-testid="setup-overview">
+      <div className="grid gap-2 sm:grid-cols-4" data-testid="setup-overview">
         {[
           { id: "meta", label: "Facebook & Instagram", ready: metaReady },
           { id: "google", label: "YouTube", ready: googleReady },
           { id: "google-ads", label: "Google Ads", ready: googleReady && googleAdsOn },
           { id: "tiktok", label: "TikTok", ready: tiktokReady },
           { id: "tiktok-ads", label: t("TikTok ads"), ready: tiktokAdsReady },
+          { id: "merchant", label: "Google Merchant Center", ready: googleReady && merchantReady },
+          { id: "ebay", label: "eBay", ready: ebayReady },
+          { id: "etsy", label: "Etsy", ready: etsyReady },
         ].map((x) => (
           <a key={x.id} href={`#${x.id}`} className="flex items-center justify-between rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm hover:bg-gray-50">
             <span>{x.label}</span>
@@ -379,6 +388,157 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
           ]}
         />
         <KeyForm t={t} provider="tiktok_ads" idLabel="App ID" secretLabel="Secret" saved={saved.tiktok_ads} />
+      </Section>
+
+      <Section
+        t={t}
+        id="merchant"
+        title="Google Merchant Center"
+        ready={googleReady && merchantReady}
+        minutes={t("about 10 minutes, once")}
+        intro={t("Lets online stores connect Merchant Center with one Google sign-in: how often each product is shown and clicked on Google (free listings and Shopping ads). Google asks the platform to register with its Merchant API once, from a Merchant Center account of the platform itself.")}
+      >
+        <Steps
+          steps={[
+            {
+              text: <Rich text={t("Have a Merchant Center account for this platform’s own website, with the website **verified**: Merchant Center → Settings → **Business info** → Website. (It is free; no products are needed.)")} />,
+              link: { href: "https://merchants.google.com/", label: "Google Merchant Center" },
+              copy: [{ label: t("Website"), value: site }],
+            },
+            {
+              text: <Rich text={t("Switch on **Merchant API** in the platform’s Google Cloud project: open the link, check the project name at the top, press **Enable**.")} />,
+              link: { href: "https://console.cloud.google.com/apis/library/merchantapi.googleapis.com", label: "Merchant API" },
+            },
+            {
+              text: <Rich text={t("Open **Data Access** → **Add or remove scopes**, paste this scope into “Manually add scopes”, press Add to table, Update, then Save.")} />,
+              link: { href: "https://console.cloud.google.com/auth/scopes", label: t("Google Auth Platform → Data Access") },
+              copy: [{ label: t("Scope"), value: MERCHANT_SCOPE }],
+            },
+            { text: <Rich text={t("Copy the **Merchant Center ID** (the number at the top right of Merchant Center), paste it below and press **Register with Google**. Sign in with the Google account that is an **administrator** of that Merchant Center account.")} /> },
+            { text: <Rich text={t("Done. Each store then connects on its own: a company → **Connectors** → **Add a connector** → **Google Merchant Center**, sign in with Google, pick the account.")} /> },
+          ]}
+        />
+        <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm" data-testid="merchant-register">
+          {!googleReady ? (
+            <span className="text-amber-800">{t("The Google sign-in client (GOOGLE_OAUTH_CLIENT_ID / SECRET) is not in the server settings yet.")}</span>
+          ) : merchantReady ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="flex-1 text-gray-700">{t("Registered with Merchant Center account {id}.", { id: saved.google_merchant!.clientId })}</span>
+              <form action={forgetMerchantRegistrationAction}>
+                <Button variant="secondary">{t("Register again")}</Button>
+              </form>
+            </div>
+          ) : !ctx.company ? (
+            <span className="text-amber-800">{t("Open any company first (the button needs one), then come back here.")}</span>
+          ) : (
+            <form method="get" action="/api/oauth/google/start" className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+              <input type="hidden" name="provider" value="google_merchant_center" />
+              <input type="hidden" name="purpose" value="register_gcp" />
+              <input type="hidden" name="company" value={ctx.company.id} />
+              <label className="block text-sm">
+                <span className="font-medium text-gray-800">{t("Merchant Center ID")}</span>
+                <input name="account" required inputMode="numeric" pattern="[0-9]{1,20}" autoComplete="off" className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              </label>
+              <Button>{t("Register with Google")}</Button>
+            </form>
+          )}
+        </div>
+      </Section>
+
+      <Section
+        t={t}
+        id="ebay"
+        title="eBay"
+        ready={ebayReady}
+        minutes={t("about 15 minutes + eBay approval of the developer account")}
+        intro={t("Lets eBay sellers connect with one eBay sign-in: orders, sales, refunds and products per day, plus listing views. It needs the platform’s own eBay app (free).")}
+      >
+        <Steps
+          steps={[
+            { text: <Rich text={t("Join the **eBay Developers Program** (free) with your eBay account. eBay may take up to a day to approve it.")} />, link: { href: "https://developer.ebay.com/signin?tab=register", label: t("eBay Developers Program") } },
+            { text: <Rich text={t("Open **Application Keys** and create a keyset under **Production** (any app name).")} />, link: { href: "https://developer.ebay.com/my/keys", label: t("eBay → Application Keys") } },
+            {
+              text: <Rich text={t("eBay asks about **Marketplace account deletion** before it turns the Production keys on. Open Alerts & Notifications, choose this option, enter your email, paste the address and the token below, press **Save**, then **Send Test Notification**: it must show success.")} />,
+              link: { href: "https://developer.ebay.com/my/push/?env=production&index=0", label: t("eBay → Alerts & Notifications") },
+              copy: [
+                { label: t("Notification endpoint URL"), value: ebayDeletionEndpoint(site) },
+                { label: t("Verification token"), value: cfg.tokenEncryptionKey ? ebayVerificationToken(cfg.tokenEncryptionKey) : "—" },
+              ],
+            },
+            {
+              text: <Rich text={t("Open **User Tokens** → **Get a Token from eBay via Your Application** → **Add eBay Redirect URL**. Fill in the fields below, choose **OAuth**, press Save. Copy the **RuName** it shows (eBay Redirect URL name).")} />,
+              link: { href: "https://developer.ebay.com/my/auth/?env=production&index=0", label: t("eBay → User Tokens") },
+              copy: [
+                { label: t("Privacy Policy URL"), value: `${site}/privacy` },
+                { label: t("Your auth accepted URL"), value: ebayCallbackUrl(site) },
+                { label: t("Your auth declined URL"), value: ebayCallbackUrl(site) },
+              ],
+            },
+            { text: <Rich text={t("Paste **App ID**, **Cert ID** (Production) and the **RuName** below and press **Save and check**.")} /> },
+          ]}
+        />
+        <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
+          <form action={saveEbayKeysAction} className="grid gap-3 sm:grid-cols-3" data-testid="key-form-ebay">
+            {[
+              { name: "app_id", label: "App ID (Client ID)", value: saved.ebay?.clientId, secret: false },
+              { name: "cert_id", label: "Cert ID (Client Secret)", value: undefined, secret: true },
+              { name: "ru_name", label: "RuName", value: undefined, secret: false },
+            ].map((f) => (
+              <label key={f.name} className="block text-sm">
+                <span className="font-medium text-gray-800">{f.label}</span>
+                <input
+                  name={f.name}
+                  type={f.secret ? "password" : "text"}
+                  required={!(f.secret && saved.ebay)}
+                  defaultValue={f.value}
+                  placeholder={f.secret && saved.ebay ? t("Saved. Leave empty to keep it") : ""}
+                  autoComplete={f.secret ? "new-password" : "off"}
+                  className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                />
+              </label>
+            ))}
+            <div className="sm:col-span-3"><SubmitButton pendingText={t("Checking…")}>{t("Save and check")}</SubmitButton></div>
+          </form>
+          {saved.ebay && (
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-gray-600">
+              <span>{t("Saved")} {new Date(saved.ebay.updatedAt).toLocaleString("en-US")}{saved.ebay.checkResult && ` · ${t("last check:")} ${t(saved.ebay.checkResult.replace(/^(ok|fail): /, ""))}`}</span>
+              <ConfirmButton
+                action={removePlatformKeyAction}
+                fields={{ provider: "ebay" }}
+                label={t("Remove keys")}
+                title={t("Remove these app keys?")}
+                lines={[t("Nobody can connect this platform until new keys are saved."), t("Accounts already connected stop working when their sign-in needs renewing.")]}
+                confirmLabel={t("Remove")}
+                pendingLabel={t("Removing…")}
+                triggerClassName="text-xs text-red-700 hover:underline"
+              />
+            </div>
+          )}
+          <p className="mt-2 text-xs text-gray-500">{t("The secret is stored encrypted and is never shown again. Keys are checked with the platform before they are saved.")}</p>
+        </div>
+      </Section>
+
+      <Section
+        t={t}
+        id="etsy"
+        title="Etsy"
+        ready={etsyReady}
+        minutes={t("about 5 minutes")}
+        intro={t("Lets Etsy shops connect with one Etsy sign-in: orders, sales, refunds and products per day. It needs the platform’s own Etsy app (free).")}
+      >
+        <Steps
+          steps={[
+            { text: <Rich text={t("Sign in to Etsy and create an app: name, short description, and the answers about how it is used (reading your own shop’s orders for analytics).")} />, link: { href: "https://www.etsy.com/developers/register", label: t("Etsy → Create a new app") } },
+            {
+              text: <Rich text={t("Open **Your apps** → the app → **Edit**, and add this address under **Callback URLs**. Press Save.")} />,
+              link: { href: "https://www.etsy.com/developers/your-apps", label: t("Etsy → Your apps") },
+              copy: [{ label: t("Callback URL"), value: etsyRedirectUri(site) }],
+            },
+            { text: <Rich text={t("Copy the **Keystring** and the **Shared secret** into the form below and press **Save and check**.")} /> },
+            { text: <Rich text={t("New Etsy apps have **personal access**: they can read the shops of the Etsy account that made the app. To let other people’s shops connect, ask Etsy for **commercial access** on the app’s page.")} /> },
+          ]}
+        />
+        <KeyForm t={t} provider="etsy" idLabel="Keystring" secretLabel="Shared secret" saved={saved.etsy} />
       </Section>
 
     </div>

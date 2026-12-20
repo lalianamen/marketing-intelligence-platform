@@ -71,6 +71,9 @@ const PROVIDER_ORIGIN: Record<string, Origin> = {
   amazon_seller: "amazon_seller",
   walmart_seller: "walmart_seller",
   mirakl: "mirakl",
+  google_merchant_center: "google_merchant_center",
+  ebay: "ebay",
+  etsy: "etsy",
 };
 
 /** Adds the mart rows into per-metric day sums; real rows win over sample rows per origin. */

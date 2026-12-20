@@ -10,6 +10,8 @@ import { GA4_EDIT_SCOPE, GA4_MANAGE_USERS_SCOPE } from "@/server/connectors/ga4A
 import { GSC_SCOPE } from "@/server/connectors/searchConsole";
 import { GBP_SCOPE } from "@/server/connectors/businessProfile";
 import { createScopes, normalizeSite } from "@/server/connectors/googleCreate";
+import { MERCHANT_SCOPE } from "@/server/connectors/merchantCenter";
+import { isPlatformAdmin } from "@/server/platformKeys";
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 
@@ -27,9 +29,9 @@ export async function GET(request: NextRequest) {
   const companyId = url.searchParams.get("company") ?? "";
   // Search Console sites and Business Profile locations are always discovered after sign-in (no typed ID).
   const account = provider === "google_search_console" || provider === "google_business_profile" ? "" : (url.searchParams.get("account") ?? "").replace(/-/g, "").trim();
-  if (provider !== "ga4" && provider !== "google_ads" && provider !== "google_search_console" && provider !== "google_business_profile") return back("Unknown provider.");
+  if (provider !== "ga4" && provider !== "google_ads" && provider !== "google_search_console" && provider !== "google_business_profile" && provider !== "google_merchant_center") return back("Unknown provider.");
   // The ID is optional: without it, the callback lists the user's accounts.
-  if (account && provider !== "google_search_console" && (provider === "ga4" ? !/^\d{1,20}$/.test(account) : !/^\d{10}$/.test(account))) return back("Please enter a valid account ID.");
+  if (account && provider !== "google_search_console" && (provider === "ga4" || provider === "google_merchant_center" ? !/^\d{1,20}$/.test(account) : !/^\d{10}$/.test(account))) return back("Please enter a valid account ID.");
 
   const db = getPool();
   let workspaceId: string;
@@ -41,7 +43,13 @@ export async function GET(request: NextRequest) {
   // Turning on GA4's BigQuery export for an existing connection asks for more GA4 permissions (ADR 0006).
   // "create": make a new Google Analytics property / Search Console site for the company.
   const rawPurpose = url.searchParams.get("purpose");
-  const purpose = rawPurpose === "ga4_export" ? "ga4_export" : rawPurpose === "create" ? "create" : "connect";
+  // "register_gcp": the platform administrator registers the platform with Google's Merchant API once.
+  const purpose = rawPurpose === "ga4_export" ? "ga4_export" : rawPurpose === "create" ? "create" : rawPurpose === "register_gcp" ? "register_gcp" : "connect";
+  if (purpose === "register_gcp") {
+    const setup = (msg: string) => NextResponse.redirect(new URL(`/app/platform?error=${encodeURIComponent(msg)}#merchant`, cfg.appUrl));
+    if (provider !== "google_merchant_center" || !(await isPlatformAdmin(db, user.id))) return back("Not found, or you do not have access.");
+    if (!account) return setup("Enter the Merchant Center ID first.");
+  }
   let createOptions: { site: string; share_email: string | null } | null = null;
   let loginHint = "";
   if (purpose === "create") {
@@ -87,7 +95,7 @@ export async function GET(request: NextRequest) {
     client_id: cfg.google.clientId!,
     redirect_uri: cfg.google.redirectUri,
     response_type: "code",
-    scope: purpose === "create" ? createScopes(provider as "ga4" | "google_search_console", Boolean(createOptions?.share_email)).join(" ") : purpose === "ga4_export" ? [GA4_SCOPE, GA4_EDIT_SCOPE, GA4_MANAGE_USERS_SCOPE].join(" ") : provider === "ga4" ? GA4_SCOPE : provider === "google_search_console" ? GSC_SCOPE : provider === "google_business_profile" ? GBP_SCOPE : GOOGLE_ADS_SCOPE,
+    scope: provider === "google_merchant_center" ? MERCHANT_SCOPE : purpose === "create" ? createScopes(provider as "ga4" | "google_search_console", Boolean(createOptions?.share_email)).join(" ") : purpose === "ga4_export" ? [GA4_SCOPE, GA4_EDIT_SCOPE, GA4_MANAGE_USERS_SCOPE].join(" ") : provider === "ga4" ? GA4_SCOPE : provider === "google_search_console" ? GSC_SCOPE : provider === "google_business_profile" ? GBP_SCOPE : GOOGLE_ADS_SCOPE,
     access_type: "offline",
     prompt: "consent select_account",
     include_granted_scopes: "false",

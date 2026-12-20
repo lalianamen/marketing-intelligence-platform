@@ -293,6 +293,6 @@ describe("Products page and totals", () => {
 
   it("the products pack lists the marketplaces first", () => {
     const pack = packFor("ecommerce");
-    expect(pack.sources.slice(0, 5).map((s) => s.provider)).toEqual(["amazon_seller", "shopify", "walmart_seller", "mirakl", "woocommerce"]);
+    expect(pack.sources.slice(0, 7).map((s) => s.provider)).toEqual(["amazon_seller", "shopify", "walmart_seller", "ebay", "etsy", "mirakl", "woocommerce"]);
   });
 });

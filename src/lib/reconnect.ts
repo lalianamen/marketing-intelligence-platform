@@ -2,7 +2,7 @@
 // for this company where there is one (Google, Bing, Meta), otherwise to "Add a connector".
 export function reconnectHref(providerId: string, companyId: string, opts: { bingOAuth?: boolean } = {}): string {
   const c = encodeURIComponent(companyId);
-  if (providerId === "ga4" || providerId === "google_search_console" || providerId === "google_ads" || providerId === "google_business_profile") {
+  if (providerId === "ga4" || providerId === "google_search_console" || providerId === "google_ads" || providerId === "google_business_profile" || providerId === "google_merchant_center") {
     return `/api/oauth/google/start?provider=${providerId}&company=${c}`;
   }
   if (providerId === "bing_webmaster") return opts.bingOAuth ? `/api/oauth/bing/start?company=${c}` : "/app/connections/bing";
@@ -17,5 +17,7 @@ export function reconnectHref(providerId: string, companyId: string, opts: { bin
   if (providerId === "amazon_seller") return "/app/connections/amazon";
   if (providerId === "walmart_seller") return "/app/connections/walmart";
   if (providerId === "mirakl") return "/app/connections/mirakl";
+  if (providerId === "ebay") return `/api/oauth/ebay/start?company=${c}`;
+  if (providerId === "etsy") return `/api/oauth/etsy/start?company=${c}`;
   return "/app/connections/new";
 }

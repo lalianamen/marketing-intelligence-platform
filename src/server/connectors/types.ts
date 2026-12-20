@@ -48,6 +48,8 @@ export interface FetchContext {
   companyTimezone: string;
   /** Present only for live connections; decrypted server-side just for this call. */
   credentials?: { refreshToken: string };
+  /** Store a new sign-in when the source hands out a fresh refresh token (Etsy, eBay). */
+  saveCredentials?: (refreshToken: string) => Promise<void>;
   now: Date;
   signal?: AbortSignal;
   /** Per-connection options, e.g. the GA4 groups the user switched on. */
@@ -78,7 +80,7 @@ export interface FetchResult {
 }
 
 export interface Connector {
-  readonly providerId: "ga4" | "google_ads" | "google_search_console" | "microsoft_clarity" | "stripe" | "bing_webmaster" | "meta_ads" | "app_database" | "yelp_ads" | "google_business_profile" | "callrail" | "shopify" | "woocommerce" | "amazon_seller" | "walmart_seller" | "mirakl";
+  readonly providerId: "ga4" | "google_ads" | "google_search_console" | "microsoft_clarity" | "stripe" | "bing_webmaster" | "meta_ads" | "app_database" | "yelp_ads" | "google_business_profile" | "callrail" | "shopify" | "woocommerce" | "amazon_seller" | "walmart_seller" | "mirakl" | "google_merchant_center" | "ebay" | "etsy";
   readonly origin: Origin;
   readonly mode: "live" | "simulated";
   readonly requiredScopes: readonly string[];

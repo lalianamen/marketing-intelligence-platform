@@ -1,7 +1,7 @@
 import { enumerateDates, localDate } from "../../lib/dates";
 import type { NormalizedRow } from "../../lib/model";
 import type { ServerConfig } from "../config";
-import { decryptSecret, redact } from "../crypto";
+import { decryptSecret, encryptSecret, redact } from "../crypto";
 import type { Queryable } from "../db";
 import { connectorFor } from "../connectors/factory";
 import type { FetchLike } from "../connectors/google";
@@ -201,8 +201,16 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
               },
             }
           : undefined;
+      const encKey = deps.cfg.tokenEncryptionKey;
+      const saveCredentials: FetchContext["saveCredentials"] =
+        conn.mode === "live" && encKey
+          ? async (refreshToken) => {
+              await db.query(`update public.connection_secrets set ciphertext = $2, updated_at = now() where connection_id = $1`, [conn.id, encryptSecret(refreshToken, encKey, conn.id)]);
+            }
+          : undefined;
       fetchCtx = {
         state,
+        saveCredentials,
         ga4Export,
         window,
         externalAccountId: conn.external_account_id ?? "",
