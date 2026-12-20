@@ -40,7 +40,7 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
     <div className="space-y-5">
       <div>
         <a href="/app#map" className="text-sm text-brand-700 hover:underline">← {t("Dashboard")}</a>
-        <h1 className="mt-1 text-2xl font-semibold">{t("Google positions by city")}</h1>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Google positions by city")}</h1>
         <p className="text-sm text-gray-600">{t("Where the site stands in Google for chosen searches, asked as if from each city or ZIP code. Results appear on the dashboard map under Data → Google positions.")}</p>
       </div>
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}

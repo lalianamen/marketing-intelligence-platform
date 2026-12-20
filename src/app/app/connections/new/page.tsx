@@ -39,7 +39,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
     <div className="space-y-6">
       <div>
         <a href="/app/connections" className="text-sm text-brand-700 hover:underline">{t("← Connectors")}</a>
-        <h1 className="mt-1 text-2xl font-semibold">{t("Add a connector")}</h1>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Add a connector")}</h1>
         <p className="text-sm text-gray-600">{t("Choose where the data of {name} comes from. You sign in to each with your own account; we never ask for your passwords.", { name: company.name })}</p>
       </div>
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}

@@ -64,7 +64,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{t("Analytics")} — {ctx.company.name}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Analytics")} — {ctx.company.name}</h1>
           <p className="text-sm text-gray-600">{range.from} → {range.to} ({ctx.company.timezone}), {t("compared with the previous period of the same length.")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

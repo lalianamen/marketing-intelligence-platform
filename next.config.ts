@@ -21,6 +21,11 @@ const nextConfig: NextConfig = {
         source: "/app/assistant",
         headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" }],
       },
+      // Installed app: the browser always checks for a new service worker instead of a cached copy.
+      {
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
     ];
   },
 };

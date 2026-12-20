@@ -1,37 +1,107 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { TABS, type TabKey } from "@/lib/tabs";
+import { TABS, TAB_GROUPS, type TabKey } from "@/lib/tabs";
 import { useT } from "./I18nProvider";
+
+// Simple outline icons (24×24, stroke), one per tab.
+const ICON: Record<TabKey, string> = {
+  dashboard: "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z",
+  analytics: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  funnel: "M3 4h18l-7 8v6l-4 2v-8z",
+  assistant: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z",
+  studio: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9.5h.01",
+  connections: "M9 7V3M15 7V3M6 7h12v4a6 6 0 0 1-12 0zM12 17v4",
+  access: "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8",
+  settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+};
+
+export function TabIcon({ tab, className = "h-5 w-5" }: { tab: TabKey; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`} aria-hidden>
+      <path d={ICON[tab]} />
+    </svg>
+  );
+}
 
 /**
  * Two levels: the Companies list (no company menu), and inside a company its
- * own menu with a way back to the list.
+ * own menu with a way back to the list. Wide screens: a sidebar with the menu in
+ * three sections (results · work · setup). Phones: one row of large buttons.
  */
 export function AppNav({ company, tabs }: { company: { name: string } | null; tabs: TabKey[] }) {
   const path = usePathname();
   const t = useT();
-  const onList = path.startsWith("/app/companies") || path.startsWith("/app/account");
+  const onList = path.startsWith("/app/companies") || path.startsWith("/app/account") || path.startsWith("/app/platform");
   if (onList || !company) return null;
+  const visible = TABS.filter((i) => tabs.includes(i.key));
+  const isActive = (href: string) => (href === "/app" ? path === "/app" : path.startsWith(href));
+
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <a href="/app/companies" className="text-sm text-gray-500 hover:text-gray-900">{t("← All companies")}</a>
-      <span className="text-lg font-semibold text-gray-900" data-testid="current-company">{company.name}</span>
-      <nav aria-label={t("Company")} className="flex flex-wrap gap-1">
-        {TABS.filter((i) => tabs.includes(i.key)).map((i) => {
-          const active = i.href === "/app" ? path === "/app" : path.startsWith(i.href);
-          return (
-            <a
-              key={i.href}
-              href={i.href}
-              aria-current={active ? "page" : undefined}
-              className={`rounded-lg px-3 py-2 text-sm font-medium ${active ? "bg-brand-50 text-brand-700" : "text-gray-600 hover:bg-gray-100"}`}
-            >
-              {t(i.label)}
-            </a>
-          );
-        })}
-      </nav>
-    </div>
+    <>
+      {/* Sidebar (wide screens) */}
+      <aside className="hidden w-60 shrink-0 lg:block" data-testid="app-sidebar">
+        <div className="sticky top-4 space-y-5">
+          <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{t("Company")}</p>
+            <p className="mt-1 break-words text-lg font-semibold leading-snug text-gray-900" data-testid="current-company">{company.name}</p>
+            <a href="/app/companies" className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">{t("Switch company")}</a>
+          </div>
+          <nav aria-label={t("Company")} className="space-y-5">
+            {TAB_GROUPS.map((g) => {
+              const items = visible.filter((i) => i.group === g.key);
+              if (items.length === 0) return null;
+              return (
+                <div key={g.key}>
+                  <p className="mb-1.5 px-3 text-xs font-semibold uppercase tracking-wide text-gray-400">{t(g.label)}</p>
+                  <ul className="space-y-1">
+                    {items.map((i) => {
+                      const active = isActive(i.href);
+                      return (
+                        <li key={i.href}>
+                          <a
+                            href={i.href}
+                            title={t(i.hint)}
+                            aria-current={active ? "page" : undefined}
+                            className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium transition ${active ? "bg-brand-600 text-white shadow-sm" : "text-gray-700 hover:bg-white hover:shadow-sm"}`}
+                          >
+                            <TabIcon tab={i.key} />
+                            {t(i.label)}
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
+          </nav>
+        </div>
+      </aside>
+
+      {/* Phones and small screens: company + one scrollable row of large buttons */}
+      <div className="-mx-4 mb-4 border-b border-gray-200 bg-white px-4 pb-3 pt-1 lg:hidden">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="truncate text-lg font-semibold text-gray-900">{company.name}</p>
+          <a href="/app/companies" className="shrink-0 text-sm font-medium text-brand-700">{t("Switch company")}</a>
+        </div>
+        <nav aria-label={t("Company")} className="mt-2 flex gap-2 overflow-x-auto pb-1">
+          {visible.map((i) => {
+            const active = isActive(i.href);
+            return (
+              <a
+                key={i.href}
+                href={i.href}
+                aria-current={active ? "page" : undefined}
+                className={`flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-[15px] font-medium ${active ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-700"}`}
+              >
+                <TabIcon tab={i.key} className="h-[18px] w-[18px]" />
+                {t(i.label)}
+              </a>
+            );
+          })}
+        </nav>
+      </div>
+    </>
   );
 }

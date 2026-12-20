@@ -5,10 +5,10 @@ import { T } from "./I18nProvider";
 
 export function Card({ title, children, actions, className = "" }: { title?: ReactNode; children: ReactNode; actions?: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-xl border border-gray-200 bg-white p-5 shadow-sm ${className}`}>
+    <section className={`rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6 ${className}`}>
       {(title || actions) && (
-        <div className="mb-3 flex items-start justify-between gap-3">
-          {title && <h2 className="text-base font-semibold text-gray-900">{title}</h2>}
+        <div className="mb-4 flex items-start justify-between gap-3">
+          {title && <h2 className="text-lg font-semibold text-gray-900">{title}</h2>}
           {actions}
         </div>
       )}
@@ -54,7 +54,7 @@ export function Button({
     danger: "bg-white text-red-700 ring-1 ring-red-300 hover:bg-red-50",
   }[variant];
   return (
-    <button type={type} name={name} value={value} disabled={disabled} className={`inline-flex items-center justify-center rounded-lg px-3.5 py-2 text-sm font-medium disabled:opacity-50 ${styles}`}>
+    <button type={type} name={name} value={value} disabled={disabled} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-[15px] font-semibold shadow-sm transition disabled:opacity-50 ${styles}`}>
       {children}
     </button>
   );
@@ -63,7 +63,7 @@ export function Button({
 export function LinkButton({ href, children, variant = "primary" }: { href: string; children: ReactNode; variant?: "primary" | "secondary" }) {
   const styles = variant === "primary" ? "bg-brand-600 text-white hover:bg-brand-700" : "bg-white text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50";
   return (
-    <a href={href} className={`inline-flex items-center justify-center rounded-lg px-3.5 py-2 text-sm font-medium ${styles}`}>
+    <a href={href} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-[15px] font-semibold shadow-sm transition ${styles}`}>
       {children}
     </a>
   );
@@ -81,7 +81,7 @@ export function Field({ label, name, type = "text", required, placeholder, defau
 }) {
   return (
     <label className="block">
-      <span className="text-sm font-medium text-gray-800">
+      <span className="text-[15px] font-medium text-gray-800">
         {label} {!required && <span className="font-normal text-gray-500"><T>(optional)</T></span>}
       </span>
       <input
@@ -91,7 +91,7 @@ export function Field({ label, name, type = "text", required, placeholder, defau
         placeholder={placeholder}
         defaultValue={defaultValue}
         autoComplete={autoComplete}
-        className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-brand-500"
+        className="mt-1.5 block min-h-11 w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-[15px] shadow-sm focus:border-brand-500"
       />
       {hint && <span className="mt-1 block text-xs text-gray-500">{hint}</span>}
     </label>
@@ -105,14 +105,14 @@ export function Notice({ tone = "blue", children }: { tone?: "blue" | "amber" | 
     red: "border-red-200 bg-red-50 text-red-900",
     green: "border-green-200 bg-green-50 text-green-900",
   }[tone];
-  return <div role={tone === "red" ? "alert" : "status"} className={`rounded-lg border px-4 py-3 text-sm ${s}`}>{children}</div>;
+  return <div role={tone === "red" ? "alert" : "status"} className={`rounded-xl border px-4 py-3 text-[15px] ${s}`}>{children}</div>;
 }
 
 export function EmptyState({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
-      <h3 className="text-base font-semibold text-gray-900">{title}</h3>
-      <div className="mx-auto mt-2 max-w-xl text-sm text-gray-600">{children}</div>
+    <div className="rounded-2xl border-2 border-dashed border-gray-300 bg-white p-10 text-center">
+      <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
+      <div className="mx-auto mt-2 max-w-xl text-[15px] text-gray-600">{children}</div>
     </div>
   );
 }
@@ -122,5 +122,18 @@ export function SimulatedBanner({ what }: { what: string }) {
     <Notice tone="amber">
       <strong><T>SIMULATED — sample data.</T></strong> {what} <T>These numbers are generated for demonstration and are not your real business results.</T>
     </Notice>
+  );
+}
+
+/** Top of every page: big title, one plain sentence of what the page is for, and the main buttons on the right. */
+export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0">
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{title}</h1>
+        {subtitle && <p className="mt-1 text-[15px] text-gray-600">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
   );
 }

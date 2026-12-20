@@ -38,7 +38,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">{t("Access")}</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Access")}</h1>
         <p className="text-sm text-gray-600">{t("Invite your client or a teammate to {company} and choose which tabs they see. Your other companies stay hidden from them.", { company: company.name })}</p>
       </div>
       {sp.invited && <Notice tone="green">{t("Invitation saved for {email}. They get access when they sign in or sign up with this email.", { email: sp.invited })}</Notice>}

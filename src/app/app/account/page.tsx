@@ -47,7 +47,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     <div className="space-y-6">
       <div>
         <a href="/app/companies" className="text-sm text-brand-700 hover:underline">{t("← All companies")}</a>
-        <h1 className="mt-1 text-2xl font-semibold">{t("Account settings")}</h1>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Account settings")}</h1>
       </div>
       {sp.saved && <Notice tone="green">{t("Saved.")}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}

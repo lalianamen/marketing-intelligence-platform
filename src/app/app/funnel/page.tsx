@@ -35,7 +35,7 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
   if (!conn || !cfg.tokenEncryptionKey) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-semibold">{t("Funnel")}</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Funnel")}</h1>
         <EmptyState title={t("See every step from first visit to payment")}>
           {t("Connect your Supabase project once. The platform then shows where people came from, which steps they took and who paid.")}
           {ctx.access === "manage" && <div className="mt-4"><LinkButton href="/app/connections/app-database">{t("Connect Supabase")}</LinkButton></div>}
@@ -79,7 +79,7 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{t("Funnel")}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Funnel")}</h1>
           <p className="text-sm text-gray-600">
             {t("People who first came in this period, by where they came from, and how far they got. Live from your Supabase project.")}
           </p>

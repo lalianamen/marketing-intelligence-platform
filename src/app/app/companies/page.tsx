@@ -28,7 +28,7 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{t("Companies")}</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Companies")}</h1>
         {canCreate && <LinkButton href="/app/companies/new">{t("+ Add company")}</LinkButton>}
       </div>
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}

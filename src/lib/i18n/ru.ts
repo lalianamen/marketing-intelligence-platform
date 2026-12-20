@@ -2422,4 +2422,18 @@ export const ru: Dictionary = {
   "Jobs sold": "Продано заказов",
   "Cost per job": "Цена заказа",
   "Leads per week: Google Local Services and Yelp": "Заявки по неделям: Google Local Services и Yelp",
+  // Simpler layout: sidebar sections and tab hints (2026-12-20)
+  "Work": "Работа",
+  "Setup": "Настройка",
+  "Switch company": "Сменить компанию",
+  "The main numbers on one screen": "Главные цифры на одном экране",
+  "Charts and tables from every source": "Графики и таблицы по всем источникам",
+  "Where people drop off on the way to buying": "Где люди отваливаются по пути к покупке",
+  "Ask AI about your numbers": "Спросите ИИ о своих цифрах",
+  "Photos and videos: post and advertise": "Фото и видео: публикации и реклама",
+  "Connect ads, analytics and payments": "Подключение рекламы, аналитики и платежей",
+  "Who sees this company and which tabs": "Кто видит компанию и какие вкладки",
+  "Company name, business type, clearing data": "Название, тип бизнеса, очистка данных",
+  "Install app": "Установить приложение",
+  "In Safari, tap Share (the square with an arrow), then “Add to Home Screen”.": "В Safari нажмите «Поделиться» (квадрат со стрелкой), затем «На экран „Домой“».",
 };

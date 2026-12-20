@@ -38,7 +38,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{t("Connectors")}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Connectors")}</h1>
           <p className="text-sm text-gray-600">{t("Connected sources update automatically every night ({tz}).", { tz: company.timezone })}</p>
         </div>
         {canManage ? <LinkButton href="/app/connections/new">{t("+ Add connector")}</LinkButton> : <span className="text-xs text-gray-500">{t("View-only access")}</span>}
