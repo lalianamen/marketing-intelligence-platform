@@ -64,7 +64,8 @@ const STEP_NAMES: Record<string, string> = {
 
 let nextId = 1;
 
-export function AssistantChat({ companyId, companyName, providers }: { companyId: string; companyName: string; providers: ChatProvider[] }) {
+/** examples: ready questions of the company's business pack (English texts, translated here). */
+export function AssistantChat({ companyId, companyName, providers, examples }: { companyId: string; companyName: string; providers: ChatProvider[]; examples?: string[] }) {
   const [lists, setLists] = useState<Partial<Record<ProviderId, { models: ModelOption[]; defaultModel: string; warning?: string }>>>(() =>
     Object.fromEntries(providers.map((p) => [p.id, { models: p.models, defaultModel: p.defaultModel }])),
   );
@@ -445,7 +446,7 @@ export function AssistantChat({ companyId, companyName, providers }: { companyId
           <div className="space-y-3">
             <p className="text-sm text-gray-600">{t("Ask anything about the visits, search, sales, ads or funnel of {name}. For example:", { name: companyName })}</p>
             <div className="flex flex-wrap gap-2">
-              {EXAMPLES.map((e) => (
+              {(examples?.length ? [...examples, EXAMPLES[3]!] : EXAMPLES).map((e) => (
                 <button key={e} type="button" onClick={() => ask(t(e))} className="rounded-full bg-brand-50 px-3 py-1.5 text-left text-sm text-brand-700 hover:bg-brand-100">{t(e)}</button>
               ))}
             </div>

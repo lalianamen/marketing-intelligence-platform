@@ -1,4 +1,6 @@
 import type { ToolDef } from "./tools";
+import { packFor } from "../../lib/packs";
+import { profileFor } from "../../lib/businessTypes";
 
 // Provider-neutral shape of one Assistant turn. Each provider adapter (Claude now; OpenAI,
 // Gemini later) turns the person's question plus the earlier conversation into an answer,
@@ -99,11 +101,13 @@ export function firstUserContent(company: { name: string; website: string | null
   const facts = [
     `Company: ${company.name}`,
     company.website ? `Website: ${company.website}` : null,
-    company.business_type ? `Business type: ${company.business_type}` : null,
+    company.business_type ? `Business type: ${packFor(company.business_type).label} / ${profileFor(company.business_type).label}` : null,
     `Time zone: ${company.timezone}`,
     `Today: ${today} (data is usually complete up to yesterday)`,
   ].filter(Boolean);
-  return `${facts.join("\n")}\n\nQuestion: ${question}`;
+  const notes = company.business_type ? packFor(company.business_type).assistantNotes : [];
+  const about = notes.length ? `\n\nAbout this kind of business:\n${notes.map((n) => `- ${n}`).join("\n")}` : "";
+  return `${facts.join("\n")}${about}\n\nQuestion: ${question}`;
 }
 
 export const MAX_QUESTION_CHARS = 20000;

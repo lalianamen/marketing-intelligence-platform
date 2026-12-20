@@ -2,7 +2,8 @@ import { getCompanyContext } from "@/server/appContext";
 import { Button, Card, Field, Notice } from "@/components/ui";
 import { updateCompanyAction } from "../actions";
 import { DeleteCompanyButton } from "@/components/DeleteCompanyButton";
-import { BUSINESS_PROFILES, BUSINESS_TYPES } from "@/lib/businessTypes";
+import { BUSINESS_PROFILES } from "@/lib/businessTypes";
+import { PACKS } from "@/lib/packs";
 import { getT } from "@/server/i18n";
 
 export default async function CompanySettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; cleared?: string }> }) {
@@ -28,9 +29,13 @@ export default async function CompanySettingsPage({ searchParams }: { searchPara
             <label className="block">
               <span className="text-sm font-medium text-gray-800">{t("Business type")}</span>
               <select name="business_type" defaultValue={ctx.company.business_type} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
-                {BUSINESS_TYPES.map((bt) => <option key={bt} value={bt}>{t(BUSINESS_PROFILES[bt].label)}</option>)}
+                {PACKS.map((pack) => (
+                  <optgroup key={pack.id} label={t(pack.label)}>
+                    {pack.types.map((bt) => <option key={bt} value={bt}>{t(BUSINESS_PROFILES[bt].label)}</option>)}
+                  </optgroup>
+                ))}
               </select>
-              <span className="mt-1 block text-xs text-gray-500">{t("Changing it never deletes data; it only changes suggestions.")}</span>
+              <span className="mt-1 block text-xs text-gray-500">{t("Changing it never deletes data; it only changes suggestions. A dashboard already set up stays as it is (on the dashboard, “Back to standard widgets” brings the new direction's widgets).")}</span>
             </label>
             <p className="text-xs text-gray-500">{t("Time zone: {tz}. Nightly updates run at 06:00 local time plus a short buffer per source.", { tz: ctx.company.timezone })}</p>
             <Button variant="secondary">{t("Save")}</Button>

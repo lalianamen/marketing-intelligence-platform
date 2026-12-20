@@ -14,6 +14,8 @@ import { asNews } from "@/lib/appDbNews";
 import { loadChecks } from "@/server/checks/view";
 import { DataCheck } from "@/components/DataCheck";
 import { bingOAuthConfigured, loadConfig } from "@/server/config";
+import { PackChecklist } from "@/components/PackChecklist";
+import { packFor } from "@/lib/packs";
 
 
 export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ reload?: string; error?: string; imported?: string; sample?: string; queued?: string; oauth?: string; connected?: string; deleted?: string }> }) {
@@ -51,6 +53,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
       {sp.connected && <Notice tone="green">{t("Connected: {name}. The first import is running — numbers appear on the dashboard in a minute or two.", { name: sp.connected })}</Notice>}
       {space.status !== "ready" && <Notice tone="blue">{t("This company's data space is still being prepared ({status}). You can add data once it is ready.", { status: t(space.status) })}</Notice>}
       <AutoRefresh active={running || space.status === "pending" || space.status === "preparing"} />
+      <PackChecklist pack={packFor(company.business_type)} connections={connections} canManage={canManage} t={t} />
 
       {ctx.tabs.includes("studio") && (
         <Notice tone="blue">
