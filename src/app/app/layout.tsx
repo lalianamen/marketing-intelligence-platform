@@ -6,6 +6,7 @@ import { getPool } from "@/server/db";
 import { isPlatformAdmin } from "@/server/platformKeys";
 import { getT } from "@/server/i18n";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { InstallAppButton } from "@/components/InstallApp";
 import { stopPreviewAction } from "./access/actions";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +45,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </div>
       )}
       <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
-      <footer className="mx-auto max-w-7xl px-4 pb-8 text-xs text-gray-400">{t("Phase 1 · early access")}</footer>
+      <footer className="mx-auto flex max-w-7xl flex-wrap gap-x-3 px-4 pb-8 text-xs text-gray-400">
+        <span>{t("Phase 1 · early access")}</span>
+        <InstallAppButton />
+      </footer>
     </div>
   );
 }
