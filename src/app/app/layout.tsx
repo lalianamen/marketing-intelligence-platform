@@ -6,6 +6,7 @@ import { getPool } from "@/server/db";
 import { isPlatformAdmin } from "@/server/platformKeys";
 import { getT } from "@/server/i18n";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { InstallAppButton } from "@/components/InstallApp";
 import { stopPreviewAction } from "./access/actions";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +43,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       )}
       <div className="mx-auto flex max-w-[90rem] flex-col px-4 lg:flex-row lg:gap-8 lg:py-6">
         <AppNav company={ctx.company ? { name: ctx.company.name } : null} tabs={ctx.tabs} />
-        <main className="min-w-0 flex-1 pb-10 pt-2 lg:pt-0">{children}</main>
+        <div className="min-w-0 flex-1">
+          <main className="pb-6 pt-2 lg:pt-0">{children}</main>
+          <footer className="flex flex-wrap gap-x-3 pb-8 text-xs text-gray-400">
+            <span>{t("Phase 1 · early access")}</span>
+            <InstallAppButton />
+          </footer>
+        </div>
       </div>
     </div>
   );

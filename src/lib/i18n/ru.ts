@@ -2381,4 +2381,6 @@ export const ru: Dictionary = {
   "Connect ads, analytics and payments": "Подключение рекламы, аналитики и платежей",
   "Who sees this company and which tabs": "Кто видит компанию и какие вкладки",
   "Company name, business type, clearing data": "Название, тип бизнеса, очистка данных",
+  "Install app": "Установить приложение",
+  "In Safari, tap Share (the square with an arrow), then “Add to Home Screen”.": "В Safari нажмите «Поделиться» (квадрат со стрелкой), затем «На экран „Домой“».",
 };
