@@ -8,7 +8,9 @@ import type { BusinessPack } from "./types";
 
 const q = (title: string, expr: string): Omit<Block, "id"> => ({ type: "metric", title, series: [{ expr }], chart: "number", grain: "day", compare: true, width: "quarter" });
 
+// Zones first: a local business lives by its area (owner, 2026-12-20).
 const DASHBOARD: Omit<Block, "id">[] = [
+  { type: "zones", title: "Zones: ads, leads, calls, Google", series: [], chart: "number", grain: "day", compare: false, width: "full" },
   { type: "hero", title: "Spent on ads → money back", series: [{ expr: "x.ad_spend" }, { expr: "x.revenue" }], chart: "number", grain: "day", compare: true, width: "full" },
   q("Leads and calls", "x.leads"),
   q("Cost per lead", "x.cost_per_lead"),
@@ -16,10 +18,8 @@ const DASHBOARD: Omit<Block, "id">[] = [
   q("Cost per job", "x.cost_per_sale"),
   { type: "metric", title: "Leads per week: Google Local Services and Yelp", series: [{ expr: "gads.lsa_leads" }, { expr: "yelp.leads" }], chart: "columns", grain: "week", compare: false, width: "half" },
   { type: "metric", title: "Spent and got back per week", series: [{ expr: "x.ad_spend" }, { expr: "x.revenue" }], chart: "columns", grain: "week", compare: false, width: "half" },
-  { type: "reach", title: "Reach map", series: [], chart: "number", grain: "day", compare: false, width: "full" },
   { type: "sources", title: "Where the money came from", series: [], chart: "table", grain: "day", compare: false, width: "half" },
   { type: "note", title: "What we did this month", series: [], chart: "number", grain: "day", compare: false, width: "half", text: "" },
-  { type: "map", title: "Activity map", series: [], chart: "number", grain: "day", compare: false, width: "full" },
 ];
 
 export const LOCAL_PACK: BusinessPack = {

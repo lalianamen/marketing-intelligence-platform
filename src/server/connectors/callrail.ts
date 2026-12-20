@@ -53,6 +53,32 @@ interface Call {
   source?: string | null;
   source_name?: string | null;
   first_call?: boolean;
+  /** Where the caller's phone number is registered (CallRail default fields). */
+  customer_city?: string | null;
+  customer_state?: string | null;
+  customer_country?: string | null;
+}
+
+/** Day × caller's city × source: calls and missed calls (for the zones map). No number, no name. */
+export function countCallsByPlace(calls: Call[], from: string, to: string): { date: string; country: string; region: string; city: string; source: string; calls: number; missed: number }[] {
+  const out = new Map<string, { date: string; country: string; region: string; city: string; source: string; calls: number; missed: number }>();
+  for (const c of calls) {
+    if (c.direction && c.direction !== "inbound") continue;
+    const date = (c.start_time ?? "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < from || date > to) continue;
+    const city = (c.customer_city ?? "").trim().slice(0, 80);
+    const region = (c.customer_state ?? "").trim().slice(0, 40);
+    if (!city && !region) continue;
+    const cc = (c.customer_country ?? "").trim().toUpperCase();
+    const country = !cc || cc === "US" || cc === "USA" ? "United States" : cc === "CA" || cc === "CAN" ? "Canada" : cc.slice(0, 40);
+    const source = (c.source || c.source_name || "Unknown").slice(0, 120);
+    const key = [date, country, region, city.toLowerCase(), source.toLowerCase()].join("|");
+    const d = out.get(key) ?? { date, country, region, city, source, calls: 0, missed: 0 };
+    d.calls++;
+    if (!c.answered) d.missed++;
+    out.set(key, d);
+  }
+  return [...out.values()];
 }
 
 /** Day × source counts. Outbound calls are not leads and are skipped. */
@@ -150,6 +176,23 @@ export class CallRailConnector implements Connector {
           talk_seconds: d.seconds,
           average_seconds: d.calls ? Math.round(d.seconds / d.calls) : null,
         },
+      });
+    }
+    // The zones map's own small set: calls by the caller's city. Not counted on the dashboard.
+    for (const g of countCallsByPlace(calls, ctx.window.from, ctx.window.to)) {
+      records.push({
+        date: g.date,
+        account_id: ctx.externalAccountId,
+        account_name: null,
+        campaign_id: g.source.toLowerCase(),
+        campaign_name: g.source,
+        currency: null,
+        timezone: ctx.companyTimezone,
+        metrics: { impressions: null, clicks: null, spend: null, sessions: null, conversions: null, conversion_type: null, leads: null, attributed_revenue: null, billed_revenue: null },
+        raw: { date: g.date, country: g.country, region: g.region, city: g.city, campaign_name: g.source, calls: g.calls, missed: g.missed },
+        role: "table",
+        rawSource: "callrail_geo",
+        rawKey: `geo\u001f${g.country}\u001f${g.region}\u001f${g.city.toLowerCase()}`,
       });
     }
     return { records, apiCalls, complete, notes };

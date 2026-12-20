@@ -372,6 +372,9 @@ business's numbers. No scraping, no review texts (Yelp's API terms forbid storin
   companies, the user picks one (`ACCOUNT/COMPANY`). `GET /v3/a/{account}/calls.json` with `start_date`, `end_date`,
   `time_zone` (the company's), `per_page=250`, `fields=source,source_name,first_call`. Names, phone numbers and
   recordings are never read or stored. Lookback 2 days, finalization 1 day. A wrong key = "sign in again".
+- Zones map: also counts calls per day × caller's city (`customer_city` / `customer_state`, where the number is
+  registered) × source into its own set `callrail_geo` (not counted on the dashboard). Google Ads does the same with
+  `user_location_view` + `segments.geo_target_city` → `google_ads_geo` (names from `geo_target_constant`).
 
 ## Automatic data checks (every live connector)
 

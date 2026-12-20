@@ -25,6 +25,8 @@ import {
   KIND_SOURCES,
   totalsByPlace,
   rollUpRegions,
+  zoneTable,
+  ZONE_VERDICT,
   type ReachMapKind,
   type ReachPlace,
   type ReachSource,
@@ -58,6 +60,11 @@ const COLOR: Record<ReachMetric, string> = {
   rankN: "#64748b",
   mapsW: "#64748b",
   mapsN: "#64748b",
+  gadsClicks: "#2563eb",
+  gadsSpend: "#db2777",
+  gadsConv: "#ea580c",
+  calls: "#16a34a",
+  missedCalls: "#dc2626",
 };
 
 /** A place as an ad audience: ZIP or "City, ST" for position checks, else "City, State" / state / country. */
@@ -74,7 +81,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
   const has = (m: (typeof REACH_METRICS)[number]) => own.includes(m.src) && data.rows.some((r) => r.src === m.src && (r.m[AVERAGE_METRICS[m.id] ?? m.id] ?? 0) > 0);
   const allAvailable = REACH_METRICS.filter(has);
   // The reach map always offers Google positions by city first (with a status while there are none yet).
-  const sources = own.map((id) => REACH_SOURCES.find((s) => s.id === id)!).filter((s) => (kind === "reach" && s.id === "rank") || allAvailable.some((m) => m.src === s.id));
+  const sources = own.map((id) => REACH_SOURCES.find((s) => s.id === id)!).filter((s) => (kind !== "activity" && s.id === "rank") || allAvailable.some((m) => m.src === s.id));
   const [src, setSrc] = useState<ReachSource>(sources[0]?.id ?? own[0]!);
   const available = allAvailable.filter((m) => m.src === src);
   const fallback = REACH_METRICS.filter((m) => m.src === src && !["posW", "rankW", "rankN", "mapsW", "mapsN"].includes(m.id)).slice(0, 1);
@@ -249,7 +256,8 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
   const ga4Off = data.ga4 && !data.ga4.hasData;
   const filtered = Boolean(f.country || f.region || f.city || f.campaign || f.lang);
 
-  const offerMapSet = kind === "activity" && data.ga4 && !data.ga4.mapSet;
+  const offerMapSet = kind !== "reach" && data.ga4 && !data.ga4.mapSet;
+  const zones = useMemo(() => (kind === "zones" ? zoneTable(data, { country: f.country, region: f.region }) : []), [kind, data, f.country, f.region]);
 
   return (
     <div className="space-y-3" data-testid="reach-map">
@@ -279,7 +287,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
             </select>
           </label>
         )}
-        {kind === "reach" && data.rank !== undefined && (
+        {kind !== "activity" && data.rank !== undefined && (
           <a href="/app/rank" className="text-brand-700 hover:underline" data-testid="map-rank-setup">
             {data.rank?.configured ? t("Google position settings") : t("Set up Google positions")}
           </a>
@@ -346,7 +354,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
       <div className="grid gap-3 lg:grid-cols-3">
         <div className="relative lg:col-span-2">
           <style>{".reach-tiles{filter:grayscale(1) brightness(1.06) contrast(.9)}"}</style>
-          <div ref={mapEl} style={{ height }} className="z-0 w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-100" aria-label={t(kind === "reach" ? "Reach map" : "Activity map")} />
+          <div ref={mapEl} style={{ height }} className="z-0 w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-100" aria-label={t(kind === "reach" ? "Reach map" : kind === "zones" ? "Zones" : "Activity map")} />
           {src === "ga4" && list.length > 0 && list.every((p) => p.place.precision === "country") && (
             <div className="pointer-events-none absolute inset-x-0 top-2 z-[500] flex justify-center px-12" data-testid="map-country-only">
               <p className="rounded-lg bg-white/95 px-3 py-2 text-center text-xs text-gray-700 shadow">
@@ -456,7 +464,60 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
         </div>
       </div>
 
+      {kind === "zones" && (
+        <div className="overflow-x-auto" data-testid="zones-table">
+          <p className="mb-1 text-sm font-medium text-gray-800">{t("Zones: ads, leads, calls and your place in Google, by city")}</p>
+          {zones.length === 0 ? (
+            <p className="text-sm text-gray-500">{t("No city data yet. It appears when Google Ads, GA4 map data, CallRail or Google positions by ZIP have data for the period.")}</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-gray-500">
+                  <th className="py-1 pr-2 font-medium">{t("City")}</th>
+                  <th className="py-1 pr-2 text-right font-medium">{t("Google Ads spend")}</th>
+                  <th className="py-1 pr-2 text-right font-medium">{t("Google Ads clicks")}</th>
+                  <th className="py-1 pr-2 text-right font-medium">{t("Leads from the site")}</th>
+                  <th className="py-1 pr-2 text-right font-medium">{t("Calls")}</th>
+                  <th className="py-1 pr-2 text-right font-medium">{t("Place in Google")}</th>
+                  <th className="py-1 pr-2 font-medium">{t("What to do")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {zones.slice(0, 40).map((z) => {
+                  const v = ZONE_VERDICT[z.verdict];
+                  const tone = { green: "text-green-700", red: "text-red-700", amber: "text-amber-700", gray: "text-gray-400" }[v.tone];
+                  return (
+                    <tr key={z.label} className="border-t border-gray-100" data-testid="zone-row">
+                      <td className="py-1 pr-2">{z.label}</td>
+                      <td className="py-1 pr-2 text-right tabular-nums">{z.spend ? fmtMoney(z.spend, data.currency) : "—"}</td>
+                      <td className="py-1 pr-2 text-right tabular-nums">{z.adClicks ? fmtInt(z.adClicks) : "—"}</td>
+                      <td className="py-1 pr-2 text-right tabular-nums">{z.leads ? fmtInt(z.leads) : "—"}</td>
+                      <td className="py-1 pr-2 text-right tabular-nums">{z.calls ? fmtInt(z.calls) : "—"}</td>
+                      <td className="py-1 pr-2 text-right tabular-nums">
+                        {z.rank === null ? "—" : (
+                          <span className="rounded px-1.5 py-0.5 text-white" style={{ background: heatColor(goodness("rankPos", z.rank, 0)) }}>{z.rank > 10 ? "10+" : fmtNumber(z.rank, 1)}</span>
+                        )}
+                      </td>
+                      <td className={`py-1 pr-2 ${tone}`}>
+                        {t(v.text)}
+                        {(z.verdict === "raise" || z.verdict === "untapped") && (
+                          <> · <a className="text-brand-700 hover:underline" href={`/app/studio?where=${encodeURIComponent(z.adQuery ?? z.label)}`}>{t("Advertise here")}</a></>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
       <div className="space-y-1 text-xs text-gray-500">
+        {kind === "zones" && !data.gads && <p>{t("Connect Google Ads to see where your ads reach people, by city.")}</p>}
+        {kind === "zones" && !data.callrail && <p>{t("Connect CallRail to see which cities calls come from.")}</p>}
+        {kind === "zones" && !data.rank?.configured && <p>{t("Set up Google positions by ZIP around your business to see where you are at the top.")}</p>}
+        {kind === "zones" && <p>{t("Calls are placed by where the caller's phone number is registered, so a few may show a far-away city.")}</p>}
         {kind === "activity" && ga4Off && !offerMapSet && (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900" data-testid="map-enable-location">
             {t("Location is switched on in GA4. The map fills in after the next load, or reload past days on the connector page.")}{" "}

@@ -32,8 +32,9 @@ describe("business packs", () => {
     expect(sanitizeBlocks(local.map((b, i) => ({ ...b, id: `blk${i}x` })))).toHaveLength(local.length); // every widget survives cleaning
     expect(dashboardTemplate("digital_products")).toEqual(dashboardTemplate());
     // the template is a copy: changing it does not change the pack
-    dashboardTemplate("local_service")[0]!.series[0]!.expr = "changed";
-    expect(dashboardTemplate("local_service")[0]!.series[0]!.expr).toBe("x.ad_spend");
+    expect(local[0]!.type).toBe("zones"); // a local business sees its zones first
+    dashboardTemplate("local_service")[1]!.series[0]!.expr = "changed";
+    expect(dashboardTemplate("local_service")[1]!.series[0]!.expr).toBe("x.ad_spend");
   });
 
   it("Local Services leads count as leads", () => {
@@ -126,7 +127,8 @@ describe("Google Ads: Local Services leads", () => {
             ],
           },
         ]),
-      );
+      )
+      .mockResolvedValueOnce(json(200, [{ results: [] }])) // ads by city: none;
     const c = new GoogleAdsConnector({ clientId: "id", clientSecret: "s", apiVersion: "v26", fetch: f });
     const out = await c.fetchDaily(ctx);
     const lsa1 = out.records.find((r) => r.campaign_id === "77" && r.date === "2026-11-01")!;
@@ -138,14 +140,15 @@ describe("Google Ads: Local Services leads", () => {
     expect(lsa2).toMatchObject({ account_name: "Cool Air", currency: "USD" });
     expect(search.metrics.leads).toBeNull(); // not an LSA campaign: leads are not tracked there
     expect(out.notes).toEqual([]);
-    expect(f).toHaveBeenCalledTimes(3);
+    expect(f).toHaveBeenCalledTimes(4);
   });
 
   it("no LSA campaign: no second query", async () => {
-    const f = vi.fn().mockResolvedValueOnce(token()).mockResolvedValueOnce(json(200, [{ results: [{ segments: { date: "2026-11-01" }, customer, campaign: { id: "5", name: "Search", advertisingChannelType: "SEARCH" }, metrics: {} }] }]));
+    const f = vi.fn().mockResolvedValueOnce(token()).mockResolvedValueOnce(json(200, [{ results: [{ segments: { date: "2026-11-01" }, customer, campaign: { id: "5", name: "Search", advertisingChannelType: "SEARCH" }, metrics: {} }] }]))
+      .mockResolvedValueOnce(json(200, [{ results: [] }]));
     const c = new GoogleAdsConnector({ clientId: "id", clientSecret: "s", apiVersion: "v26", fetch: f });
     await c.fetchDaily(ctx);
-    expect(f).toHaveBeenCalledTimes(2);
+    expect(f).toHaveBeenCalledTimes(3); // campaigns + ads by city, no LSA query
   });
 
   it("a failing leads query keeps the ad numbers and leaves a note", async () => {
@@ -153,7 +156,8 @@ describe("Google Ads: Local Services leads", () => {
       .fn()
       .mockResolvedValueOnce(token())
       .mockResolvedValueOnce(json(200, [{ results: [{ segments: { date: "2026-11-01" }, customer, campaign: { id: "77", name: "LSA", advertisingChannelType: "LOCAL_SERVICES" }, metrics: { costMicros: "5000000" } }] }]))
-      .mockResolvedValueOnce(json(400, { error: { status: "INVALID_ARGUMENT", message: "bad query" } }));
+      .mockResolvedValueOnce(json(400, { error: { status: "INVALID_ARGUMENT", message: "bad query" } }))
+      .mockResolvedValueOnce(json(200, [{ results: [] }]));
     const c = new GoogleAdsConnector({ clientId: "id", clientSecret: "s", apiVersion: "v26", fetch: f });
     const out = await c.fetchDaily(ctx);
     expect(out.records[0]!.metrics.spend).toBe(5);

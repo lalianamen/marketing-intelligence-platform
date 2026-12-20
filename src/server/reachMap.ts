@@ -38,18 +38,27 @@ export async function loadReachMap(
   const conns = (
     await db.query<{ id: string; provider_id: string; settings: unknown }>(
       `select id, provider_id, settings from public.company_connections
-        where company_id = $1 and status <> 'disconnected' and provider_id in ('ga4', 'meta_ads', 'google_search_console')`,
+        where company_id = $1 and status <> 'disconnected' and provider_id in ('ga4', 'meta_ads', 'google_search_console', 'google_ads', 'callrail')`,
       [companyId],
     )
   ).rows;
   const ga4 = conns.filter((c) => c.provider_id === "ga4");
   const meta = conns.filter((c) => c.provider_id === "meta_ads");
   const gsc = conns.filter((c) => c.provider_id === "google_search_console");
+  const gads = conns.filter((c) => c.provider_id === "google_ads");
+  const callrail = conns.filter((c) => c.provider_id === "callrail");
 
-  const [ga4Runs, metaRuns, gscRuns] = await Promise.all([runIds(db, ga4.map((c) => c.id)), runIds(db, meta.map((c) => c.id)), runIds(db, gsc.map((c) => c.id))]);
+  const [ga4Runs, metaRuns, gscRuns, gadsRuns, callRuns] = await Promise.all([
+    runIds(db, ga4.map((c) => c.id)),
+    runIds(db, meta.map((c) => c.id)),
+    runIds(db, gsc.map((c) => c.id)),
+    runIds(db, gads.map((c) => c.id)),
+    runIds(db, callrail.map((c) => c.id)),
+  ]);
   // All three warehouse reads at once (each BigQuery query takes seconds).
   const mapSet = ga4.some((c) => (c.settings as { ga4_map?: boolean } | null)?.ga4_map === true);
-  const [mapRows, ga4TableRows, metaRows, gscRows, daily, tracker, ranks] = await Promise.all([
+  const none = Promise.resolve([] as Awaited<ReturnType<typeof wh.rawGroupSums>>);
+  const [mapRows, ga4TableRows, metaRows, gscRows, daily, tracker, ranks, gadsRows, callRows] = await Promise.all([
     // The map's own GA4 set (every day, whatever the table holds); the table's rows as a fallback.
     wh.rawGroupSums(ref, {
       syncRunIds: ga4Runs,
@@ -88,6 +97,14 @@ export async function loadReachMap(
     wh.queryDaily(ref, range),
     getTracker(db, companyId),
     latestRanks(db, companyId, range),
+    // Google Ads by the city people were in (the connector's own small set "google_ads_geo").
+    gadsRuns.length
+      ? wh.rawGroupSums(ref, { syncRunIds: gadsRuns, source: "google_ads_geo", range, dims: ["country", "region", "city", "campaign_name"], sums: ["clicks", "spend", "conversions"], limit: MAX_ROWS })
+      : none,
+    // CallRail calls by the caller's city ("callrail_geo").
+    callRuns.length
+      ? wh.rawGroupSums(ref, { syncRunIds: callRuns, source: "callrail_geo", range, dims: ["country", "region", "city", "campaign_name"], sums: ["calls", "missed"], limit: MAX_ROWS })
+      : none,
   ]);
   const ga4Rows = mapRows.length ? mapRows : ga4TableRows;
 
@@ -133,6 +150,22 @@ export async function loadReachMap(
     const p = placeFor(country, "", "");
     if (p === null) continue;
     rows.push({ p, src: "meta", campaign: campaign || "", m: { adClicks: clicks, impressions, spend, leads, adPurchases: purchases, adRevenue: purchaseValue } });
+  }
+
+  for (const r of gadsRows) {
+    const [country, region, city, campaign] = r.keys as [string, string, string, string];
+    const [clicks, spend, conversions] = r.values as [number, number, number];
+    const p = placeFor(country, region, city);
+    if (p === null) continue;
+    rows.push({ p, src: "gads", campaign: campaign || "", m: { gadsClicks: clicks, gadsSpend: spend, gadsConv: conversions } });
+  }
+  for (const r of callRows) {
+    const [country, region, city, source] = r.keys as [string, string, string, string];
+    const [calls, missed] = r.values as [number, number];
+    // CallRail gives the state as two letters (CA); places are named by the full state name.
+    const p = placeFor(country || "United States", STATES[region] ?? region, city);
+    if (p === null) continue;
+    rows.push({ p, src: "calls", campaign: source || "", m: { calls, missedCalls: missed } });
   }
 
   let placedGsc = 0;
@@ -196,6 +229,8 @@ export async function loadReachMap(
     ga4: ga4.length
       ? { connectionId: ga4[0]!.id, locationOn: mapSet || ga4.some((c) => hasCols(c, ["country", "region", "city"])), mapSet, hasData: placedGa4 > 0, unplacedVisits: unplacedGa4 }
       : null,
+    gads: gads.length ? { connectionId: gads[0]!.id, hasData: gadsRows.length > 0 } : null,
+    callrail: callrail.length ? { connectionId: callrail[0]!.id, hasData: callRows.length > 0 } : null,
     meta: meta.length ? { connectionId: meta[0]!.id, locationOn: meta.some((c) => hasCols(c, ["country"])), hasData: metaRows.length > 0 } : null,
     rank: { configured: Boolean(tracker), pending: ranks.pending, lastChecked, keySaved: Boolean(tracker?.keySaved), enabled: Boolean(tracker?.enabled) },
     gsc: gsc.length ? { connectionId: gsc[0]!.id, locationOn: gsc.some((c) => hasCols(c, ["country"])), hasData: placedGsc > 0 } : null,
