@@ -47,6 +47,16 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
       </div>
     </Card>
   );
+  // Sign-in buttons that need the platform's own app (Platform setup): until it is saved, say so.
+  const button = (provider: string, title: string, text: string, href: string, label: string, hint: string, ready: boolean) => (
+    <Card key={provider} title={title} actions={state(provider)}>
+      <p className="text-sm text-gray-600">{text}</p>
+      <div className="mt-4">
+        {ready ? <LinkButton href={href}>{label}</LinkButton> : <p className="text-sm text-amber-800">{t("Not switched on yet: the platform administrator sets it up once on the Platform setup page.")}</p>}
+        <p className="mt-2 text-xs text-gray-500">{hint}</p>
+      </div>
+    </Card>
+  );
   const stores = (
     <section className="space-y-3" data-testid="store-connectors">
       <div>
@@ -59,7 +69,10 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
         {store("walmart_seller", "Walmart", t("Your Walmart.com marketplace orders and products per day."), "/app/connections/walmart", t("Connect Walmart"), t("Client ID and Secret from Seller Center → API Key Management."))}
         {store("mirakl", t("Home Depot, Lowe's, Best Buy, Macy's…"), t("Retailer marketplaces that run on Mirakl: orders and products per day. Connect each one you sell on."), "/app/connections/mirakl", t("Connect a marketplace"), t("API key from your seller portal (your name → API Key)."))}
         {store("woocommerce", "WooCommerce", t("Paid orders and products of your WordPress shop."), "/app/connections/woocommerce", t("Connect WooCommerce"), t("One button: your shop asks you to approve, nothing to copy."))}
-        <Card title={t("eBay, Etsy, TikTok Shop, Target, Wayfair")} actions={<Badge tone="blue">{t("Coming")}</Badge>}>
+        {button("ebay", "eBay", t("Your eBay orders and products per day, plus how often your listings were seen."), `/api/oauth/ebay/start?company=${company.id}`, t("Connect with eBay"), t("Sign in with your eBay seller account. Read only."), Boolean(cfg.commerce?.ebay))}
+        {button("etsy", "Etsy", t("Your Etsy shop's orders and products per day."), `/api/oauth/etsy/start?company=${company.id}`, t("Connect with Etsy"), t("Sign in with the Etsy account that owns the shop. Read only."), Boolean(cfg.commerce?.etsy))}
+        {button("google_merchant_center", "Google Merchant Center", t("How often each product is shown and clicked on Google: free listings and Shopping ads."), `/api/oauth/google/start?provider=google_merchant_center&company=${company.id}`, t("Connect with Google"), t("Sign in with the Google account that manages your products in Merchant Center. Read only."), oauthReady && Boolean(cfg.commerce?.merchantRegistered))}
+        <Card title={t("TikTok Shop, Target, Wayfair")} actions={<Badge tone="blue">{t("Coming")}</Badge>}>
           <p className="text-sm text-gray-600">{t("These connect with a button once the platform is registered with each of them. Meanwhile, download the orders report there and upload it as a CSV.")}</p>
           <div className="mt-4">
             <LinkButton href="/app/connections/csv" variant="secondary">{t("Upload CSV")}</LinkButton>

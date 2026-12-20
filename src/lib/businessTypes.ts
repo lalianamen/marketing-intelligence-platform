@@ -36,7 +36,7 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
     resultNoun: "orders",
     headline: ["spend", "clicks", "ctr", "sessions"],
     focus: ["Return on ad spend (ROAS)", "Cost per order", "Revenue by source"],
-    recommendedSources: ["amazon_seller", "shopify", "walmart_seller", "mirakl", "woocommerce", "google_ads", "ga4", "meta_ads", "csv"],
+    recommendedSources: ["amazon_seller", "shopify", "walmart_seller", "ebay", "etsy", "mirakl", "woocommerce", "google_merchant_center", "google_ads", "ga4", "meta_ads", "csv"],
     csvTips: ["Put orders in conversions and order revenue in revenue (attributed or billed)."],
   },
   digital_products: {

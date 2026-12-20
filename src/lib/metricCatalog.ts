@@ -48,6 +48,9 @@ export const ORIGIN_PREFIX: Partial<Record<Origin, string>> = {
   amazon_seller: "amazon",
   walmart_seller: "walmart",
   mirakl: "mirakl",
+  google_merchant_center: "gmc",
+  ebay: "ebay",
+  etsy: "etsy",
   csv: "csv",
 };
 
@@ -67,6 +70,9 @@ const SOURCE: Partial<Record<Origin, string>> = {
   amazon_seller: "Amazon",
   walmart_seller: "Walmart",
   mirakl: "Marketplaces (Mirakl)",
+  google_merchant_center: "Google Merchant Center",
+  ebay: "eBay",
+  etsy: "Etsy",
   csv: "CSV",
 };
 
@@ -116,6 +122,17 @@ const BASES: Partial<Record<Origin, Base[]>> = {
   amazon_seller: STORE_BASE,
   walmart_seller: STORE_BASE,
   mirakl: STORE_BASE,
+  etsy: STORE_BASE,
+  ebay: [
+    ...STORE_BASE,
+    { field: "impressions", key: "listing_impressions", label: "Listing impressions", unit: "count", description: "How often your eBay listings were shown (search and other eBay pages)." },
+    { field: "clicks", key: "listing_views", label: "Listing page views", unit: "count", description: "Views of your eBay listing pages." },
+  ],
+  // Free listings only: Shopping ads clicks are already in Google Ads.
+  google_merchant_center: [
+    { field: "impressions", key: "impressions", label: "Free listing impressions", unit: "count", description: "How often your products were shown for free on Google (Shopping tab, Search, Images)." },
+    { field: "clicks", key: "clicks", label: "Free listing clicks", unit: "count", description: "Clicks on your products in free listings on Google." },
+  ],
   callrail: [{ field: "leads", key: "calls", label: "Phone calls", unit: "count", description: "Incoming calls tracked by CallRail, all sources." }],
   yelp_ads: [
     { field: "spend", key: "spend", label: "Ad spend", unit: "money", description: "Money spent on Yelp Ads." },
@@ -174,7 +191,7 @@ export const MANUAL_METRICS: MetricDef[] = [
  * Totals across sources for the results dashboard ("spent vs got back"). Each total counts the
  * parts that exist for the company; ratios are formulas over the totals.
  */
-const STORE_PARTS = ["shopify", "woo", "amazon", "walmart", "mirakl"];
+const STORE_PARTS = ["shopify", "woo", "amazon", "walmart", "mirakl", "ebay", "etsy"];
 
 function resultTotals(have: Set<string>): MetricDef[] {
   const out: MetricDef[] = [];

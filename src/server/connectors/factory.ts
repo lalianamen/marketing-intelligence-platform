@@ -15,6 +15,9 @@ import { WooCommerceConnector } from "./woocommerce";
 import { AmazonSellerConnector } from "./amazon";
 import { WalmartConnector } from "./walmart";
 import { MiraklConnector } from "./mirakl";
+import { MerchantCenterConnector } from "./merchantCenter";
+import { EbayConnector } from "./ebay";
+import { EtsyConnector } from "./etsy";
 import { SimulatedConnector } from "./simulated";
 import { type Connector, ConnectorError } from "./types";
 import type { FetchLike } from "./google";
@@ -61,6 +64,20 @@ export function connectorFor(
     walmart_seller: () => new WalmartConnector({ fetch: fetchImpl }),
     mirakl: () => new MiraklConnector({ fetch: fetchImpl }),
   };
+  if (providerId === "ebay" || providerId === "etsy") {
+    if (mode !== "live") throw new ConnectorError("not_configured", `no sample data for ${providerId}`);
+    if (providerId === "ebay") {
+      if (!cfg.commerce?.ebay) throw new ConnectorError("not_configured", "eBay sign-in is not set up by the administrator (Platform setup → eBay)");
+      return new EbayConnector({ app: cfg.commerce.ebay, fetch: fetchImpl });
+    }
+    if (!cfg.commerce?.etsy) throw new ConnectorError("not_configured", "Etsy sign-in is not set up by the administrator (Platform setup → Etsy)");
+    return new EtsyConnector({ app: cfg.commerce.etsy, fetch: fetchImpl });
+  }
+  if (providerId === "google_merchant_center") {
+    if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for Merchant Center");
+    if (!googleOAuthConfigured(cfg)) throw new ConnectorError("not_configured", "Google OAuth is not configured by the administrator");
+    return new MerchantCenterConnector({ clientId: cfg.google.clientId!, clientSecret: cfg.google.clientSecret!, fetch: fetchImpl });
+  }
   if (stores[providerId]) {
     if (mode !== "live") throw new ConnectorError("not_configured", `no sample data for ${providerId}`);
     return stores[providerId]!();

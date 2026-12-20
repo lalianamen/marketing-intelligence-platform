@@ -6,7 +6,7 @@ import { cachedWarehouseFor } from "@/server/warehouse/readCache";
 import { loadProducts } from "@/server/products";
 import { resolveRange } from "@/server/metrics/dashboard";
 import { addDays, localDate } from "@/lib/dates";
-import { crossChannel, sortProducts, type ProductSort } from "@/lib/products";
+import { crossChannel, sortProducts, unitsBySku, type ProductSort } from "@/lib/products";
 import { fmtInt, fmtMoney } from "@/lib/format";
 import { getT } from "@/server/i18n";
 import { Card, EmptyState, LinkButton, Notice } from "@/components/ui";
@@ -60,6 +60,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const totalRefunds = data.channels.reduce((s, c) => s + c.refunds, 0);
   const totalSales = data.channels.reduce((s, c) => s + c.sales, 0);
   const many = crossChannel(data.rows).slice(0, 10);
+  const sold = unitsBySku(data.rows);
+  const google = data.google.slice(0, sp.all === "1" ? 500 : 30);
   const link = (o: Partial<{ p: string; sort: string; channel: string | null; all: string }>) => {
     const q = new URLSearchParams();
     q.set("p", o.p ?? period);
@@ -90,7 +92,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </EmptyState>
       )}
       {(data.status === "preparing" || data.status === "no_dataset") && <Notice tone="blue">{t("This company's data space is still being prepared. Products appear after the first load.")}</Notice>}
-      {data.status === "ok" && data.rows.length === 0 && <Notice tone="blue">{t("No sales in this period yet. If you connected a store just now, the first load takes a few minutes (Amazon prepares its report in the background).")}</Notice>}
+      {data.status === "ok" && data.rows.length === 0 && data.google.length === 0 && <Notice tone="blue">{t("No sales in this period yet. If you connected a store just now, the first load takes a few minutes (Amazon prepares its report in the background).")}</Notice>}
 
       {data.status === "ok" && data.rows.length > 0 && (
         <>
@@ -179,6 +181,41 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             </Card>
           )}
         </>
+      )}
+
+      {data.status === "ok" && google.length > 0 && (
+        <Card title={t("On Google: shown and clicked")}>
+          <ScrollX>
+            <table className="w-full text-sm" data-testid="google-products">
+              <thead className="text-left text-gray-500">
+                <tr>
+                  <th className="py-2 pr-4">{t("Product")}</th>
+                  <th className="py-2 pr-4 text-right">{t("Free: shown")}</th>
+                  <th className="py-2 pr-4 text-right">{t("Free: clicks")}</th>
+                  <th className="py-2 pr-4 text-right">{t("Ads: clicks")}</th>
+                  <th className="py-2 pr-4 text-right">{t("Click rate")}</th>
+                  <th className="py-2 text-right">{t("Units sold")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {google.map((g) => {
+                  const units = g.sku ? sold.get(g.sku.toLowerCase()) : undefined;
+                  return (
+                    <tr key={`${g.sku}|${g.product}`} className="border-t border-gray-100 align-top">
+                      <td className="py-2 pr-4"><span className="font-medium text-gray-900">{g.product}</span>{g.sku && g.sku !== g.product && <span className="block font-mono text-xs text-gray-500">{g.sku}</span>}</td>
+                      <td className="py-2 pr-4 text-right tabular-nums">{fmtInt(g.freeImpressions)}</td>
+                      <td className="py-2 pr-4 text-right tabular-nums">{fmtInt(g.freeClicks)}</td>
+                      <td className="py-2 pr-4 text-right tabular-nums">{g.adClicks ? fmtInt(g.adClicks) : "—"}</td>
+                      <td className="py-2 pr-4 text-right tabular-nums">{pct(g.freeClicks + g.adClicks, g.freeImpressions + g.adImpressions)}</td>
+                      <td className="py-2 text-right tabular-nums">{units === undefined ? "—" : fmtInt(units)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </ScrollX>
+          <p className="mt-2 text-xs text-gray-500">{t("From Google Merchant Center. Units sold: the same SKU in your connected stores; “—” when the IDs differ.")}</p>
+        </Card>
       )}
     </div>
   );

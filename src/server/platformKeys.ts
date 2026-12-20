@@ -7,8 +7,8 @@ import { loadConfig, type ServerConfig } from "./config";
 // A saved key wins over the environment variable, so no Vercel change or redeploy is needed.
 // The secret is encrypted with TOKEN_ENCRYPTION_KEY (AAD names the provider) and never sent back.
 
-export type PlatformKeyProvider = "meta" | "tiktok" | "tiktok_ads" | "google_ads";
-export const PLATFORM_KEY_PROVIDERS: PlatformKeyProvider[] = ["meta", "tiktok", "tiktok_ads"];
+export type PlatformKeyProvider = "meta" | "tiktok" | "tiktok_ads" | "google_ads" | "ebay" | "etsy" | "google_merchant";
+export const PLATFORM_KEY_PROVIDERS: PlatformKeyProvider[] = ["meta", "tiktok", "tiktok_ads", "etsy"];
 
 export interface PlatformKey {
   clientId: string;
@@ -44,6 +44,19 @@ export function applyPlatformKeys(cfg: ServerConfig, keys: Partial<Record<Platfo
     out.studio.tiktokAds.appId = keys.tiktok_ads.clientId;
     out.studio.tiktokAds.secret = keys.tiktok_ads.secret;
   }
+  // Stores (products pack): eBay keeps Cert ID and RuName together as JSON in the secret.
+  const commerce: NonNullable<ServerConfig["commerce"]> = { ...cfg.commerce };
+  if (keys.ebay) {
+    try {
+      const e = JSON.parse(keys.ebay.secret) as { certId?: string; ruName?: string };
+      if (e.certId && e.ruName) commerce.ebay = { appId: keys.ebay.clientId, certId: e.certId, ruName: e.ruName };
+    } catch {
+      /* unreadable: treat as not saved */
+    }
+  }
+  if (keys.etsy) commerce.etsy = { keystring: keys.etsy.clientId, secret: keys.etsy.secret };
+  if (keys.google_merchant) commerce.merchantRegistered = keys.google_merchant.clientId;
+  out.commerce = commerce;
   return out;
 }
 

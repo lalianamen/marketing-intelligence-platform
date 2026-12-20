@@ -8,14 +8,15 @@ import { createLiveConnection, type LiveProvider } from "../oauth/connect";
 // The keys are checked with the store first (by the caller), then stored encrypted as one JSON
 // secret per connection. Loads run daily at 03:00 in the company's time zone.
 
-export type StoreProvider = Extract<LiveProvider, "shopify" | "woocommerce" | "amazon_seller" | "walmart_seller" | "mirakl">;
+export type StoreProvider = Extract<LiveProvider, "shopify" | "woocommerce" | "amazon_seller" | "walmart_seller" | "mirakl" | "ebay" | "etsy">;
 
 export async function saveStoreConnection(args: {
   userId: string;
   companyId: string;
   provider: StoreProvider;
   account: { id: string; name: string };
-  secret: Record<string, string>;
+  /** JSON object of keys, or a plain refresh token. */
+  secret: Record<string, string> | string;
   scopes?: string[];
   encryptionKey: string;
 }): Promise<string> {
@@ -30,7 +31,7 @@ export async function saveStoreConnection(args: {
       userId: args.userId,
       provider: args.provider,
       account: { id: args.account.id.slice(0, 200), name: args.account.name.slice(0, 150), group: null },
-      refreshToken: JSON.stringify(args.secret),
+      refreshToken: typeof args.secret === "string" ? args.secret : JSON.stringify(args.secret),
       scopes: args.scopes ?? [],
       encryptionKey: args.encryptionKey,
       localTime: "03:00",

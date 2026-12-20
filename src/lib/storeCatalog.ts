@@ -25,3 +25,25 @@ export const STORE_GROUPS: Ga4Group[] = [
     ],
   },
 ];
+
+// Google Merchant Center: one row per day, product and kind of listing (free or Shopping ad).
+export const MERCHANT_GROUPS: Ga4Group[] = [
+  {
+    id: "core",
+    core: true,
+    title: "Day and product (everything)",
+    summary: "Per day and product: how often it was shown and clicked on Google, free listings and Shopping ads separately. Always on.",
+    dimensions: [
+      { name: "date", description: "Day (Merchant Center's time zone)." },
+      { name: "channel", description: "Google free listings or Google Shopping ads." },
+      { name: "sku", description: "The product's ID in your Merchant Center feed (usually the SKU)." },
+      { name: "product", description: "Product title." },
+    ],
+    metrics: [
+      { name: "impressions", description: "How often the product was shown." },
+      { name: "clicks", description: "Clicks on the product." },
+      { name: "google_conversions", description: "Purchases Google attributed to these clicks (needs conversion tracking)." },
+      { name: "google_conversion_value", description: "Money of those purchases." },
+    ],
+  },
+];

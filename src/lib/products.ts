@@ -1,7 +1,7 @@
 // Products page: one row per product and sales channel, added up over a period, plus the totals
 // per channel. Client-safe (types and pure helpers only).
 
-export const STORE_PROVIDERS = ["amazon_seller", "shopify", "walmart_seller", "mirakl", "woocommerce"] as const;
+export const STORE_PROVIDERS = ["amazon_seller", "shopify", "walmart_seller", "ebay", "etsy", "mirakl", "woocommerce"] as const;
 export type StoreProviderId = (typeof STORE_PROVIDERS)[number];
 
 export interface ProductRow {
@@ -22,10 +22,22 @@ export interface ChannelTotal {
   products: number;
 }
 
+/** One product on Google (Merchant Center): free listings and Shopping ads. */
+export interface GoogleProductRow {
+  sku: string;
+  product: string;
+  freeImpressions: number;
+  freeClicks: number;
+  adImpressions: number;
+  adClicks: number;
+}
+
 export interface ProductsData {
   status: "ok" | "no_dataset" | "preparing" | "no_stores";
   range: { from: string; to: string };
   rows: ProductRow[];
+  /** Merchant Center numbers per product (empty without a Merchant Center connection). */
+  google: GoogleProductRow[];
   channels: ChannelTotal[];
   currency: string | null;
   truncated: boolean;
@@ -82,4 +94,32 @@ export function crossChannel(rows: ProductRow[]): { sku: string; product: string
     by.set(k, e);
   }
   return [...by.values()].filter((e) => e.channels.length > 1).map((e) => ({ ...e, channels: e.channels.sort((a, b) => b.net - a.net) }));
+}
+
+/** Merchant Center rows (channel, sku, product → impressions, clicks) → one row per product. */
+export function mergeGoogleRows(raw: { keys: string[]; values: number[] }[]): GoogleProductRow[] {
+  const out = new Map<string, GoogleProductRow>();
+  for (const r of raw) {
+    const [channel = "", sku = "", product = ""] = r.keys;
+    if (!sku && !product) continue;
+    const [impressions = 0, clicks = 0] = r.values;
+    const key = (sku || product).toLowerCase();
+    const row = out.get(key) ?? { sku, product: product || sku, freeImpressions: 0, freeClicks: 0, adImpressions: 0, adClicks: 0 };
+    if (/ads/i.test(channel)) {
+      row.adImpressions += impressions;
+      row.adClicks += clicks;
+    } else {
+      row.freeImpressions += impressions;
+      row.freeClicks += clicks;
+    }
+    out.set(key, row);
+  }
+  return [...out.values()].sort((a, b) => b.freeClicks + b.adClicks - (a.freeClicks + a.adClicks) || b.freeImpressions - a.freeImpressions);
+}
+
+/** Units sold of each SKU over all stores (to put next to Google clicks). */
+export function unitsBySku(rows: ProductRow[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) if (r.sku) out.set(r.sku.toLowerCase(), (out.get(r.sku.toLowerCase()) ?? 0) + r.units);
+  return out;
 }
