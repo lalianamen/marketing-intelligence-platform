@@ -26,7 +26,7 @@ export function LanguageSwitcher({ className = "" }: { className?: string }) {
             router.refresh();
           });
         }}
-        className="rounded-md border border-gray-300 bg-white px-1.5 py-1 text-sm"
+        className="min-h-10 rounded-xl border border-gray-300 bg-white px-2 py-1.5 text-sm"
         aria-label={t("Language")}
       >
         {LOCALES.map((l) => (

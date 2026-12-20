@@ -14,7 +14,7 @@ export default async function CompanySettingsPage({ searchParams }: { searchPara
   const canEdit = ctx.access === "manage";
   return (
     <div className="max-w-2xl space-y-6">
-      <h1 className="text-2xl font-semibold">{t("Company settings")}</h1>
+      <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Company settings")}</h1>
       {sp.saved && <Notice tone="green">{t("Saved.")}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {sp.cleared && <Notice tone="green">{t("All data of this company was cleared. You can connect sources and upload files again.")}</Notice>}

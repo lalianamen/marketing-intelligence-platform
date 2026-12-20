@@ -9,15 +9,23 @@ import { tk } from "./i18n";
 export const TAB_KEYS = ["dashboard", "analytics", "funnel", "assistant", "studio", "connections", "access", "settings"] as const;
 export type TabKey = (typeof TAB_KEYS)[number];
 
-export const TABS: { key: TabKey; href: string; label: string }[] = [
-  { key: "dashboard", href: "/app", label: tk("Dashboard") },
-  { key: "analytics", href: "/app/analytics", label: tk("Analytics") },
-  { key: "funnel", href: "/app/funnel", label: tk("Funnel") },
-  { key: "assistant", href: "/app/assistant", label: tk("Assistant") },
-  { key: "studio", href: "/app/studio", label: tk("Media library") },
-  { key: "connections", href: "/app/connections", label: tk("Connectors") },
-  { key: "access", href: "/app/access", label: tk("Access") },
-  { key: "settings", href: "/app/settings", label: tk("Settings") },
+/** Menu sections: what you look at, what you do, what you set up once. */
+export const TAB_GROUPS = [
+  { key: "results", label: tk("Results") },
+  { key: "work", label: tk("Work") },
+  { key: "setup", label: tk("Setup") },
+] as const;
+export type TabGroup = (typeof TAB_GROUPS)[number]["key"];
+
+export const TABS: { key: TabKey; href: string; label: string; group: TabGroup; hint: string }[] = [
+  { key: "dashboard", href: "/app", label: tk("Dashboard"), group: "results", hint: tk("The main numbers on one screen") },
+  { key: "analytics", href: "/app/analytics", label: tk("Analytics"), group: "results", hint: tk("Charts and tables from every source") },
+  { key: "funnel", href: "/app/funnel", label: tk("Funnel"), group: "results", hint: tk("Where people drop off on the way to buying") },
+  { key: "assistant", href: "/app/assistant", label: tk("Assistant"), group: "work", hint: tk("Ask AI about your numbers") },
+  { key: "studio", href: "/app/studio", label: tk("Media library"), group: "work", hint: tk("Photos and videos: post and advertise") },
+  { key: "connections", href: "/app/connections", label: tk("Connectors"), group: "setup", hint: tk("Connect ads, analytics and payments") },
+  { key: "access", href: "/app/access", label: tk("Access"), group: "setup", hint: tk("Who sees this company and which tabs") },
+  { key: "settings", href: "/app/settings", label: tk("Settings"), group: "setup", hint: tk("Company name, business type, clearing data") },
 ];
 
 /** Tabs that can be ticked for an invited person ("Access" stays with the agency). */

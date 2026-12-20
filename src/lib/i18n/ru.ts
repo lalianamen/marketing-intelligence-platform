@@ -2369,6 +2369,18 @@ export const ru: Dictionary = {
   "Yelp did not answer in time. Please try again in a minute.": "Yelp не ответил вовремя. Попробуйте через минуту.",
   "Yelp found no business with this link or ID. Open your page on yelp.com and copy the link from the address bar.": "Yelp не нашёл бизнес по этой ссылке или ID. Откройте свою страницу на yelp.com и скопируйте ссылку из адресной строки.",
   "This key cannot look up Yelp pages by link. Paste the Yelp business ID instead (22 letters and digits; your Yelp representative or biz.yelp.com shows it).": "Этот ключ не умеет находить страницы Yelp по ссылке. Вставьте вместо ссылки ID бизнеса в Yelp (22 буквы и цифры; его покажет представитель Yelp или biz.yelp.com).",
+  // Simpler layout: sidebar sections and tab hints (2026-12-20)
+  "Work": "Работа",
+  "Setup": "Настройка",
+  "Switch company": "Сменить компанию",
+  "The main numbers on one screen": "Главные цифры на одном экране",
+  "Charts and tables from every source": "Графики и таблицы по всем источникам",
+  "Where people drop off on the way to buying": "Где люди отваливаются по пути к покупке",
+  "Ask AI about your numbers": "Спросите ИИ о своих цифрах",
+  "Photos and videos: post and advertise": "Фото и видео: публикации и реклама",
+  "Connect ads, analytics and payments": "Подключение рекламы, аналитики и платежей",
+  "Who sees this company and which tabs": "Кто видит компанию и какие вкладки",
+  "Company name, business type, clearing data": "Название, тип бизнеса, очистка данных",
   "Install app": "Установить приложение",
   "In Safari, tap Share (the square with an arrow), then “Add to Home Screen”.": "В Safari нажмите «Поделиться» (квадрат со стрелкой), затем «На экран „Домой“».",
 };

@@ -93,7 +93,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <a href="/app/connections" className="text-sm text-brand-700 hover:underline">{t("← Connectors")}</a>
-          <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-semibold">{name} <Badge tone={b.tone}>{t(b.text)}</Badge> {inSetup ? <Badge tone="amber">{t("Needs setup")}</Badge> : <LoadStatus run={current} position={position} tz={tz} />}</h1>
+          <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">{name} <Badge tone={b.tone}>{t(b.text)}</Badge> {inSetup ? <Badge tone="amber">{t("Needs setup")}</Badge> : <LoadStatus run={current} position={position} tz={tz} />}</h1>
           {c.external_account_name && <p className="text-sm text-gray-600">{c.external_account_name}</p>}
         </div>
         {canManage && (
