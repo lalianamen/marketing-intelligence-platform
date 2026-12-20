@@ -43,6 +43,7 @@ export interface JourneyData {
 export function spendChannel(origin: string, source: string): string {
   if (origin === "meta_ads") return CHANNELS.metaAds;
   if (origin === "google_ads") return CHANNELS.googleAds;
+  if (origin === "yelp_ads") return CHANNELS.yelp;
   return channelOf(source || origin, "cpc");
 }
 
@@ -54,6 +55,7 @@ export const CHANNELS = {
   tiktokAds: tk("TikTok ads"),
   msAds: tk("Microsoft / Bing ads"),
   otherAds: tk("Other ads"),
+  yelp: tk("Yelp"),
   googleSearch: tk("Google search"),
   bingSearch: tk("Bing search"),
   otherSearch: tk("Other search engines"),
@@ -89,6 +91,8 @@ export function channelOf(sourceRaw: string, mediumRaw: string): string {
   if (/^(gmb|gbp)$|business[\s._-]?profile|google[\s._-]?(my[\s._-]?)?business|maps\.google|google[\s._-]?maps|^maps$/.test(source) || /^(gmb|gbp|maps|local)$|business[\s._-]?profile/.test(medium)) {
     return CHANNELS.maps;
   }
+  // Yelp (page, ads, links from Yelp): one channel, so Yelp Ads spend sits next to its visits.
+  if (/(^|\.)yelp(\.|$)|^yelp/.test(source)) return CHANNELS.yelp;
   if (/chatgpt|openai|perplexity|gemini\.google|copilot|claude\.ai|meta\.ai|deepseek|you\.com|phind/.test(source)) return CHANNELS.ai;
 
   const paid = /^(cpc|ppc|paid|paidsearch|paid[\s_-]|cpm|cpv|cpa|display|banner|ads?$|paid_social|paidsocial|social[\s_-]?paid)/.test(medium) || /(^|[\s_-])paid($|[\s_-])/.test(medium);
@@ -109,7 +113,7 @@ export function channelOf(sourceRaw: string, mediumRaw: string): string {
   if (isMeta) return CHANNELS.meta;
   if (isYoutube) return CHANNELS.youtube;
   if (isTiktok) return CHANNELS.tiktok;
-  if (/twitter|^x$|x\.com|t\.co$|linkedin|lnkd|reddit|pinterest|nextdoor|threads|snapchat|telegram|t\.me|whatsapp|yelp/.test(source) || /^(social|social[\s_-]?network|social[\s_-]?media|sm)$/.test(medium)) {
+  if (/twitter|^x$|x\.com|t\.co$|linkedin|lnkd|reddit|pinterest|nextdoor|threads|snapchat|telegram|t\.me|whatsapp/.test(source) || /^(social|social[\s_-]?network|social[\s_-]?media|sm)$/.test(medium)) {
     return CHANNELS.otherSocial;
   }
   if (isGoogle) return CHANNELS.googleSearch;

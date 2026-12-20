@@ -3,7 +3,7 @@ import type { FetchLike } from "../server/connectors/google";
 import type { ServerConfig } from "../server/config";
 import { redact } from "../server/crypto";
 import { withTransaction } from "../server/db";
-import { claimJob, completeJob, failJob, recoverExpiredLeases } from "../server/jobs/queue";
+import { claimJob, completeJob, deferJob, failJob, recoverExpiredLeases } from "../server/jobs/queue";
 import { ProvisioningError, provisionCompanyDataset, reconcileProvisioning } from "../server/provisioning/provision";
 import { clearCompanyData, deleteCompanyDataset, reconcileDeletions } from "../server/provisioning/deprovision";
 import { ensureConfiguredProject } from "../server/registry/registry";
@@ -104,6 +104,11 @@ export async function runSyncOnce(deps: WorkerDeps): Promise<"idle" | "succeeded
       err instanceof SyncError
         ? { code: err.code, message: err.message, retryable: err.retryable }
         : { code: "unexpected", message: (err as Error).message, retryable: true };
+    // The source is still preparing the data (Yelp reports): look again later, not a failure.
+    if (err instanceof SyncError && err.code === "report_pending" && (await deferJob(deps.pool, "sync_runs", run, deps.workerId, e, err.retryAfterSeconds ?? 300))) {
+      log({ level: "info", msg: "sync.waiting", sync_run_id: run.id, provider: run.provider_id, error: redact(e.message) });
+      return "succeeded";
+    }
     const outcome = await failJob(deps.pool, "sync_runs", run, deps.workerId, e);
     if (outcome.status !== "queued") {
       await markConnectionFailure(deps.pool, String(run.connection_id), e.message);

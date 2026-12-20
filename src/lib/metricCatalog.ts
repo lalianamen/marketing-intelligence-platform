@@ -40,6 +40,7 @@ export const ORIGIN_PREFIX: Partial<Record<Origin, string>> = {
   app_database: "app",
   meta_ads: "meta",
   google_ads: "gads",
+  yelp_ads: "yelp",
   csv: "csv",
 };
 
@@ -51,6 +52,7 @@ const SOURCE: Partial<Record<Origin, string>> = {
   app_database: "Your app",
   meta_ads: "Meta Ads",
   google_ads: "Google Ads",
+  yelp_ads: "Yelp",
   csv: "CSV",
 };
 
@@ -82,6 +84,12 @@ const BASES: Partial<Record<Origin, Base[]>> = {
   ],
   meta_ads: AD_BASE,
   google_ads: AD_BASE,
+  yelp_ads: [
+    { field: "spend", key: "spend", label: "Ad spend", unit: "money", description: "Money spent on Yelp Ads." },
+    { field: "impressions", key: "impressions", label: "Ad impressions", unit: "count", description: "Billed Yelp Ads impressions." },
+    { field: "clicks", key: "clicks", label: "Ad clicks", unit: "count", description: "Billed Yelp Ads clicks." },
+    { field: "leads", key: "leads", label: "Leads", unit: "count", description: "All Yelp leads: calls, messages, Request a Quote and more (from ads and not)." },
+  ],
   csv: [
     ...AD_BASE,
     { field: "sessions", key: "sessions", label: "Sessions", unit: "count", description: "Sessions from the uploaded file." },
@@ -140,9 +148,9 @@ function resultTotals(have: Set<string>): MetricDef[] {
     const p = pick(parts);
     if (p.length) out.push({ id, label, source: "Results", unit, sumOf: p, description: `${description} (${p.join(" + ")})` });
   };
-  add("x.ad_spend", "Ad spend, all platforms", "money", ["gads.spend", "meta.spend", "csv.spend"], "Money spent on ads");
+  add("x.ad_spend", "Ad spend, all platforms", "money", ["gads.spend", "meta.spend", "yelp.spend", "csv.spend"], "Money spent on ads");
   add("x.revenue", "Money back", "money", ["stripe.revenue", "manual.revenue", "csv.billed_revenue"], "Money received from customers");
-  add("x.leads", "Leads and calls", "count", ["app.signups", "manual.leads", "csv.leads"], "Leads, sign-ups and calls");
+  add("x.leads", "Leads and calls", "count", ["app.signups", "yelp.leads", "manual.leads", "csv.leads"], "Leads, sign-ups and calls");
   add("x.sales", "Sales", "count", ["app.purchases", "manual.sales"], "Purchases or closed jobs");
   const ids = new Set(out.map((m) => m.id));
   const f = (id: string, label: string, unit: MetricUnit, expr: string, needs: string[], description: string) => {

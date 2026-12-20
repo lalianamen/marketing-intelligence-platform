@@ -93,6 +93,13 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
             )}
           </div>
         </Card>
+        <Card title="Yelp" actions={state("yelp_ads")}>
+          <p className="text-sm text-gray-600">{t("Your Yelp page and Yelp Ads per day: views, calls, messages and quotes, leads, website clicks, rating and reviews, ad spend and clicks.")}</p>
+          <div className="mt-4">
+            <LinkButton href="/app/connections/yelp">{t("Connect with a Yelp API key")}</LinkButton>
+            <p className="mt-2 text-xs text-gray-500">{t("Yelp switches its reports on for your key on request; the page shows the steps.")}</p>
+          </div>
+        </Card>
         <Card title="Microsoft Clarity" actions={state("microsoft_clarity")}>
           <p className="text-sm text-gray-600">{t("How visitors behave on your site: sessions, scroll depth, engagement time, rage and dead clicks, script errors.")}</p>
           <div className="mt-4">

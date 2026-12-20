@@ -127,7 +127,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
                   <div className="text-xs text-gray-500">
                     {fmtDateTime(r.created_at, company.timezone)}{r.window_start ? ` · ${t("days")} ${r.window_start} → ${r.window_end}` : ""} · {t("{n} rows", { n: r.rows_written })}{r.attempts > 1 ? ` · ${t("attempt {n}", { n: r.attempts })}` : ""}
                   </div>
-                  {r.error_code && r.status !== "succeeded" && <div className="text-xs text-red-700">{r.status === "queued" ? t("Will retry automatically: ") : ""}{r.error_code}</div>}
+                  {r.error_code === "report_pending" && r.status === "queued" ? <div className="text-xs text-gray-500">{t("Waiting for the report: the source is preparing it")}</div> : r.error_code && r.status !== "succeeded" && <div className="text-xs text-red-700">{r.status === "queued" ? t("Will retry automatically: ") : ""}{r.error_code}</div>}
                 </li>
               ))}
             </ul>

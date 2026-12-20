@@ -17,7 +17,7 @@ Last updated: 2026-12-13. Status meanings: **Working** = connected to a real acc
 | Meta Ads | Implemented, **not verified live** ("Connect with Facebook"; mocked tests) | live |
 | Ad Studio (posting + paid campaigns: Facebook, Instagram, TikTok, YouTube, Meta ads, TikTok ads, Google Ads Demand Gen) | Implemented, **not verified live** (mocked tests; see `docs/AD_STUDIO.md`) | publish / ads |
 | Microsoft Advertising, Semrush, TikTok, Shopify, WordPress, CRM, call tracking | Planned (catalog entry only); use CSV meanwhile | — |
-| Yelp Ads | `requires_partner_access`; not available, no scraping | — |
+| Yelp (page + Yelp Ads) | Implemented, **not verified live** (Reporting API v3; needs a Yelp API key that Yelp enabled for Reporting; mocked tests on Yelp's documented answers) | live |
 
 ## Common contract
 
@@ -314,6 +314,33 @@ Google user can read and connects it:
   ("event — already counted, add to funnel steps"; "table/field — not used yet") with "Got it, hide" (editors);
   the connectors list shows "New in your data: N". New tables and fields still need a view in `marketing_intel`
   (and code that uses the column) before the platform uses them. Code: `src/lib/appDbNews.ts`, `recordAppDbNews`.
+
+## Yelp (implemented, not verified live)
+
+**Path: Yelp Reporting API v3** (`https://api.yelp.com/v3/reporting/businesses/daily`), the only official way Yelp gives a
+business's numbers. No scraping, no review texts (Yelp's API terms forbid storing them).
+
+- **Access:** a Yelp Partner API. The business creates a Yelp developer app (yelp.com/developers → Manage App, tier Base),
+  sends the **Client ID** to its Yelp representative and asks to enable the Reporting API. Yelp enables it for partners and
+  for direct advertisers above a spend level. Not enabled → `PARTNER_ENDPOINT_DISABLED` / `UNAUTHORIZED_API_KEY`, shown in plain words.
+- **Connect:** `/app/connections/yelp` — Yelp page link (or business ID) + API key. The link is turned into Yelp's encrypted
+  business ID with `GET /v3/businesses/{alias}` (when the key may use it; otherwise the 22-character ID is asked for), then one
+  1-day report request checks Reporting access. One connection = one Yelp location. The key is stored encrypted (`connection_secrets`).
+- **Data:** all 59 metrics Yelp lists (32 page metrics: views, search appearances, calls, messages / Request a Quote, `total_leads`,
+  website clicks, directions, bookmarks, check-ins, photos, `rating`, `reviews`, reply rate, response time, orders, bookings…;
+  27 ad metrics per campaign: `ad_cost` (cents → money), billed impressions / clicks, CTR, CPC, ad-driven calls / leads / page views…).
+  Table rows: one **Yelp page** row per day (page numbers + the day's ad totals) and one row per ad campaign per day.
+  Dashboard: campaign rows give spend, impressions, clicks; the page row gives leads (`total_leads`, organic + ads). Origin `yelp_ads`,
+  metric prefix `yelp.` (`yelp.spend`, `yelp.leads` are added to "Ad spend, all platforms" and "Leads and calls").
+- **Reports are prepared in the background (~30 min):** a load asks for the report, remembers its ID in
+  `company_connections.settings.provider_state.yelp_reports`, and ends with `report_pending`. The worker puts the run back in the
+  queue for 5 minutes without counting an attempt (`deferJob`, at most 288 times ≈ a day); the load that finds the report ready
+  writes the data. A report not ready after 6 hours is asked for again. Users see "Waiting for the report", not an error.
+- **Limits (Yelp):** start ≤ 730 days back, ≤ 89 days per report (longer windows are split), ≤ 500 businesses per report.
+  A day is midnight–midnight Pacific; page numbers are ready ~1 PM PT the next day, ad numbers ~10 AM PT, and do not change
+  afterwards (lookback/finalization 2 days). Daily load at 14:30 company time.
+- **Not yet:** automatic data checks (weekly recheck would also have to wait for a report); Yelp Leads API (lead details, partner +
+  business-owner sign-in); Respond to Reviews (partner + OAuth).
 
 ## Automatic data checks (every live connector)
 

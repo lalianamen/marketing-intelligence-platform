@@ -63,6 +63,8 @@ official page, and the code does not depend on them.
 
 | Fact | Source |
 |---|---|
+| Reporting API v3: daily (≤ 89 days per report, start ≤ 730 days back) and monthly reports, ≤ 500 business IDs, Bearer API key; report ready in ~30 min (poll GET, `202 JOB_NOT_COMPLETE`); 32 business + 27 advertiser metrics; ad_cost in cents. Access for advertising / listing-management / knowledge partners or direct advertisers at certain spend levels; the rep enables it for the app's Client ID. | https://docs.developer.yelp.com/docs/reporting-api |
+| Reporting API terms: metrics only inside the partner's access-controlled portal, never shared between clients, Yelp attribution, delete when the client relationship ends. | https://docs.developer.yelp.com/docs/reporting-api-terms-of-use |
 | Ads API: "Access is not available by default" — request via the Yelp account team. | https://docs.developer.yelp.com/docs/ads-api |
 | Partner APIs are reserved for contracted Yelp partners. | https://docs.developer.yelp.com/docs/yelp-partner-apis |
 | API terms: no storing content longer than 24 h (business IDs excepted), no own listings database, analysis is non-commercial and aggregate-only, no selling data or use on behalf of third parties, no feeding content to generative AI models. | https://terms.yelp.com/developers/api_terms/ |

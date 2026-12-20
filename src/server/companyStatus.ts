@@ -97,6 +97,7 @@ export const PROVIDER_LABEL: Record<string, string> = {
   bing_webmaster: "Bing Webmaster Tools",
   meta_ads: "Meta Ads",
   app_database: "Supabase",
+  yelp_ads: "Yelp",
 };
 
 export function modeBadge(mode: string): { tone: "green" | "amber" | "blue"; text: string } {

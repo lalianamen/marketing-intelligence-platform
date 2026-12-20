@@ -63,6 +63,7 @@ const PROVIDER_ORIGIN: Record<string, Origin> = {
   bing_webmaster: "bing_webmaster",
   meta_ads: "meta_ads",
   app_database: "app_database",
+  yelp_ads: "yelp_ads",
 };
 
 /** Adds the mart rows into per-metric day sums; real rows win over sample rows per origin. */

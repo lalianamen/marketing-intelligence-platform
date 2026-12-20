@@ -21,6 +21,7 @@ const REASON: Record<string, string> = {
   timeout: tk("took too long"),
   incomplete_data: tk("incomplete data from the source"),
   not_configured: tk("not set up"),
+  report_pending: tk("the source is still preparing the report"),
 };
 
 export function reasonText(code: string | null, t: TFunction = EN): string {
@@ -34,6 +35,9 @@ export function reasonText(code: string | null, t: TFunction = EN): string {
 export function loadState(run: LoadRun | undefined, position: number | undefined, tz: string, t: TFunction = EN) {
   if (!run) return { tone: "gray" as const, text: t("Not loaded yet"), detail: null as string | null };
   if (run.status === "running") return { tone: "blue" as const, text: t("Loading…"), detail: null };
+  if (run.status === "queued" && run.error_code === "report_pending") {
+    return { tone: "blue" as const, text: t("Waiting for the report"), detail: t("The source is preparing it; next look about {time}", { time: fmtDateTime(new Date(run.run_after).toISOString(), tz) }) };
+  }
   if (run.status === "queued" && run.attempts > 0 && run.error_code) {
     return { tone: "amber" as const, text: t("Load failed — retrying"), detail: t("{reason}; next try about {time}", { reason: reasonText(run.error_code, t), time: fmtDateTime(new Date(run.run_after).toISOString(), tz) }) };
   }

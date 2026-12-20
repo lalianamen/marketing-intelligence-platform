@@ -400,7 +400,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
                     <td>{r.trigger === "backfill" ? t("history") : t(r.trigger.replace("_", " "))}</td>
                     <td>{r.window_start ? `${r.window_start} → ${r.window_end}` : "—"}</td>
                     <td>{fmtInt(r.rows_written)}</td>
-                    <td><Badge tone={RUN_TONE[r.status] ?? "gray"}>{t(r.status)}</Badge>{r.error_code && r.status !== "succeeded" && <span className="ml-1 text-xs text-red-700">{r.error_code}</span>}</td>
+                    <td><Badge tone={RUN_TONE[r.status] ?? "gray"}>{t(r.status)}</Badge>{r.error_code && r.status !== "succeeded" && <span className={`ml-1 text-xs ${r.error_code === "report_pending" ? "text-gray-500" : "text-red-700"}`}>{r.error_code === "report_pending" ? t("waiting for the report") : r.error_code}</span>}</td>
                   </tr>
                 ))}
               </tbody>

@@ -10,5 +10,6 @@ export function reconnectHref(providerId: string, companyId: string, opts: { bin
   if (providerId === "app_database") return "/app/connections/app-database";
   if (providerId === "stripe") return "/app/connections/stripe";
   if (providerId === "microsoft_clarity") return "/app/connections/clarity";
+  if (providerId === "yelp_ads") return "/app/connections/yelp";
   return "/app/connections/new";
 }
