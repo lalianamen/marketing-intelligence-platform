@@ -7,6 +7,7 @@ import { StripeConnector } from "./stripe";
 import { BingWebmasterConnector } from "./bing";
 import { MetaAdsConnector } from "./meta";
 import { AppDatabaseConnector } from "./appDatabase";
+import { YelpConnector } from "./yelp";
 import { SimulatedConnector } from "./simulated";
 import { type Connector, ConnectorError } from "./types";
 import type { FetchLike } from "./google";
@@ -36,6 +37,10 @@ export function connectorFor(
       fetch: fetchImpl,
       oauth: cfg.bing.clientId && cfg.bing.clientSecret ? { clientId: cfg.bing.clientId, clientSecret: cfg.bing.clientSecret } : undefined,
     });
+  }
+  if (providerId === "yelp_ads") {
+    if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for Yelp");
+    return new YelpConnector({ fetch: fetchImpl });
   }
   if (providerId === "microsoft_clarity") {
     if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for Clarity");

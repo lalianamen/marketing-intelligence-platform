@@ -474,6 +474,73 @@ export async function connectClarityAction(form: FormData): Promise<void> {
   redirect(`/app/connections/${id}?setup=1`);
 }
 
+/**
+ * Connects one Yelp business: the business's Yelp API key (Fusion, switched on for Reporting by
+ * Yelp) plus its Yelp page link or business ID. Checked with one small report request first.
+ */
+export async function connectYelpAction(form: FormData): Promise<void> {
+  const { user } = await requireUser();
+  const companyId = String(form.get("company_id") ?? "");
+  const key = String(form.get("key") ?? "").trim();
+  const page = String(form.get("business") ?? "").trim();
+  const back = (msg: string) => redirect("/app/connections/yelp?error=" + encodeURIComponent(msg));
+  if (key.length < 20 || key.length > 4000 || /\s/.test(key)) back("This does not look like a Yelp API key. Copy it again from yelp.com/developers → Manage App (API Key).");
+  const { yelpIdFromInput, lookupYelpBusiness, requestYelpReport } = await import("@/server/connectors/yelp");
+  const ref = yelpIdFromInput(page);
+  if (!ref) back("Paste the link to your business page on Yelp (it looks like yelp.com/biz/your-business-city) or the Yelp business ID.");
+  const db = getPool();
+  const cfg = loadConfig();
+  if (!cfg.tokenEncryptionKey) back("Connections are not configured on this server yet.");
+  if ((await getCompanyAccess(db, user.id, companyId)) !== "manage") back("Not found, or you do not have access.");
+  const plain = (code: string | undefined, raw: string) =>
+    code === "auth_expired"
+      ? "Yelp did not accept this API key. Check that it was copied completely (it is long, about 128 characters)."
+      : code === "permission_denied"
+      ? "The key works, but Yelp has not switched on Reports (Reporting API) for it yet. Send your Client ID to your Yelp representative and ask them to enable the Reporting API — see the steps on the right."
+      : code === "rate_limited"
+      ? "Yelp's request limit is reached. Please try again in a few minutes."
+      : code === "timeout" || code === "unavailable"
+      ? "Yelp did not answer in time. Please try again in a minute."
+      : `Yelp did not accept the request (${raw.replace(/^yelp: /, "").slice(0, 140)}).`;
+  let business: { id: string; name: string; city: string | null } | null = null;
+  try {
+    business = await lookupYelpBusiness(fetch, key, ref!);
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    if (code === "invalid_request") back("Yelp found no business with this link or ID. Open your page on yelp.com and copy the link from the address bar.");
+    back(plain(code, String((err as Error).message)));
+  }
+  // A key that may not look businesses up (Reports only) needs the business ID itself (22 characters).
+  const businessId = business?.id ?? (/^[A-Za-z0-9_-]{22}$/.test(ref!) ? ref! : null);
+  if (!businessId) back("This key cannot look up Yelp pages by link. Paste the Yelp business ID instead (22 letters and digits; your Yelp representative or biz.yelp.com shows it).");
+  const yesterday = addDays(localDate(new Date(), "America/Los_Angeles"), -1);
+  try {
+    await requestYelpReport(fetch, key, businessId!, yesterday, yesterday, ["num_total_page_views"]);
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    console.error(JSON.stringify({ level: "warn", msg: "yelp.connect_check_failed", code, error: String((err as Error).message).slice(0, 300) }));
+    back(plain(code, String((err as Error).message)));
+  }
+  const ws = (await db.query<{ workspace_id: string }>(`select workspace_id from public.companies where id = $1`, [companyId])).rows[0]!.workspace_id;
+  const name = business ? `${business.name}${business.city ? ` (${business.city})` : ""}` : "Yelp business";
+  const id = await withTransaction((c) =>
+    createLiveConnection(c, {
+      workspaceId: ws,
+      companyId,
+      userId: user.id,
+      provider: "yelp_ads",
+      account: { id: businessId!, name, group: null },
+      refreshToken: key,
+      scopes: [],
+      encryptionKey: cfg.tokenEncryptionKey!,
+      // Yelp publishes a day's numbers about 1 PM Pacific the next day.
+      localTime: "14:30",
+    }),
+  );
+  revalidatePath("/app", "layout");
+  redirect(`/app/connections/${id}?setup=1`);
+}
+
 /** Connects Stripe with a restricted read-only key (checked with one small request first). */
 export async function connectStripeAction(form: FormData): Promise<void> {
   const { user } = await requireUser();

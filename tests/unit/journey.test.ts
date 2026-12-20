@@ -15,7 +15,8 @@ describe("buyer journey channels", () => {
     expect(channelOf("gmb", "organic")).toBe(CHANNELS.maps);
     expect(channelOf("newsletter", "email")).toBe(CHANNELS.email);
     expect(channelOf("tiktok", "cpc")).toBe(CHANNELS.tiktokAds);
-    expect(channelOf("yelp.com", "referral")).toBe(CHANNELS.otherSocial);
+    expect(channelOf("yelp.com", "referral")).toBe(CHANNELS.yelp);
+    expect(channelOf("yelp", "cpc")).toBe(CHANNELS.yelp);
     expect(channelOf("partner-site.com", "referral")).toBe(CHANNELS.referral);
     expect(channelOf("(not set)", "(not set)")).toBe(CHANNELS.unknown);
   });

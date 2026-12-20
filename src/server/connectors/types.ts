@@ -51,6 +51,11 @@ export interface FetchContext {
   now: Date;
   signal?: AbortSignal;
   /** Per-connection options, e.g. the GA4 groups the user switched on. */
+  /**
+   * Small per-connection memory kept between loads (Yelp: reports asked for and not ready yet).
+   * Present for live connections.
+   */
+  state?: { get(): Promise<Record<string, unknown>>; set(value: Record<string, unknown>): Promise<void> };
   options?: { ga4Reports?: string[]; columns?: string[]; ga4Map?: boolean; ga4Journey?: boolean };
   /**
    * GA4 only: days already in GA4's own BigQuery export (ADR 0006) and how to read them.
@@ -73,7 +78,7 @@ export interface FetchResult {
 }
 
 export interface Connector {
-  readonly providerId: "ga4" | "google_ads" | "google_search_console" | "microsoft_clarity" | "stripe" | "bing_webmaster" | "meta_ads" | "app_database";
+  readonly providerId: "ga4" | "google_ads" | "google_search_console" | "microsoft_clarity" | "stripe" | "bing_webmaster" | "meta_ads" | "app_database" | "yelp_ads";
   readonly origin: Origin;
   readonly mode: "live" | "simulated";
   readonly requiredScopes: readonly string[];
@@ -106,15 +111,19 @@ export type ConnectorErrorCode =
   | "unavailable"
   | "invalid_request"
   | "not_configured"
-  | "incomplete_data";
+  | "incomplete_data"
+  /** The source prepares the data in the background (Yelp reports): look again later, not a failure. */
+  | "report_pending";
 
-const RETRYABLE = new Set<ConnectorErrorCode>(["quota_exceeded", "rate_limited", "timeout", "unavailable", "incomplete_data"]);
+const RETRYABLE = new Set<ConnectorErrorCode>(["quota_exceeded", "rate_limited", "timeout", "unavailable", "incomplete_data", "report_pending"]);
 
 export class ConnectorError extends Error {
   readonly retryable: boolean;
   constructor(
     readonly code: ConnectorErrorCode,
     message: string,
+    /** report_pending: when to look again. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "ConnectorError";

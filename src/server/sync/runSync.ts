@@ -29,6 +29,8 @@ export class SyncError extends Error {
     readonly code: string,
     message: string,
     readonly retryable: boolean,
+    /** report_pending: when to look again (does not count as a failed attempt). */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -188,7 +190,19 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
         }, conn.id).catch(() => false);
       }
       const ga4Export = conn.provider_id === "ga4" && conn.mode === "live" && wh.provider === "bigquery" ? await exportContext(db, wh, conn.id) : undefined;
+      const stateKey = "provider_state";
+      const state: FetchContext["state"] =
+        conn.mode === "live"
+          ? {
+              get: async () =>
+                ((await db.query<{ v: Record<string, unknown> | null }>(`select settings -> '${stateKey}' as v from public.company_connections where id = $1`, [conn.id])).rows[0]?.v ?? {}),
+              set: async (value) => {
+                await db.query(`update public.company_connections set settings = coalesce(settings, '{}'::jsonb) || jsonb_build_object('${stateKey}', $2::jsonb) where id = $1`, [conn.id, JSON.stringify(value)]);
+              },
+            }
+          : undefined;
       fetchCtx = {
+        state,
         ga4Export,
         window,
         externalAccountId: conn.external_account_id ?? "",
@@ -347,7 +361,7 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
           [conn.id, err.code === "auth_expired" ? "expired" : "error", redact(err.message)],
         );
       }
-      throw new SyncError(err.code, err.message, err.retryable);
+      throw new SyncError(err.code, err.message, err.retryable, err.retryAfterSeconds);
     }
     if (err instanceof WarehouseError) throw new SyncError(`warehouse_${err.code}`, err.message, err.retryable);
     if (err instanceof SyncError) throw err;

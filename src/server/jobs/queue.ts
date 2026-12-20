@@ -123,6 +123,39 @@ export async function failJob(
   return outcome;
 }
 
+/**
+ * The source is still preparing the data (Yelp reports): put the run back in the queue to look
+ * again later. Not a failure: the attempt is not counted, so waiting never uses up retries.
+ * A run waits at most MAX_DEFERS times (about a day at 5-minute steps), then fails normally.
+ */
+export const MAX_DEFERS = 288;
+export async function deferJob(
+  db: Queryable,
+  table: JobTable,
+  job: ClaimedJob,
+  workerId: string,
+  err: { code: string; message: string },
+  afterSeconds: number,
+): Promise<boolean> {
+  const message = redact(err.message);
+  const defers = (await db.query<{ n: string }>(
+    `select count(*) as n from public.job_attempts where job_type = $1 and job_id = $2 and error_code = $3`,
+    [JOB_TYPE[table], job.id, err.code],
+  )).rows[0];
+  if (Number(defers?.n ?? 0) >= MAX_DEFERS) return false;
+  const errorCols = table === "sync_runs" ? "error_code = $3, error_message = $4" : "last_error_code = $3, last_error = $4, updated_at = now()";
+  const res = await db.query(
+    `update public.${table}
+        set status = 'queued', locked_by = null, locked_until = null, ${errorCols},
+            attempts = greatest(attempts - 1, 0),
+            run_after = now() + make_interval(secs => $5), finished_at = null
+      where id = $1 and locked_by = $2 and status = 'running'`,
+    [job.id, workerId, err.code, message, Math.max(30, Math.min(3600, Math.round(afterSeconds)))],
+  );
+  await finishAttempt(db, table, job, workerId, "succeeded", err.code, message);
+  return (res.rowCount ?? 0) > 0;
+}
+
 async function finishAttempt(
   db: Queryable,
   table: JobTable,
