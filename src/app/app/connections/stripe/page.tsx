@@ -15,7 +15,7 @@ export default async function StripeConnectPage({ searchParams }: { searchParams
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
-        <h1 className="text-2xl font-semibold">{t("Connect Stripe")}</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Connect Stripe")}</h1>
         {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
         <Card title={t("Paste your Stripe read-only key")}>
           <form action={connectStripeAction} className="space-y-4 text-sm" data-testid="stripe-form" autoComplete="off">

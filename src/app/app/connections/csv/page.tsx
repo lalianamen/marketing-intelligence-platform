@@ -13,7 +13,7 @@ export default async function CsvPage({ searchParams }: { searchParams: Promise<
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
-        <h1 className="text-2xl font-semibold">{t("Upload a CSV")}</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Upload a CSV")}</h1>
         {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
         <CsvUploader companyId={ctx.company.id} companyName={ctx.company.name} />
       </div>

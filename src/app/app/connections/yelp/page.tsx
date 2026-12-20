@@ -16,7 +16,7 @@ export default async function YelpConnectPage({ searchParams }: { searchParams: 
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
-        <h1 className="text-2xl font-semibold">{t("Connect Yelp")}</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Connect Yelp")}</h1>
         <p className="text-sm text-gray-600">{t("Every number Yelp reports for your business, per day: page views, appearances in search, calls, messages and Request a Quote, leads, website clicks, directions, bookmarks, rating and review count, reply rate — and Yelp Ads spend, impressions, clicks and leads per campaign.")}</p>
         {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
         <Card title={t("Your Yelp page and key")}>

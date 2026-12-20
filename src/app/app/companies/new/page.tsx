@@ -15,7 +15,7 @@ export default async function NewCompanyPage({ searchParams }: { searchParams: P
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <a href="/app/companies" className="text-sm text-brand-700 hover:underline">{t("← All companies")}</a>
-      <h1 className="text-2xl font-semibold">{t("Add a company")}</h1>
+      <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Add a company")}</h1>
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       <Card>
         {canCreate ? (

@@ -50,7 +50,7 @@ export default async function AppDatabasePage({ searchParams }: { searchParams: 
   return (
     <div className="max-w-3xl space-y-4">
       <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
-      <h1 className="text-2xl font-semibold">{t("Connect Supabase")}</h1>
+      <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Connect Supabase")}</h1>
       <p className="text-sm text-gray-600">
         <Rich text={t("For apps built on Supabase. The platform gets a login that can **only read** one folder (schema) in your database, `marketing_intel`, and nothing else. It powers the **Funnel**: where people came from, which steps they took and whether they paid.")} />
       </p>

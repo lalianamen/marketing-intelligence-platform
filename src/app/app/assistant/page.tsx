@@ -26,7 +26,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{t("Assistant")} — {ctx.company.name}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Assistant")} — {ctx.company.name}</h1>
           <p className="text-sm text-gray-600">{t("Ask about your data in plain words. Your own AI reads the numbers of all connected sources.")}</p>
         </div>
         {!showSetup && (

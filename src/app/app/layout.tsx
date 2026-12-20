@@ -17,25 +17,22 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen">
       <header className="border-b border-gray-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-4">
-            <a href="/app/companies" className="text-sm font-semibold tracking-wide text-brand-700">MARKETING INTELLIGENCE</a>
-            <span className="hidden text-xs text-gray-500 sm:inline" title={t("Workspace")}>{ctx.workspace.name}</span>
-          </div>
-          <div className="flex items-center gap-4">
-            {platformAdmin && <a href="/app/platform" className="text-sm text-gray-600 hover:text-gray-900">{t("Platform setup")}</a>}
-            <a href="/app/companies" className="text-sm text-gray-600 hover:text-gray-900">{t("Companies")}</a>
+        <div className="mx-auto flex max-w-[90rem] items-center justify-between gap-3 px-4 py-3">
+          <a href="/app/companies" className="flex items-center gap-2.5" title={`${t("Workspace")}: ${ctx.workspace.name}`}>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-sm font-bold text-white" aria-hidden>MI</span>
+            <span className="hidden text-[15px] font-semibold text-gray-900 sm:inline">Marketing Intelligence</span>
+          </a>
+          <div className="flex items-center gap-2 sm:gap-3">
+            {platformAdmin && <a href="/app/platform" className="hidden rounded-xl px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 sm:inline-flex">{t("Platform setup")}</a>}
+            <a href="/app/companies" className="hidden rounded-xl px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 sm:inline-flex">{t("All companies")}</a>
             <LanguageSwitcher />
-            <AccountMenu email={ctx.email} name={ctx.profile.name} avatarUrl={ctx.profile.avatarUrl} workspace={ctx.workspace.name} />
+            <AccountMenu email={ctx.email} name={ctx.profile.name} avatarUrl={ctx.profile.avatarUrl} workspace={ctx.workspace.name} platformAdmin={platformAdmin} />
           </div>
-        </div>
-        <div className="mx-auto max-w-7xl px-4 empty:hidden [&:has(>*)]:pb-2">
-          <AppNav company={ctx.company ? { name: ctx.company.name } : null} tabs={ctx.tabs} />
         </div>
       </header>
       {ctx.preview && (
         <div className="border-b border-amber-200 bg-amber-50" data-testid="preview-banner">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm text-amber-900">
+          <div className="mx-auto flex max-w-[90rem] flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm text-amber-900">
             <span>{t("You are viewing this company as your client sees it (view only).")}</span>
             <form action={stopPreviewAction}>
               <button className="rounded-lg bg-white px-3 py-1.5 font-medium ring-1 ring-amber-300 hover:bg-amber-100">{t("Back to my view")}</button>
@@ -43,8 +40,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
-      <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
-      <footer className="mx-auto max-w-7xl px-4 pb-8 text-xs text-gray-400">{t("Phase 1 · early access")}</footer>
+      <div className="mx-auto flex max-w-[90rem] flex-col px-4 lg:flex-row lg:gap-8 lg:py-6">
+        <AppNav company={ctx.company ? { name: ctx.company.name } : null} tabs={ctx.tabs} />
+        <main className="min-w-0 flex-1 pb-10 pt-2 lg:pt-0">{children}</main>
+      </div>
     </div>
   );
 }

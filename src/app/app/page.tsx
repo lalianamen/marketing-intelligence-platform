@@ -237,22 +237,23 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {sp.notice && <Notice tone="green">{t(sp.notice)}</Notice>}
       <AutoRefresh active={busy} />
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">{t("Dashboard")}</h1>
-          <p className="text-sm text-gray-600">{range.from} → {range.to} · {company.timezone} · {t("compared with the previous period of the same length.")}</p>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Dashboard")}</h1>
+          <p className="mt-1 text-[15px] text-gray-600">{range.from} → {range.to} · {company.timezone} · {t("compared with the previous period of the same length.")}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {PERIODS.map((p) => (
-            <a key={p} href={`/app?p=${p}${edit ? "&edit=1" : ""}`} className={`rounded-lg px-3 py-1.5 text-sm ring-1 ring-gray-300 ${p === period ? "bg-brand-50 font-medium text-brand-700" : "bg-white text-gray-700"}`}>{t(PERIOD_LABEL[p])}</a>
-          ))}
-          {canEdit && (
-            <a href={edit ? `/app?p=${period}` : `/app?p=${period}&edit=1`} className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700" data-testid="customize-dashboard">
-              {edit ? t("Done") : t("Customize dashboard")}
-            </a>
-          )}
-        </div>
+        {canEdit && (
+          <a href={edit ? `/app?p=${period}` : `/app?p=${period}&edit=1`} className={`inline-flex min-h-11 items-center justify-center rounded-xl px-5 py-2.5 text-[15px] font-semibold shadow-sm ${edit ? "bg-brand-600 text-white hover:bg-brand-700" : "bg-white text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50"}`} data-testid="customize-dashboard">
+            {edit ? t("Done") : t("Customize dashboard")}
+          </a>
+        )}
       </div>
+
+      <nav aria-label={t("Period")} className="flex w-full gap-1 overflow-x-auto rounded-2xl bg-gray-200/70 p-1 sm:w-fit">
+        {PERIODS.map((p) => (
+          <a key={p} href={`/app?p=${p}${edit ? "&edit=1" : ""}`} aria-current={p === period ? "page" : undefined} className={`flex min-h-10 shrink-0 items-center rounded-xl px-4 text-[15px] font-medium ${p === period ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"}`}>{t(PERIOD_LABEL[p])}</a>
+        ))}
+      </nav>
 
       {conns.connections.length > 0 && (
         <p className="text-sm text-gray-600" data-testid="connectors-summary">
@@ -279,11 +280,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           const cards = shown.map((r) => {
             const b = r.block;
             const dark = b.type === "hero";
-            const boxClass = `rounded-xl p-4 ${dark ? "bg-gray-900 text-white" : b.type === "note" ? "border border-amber-200 bg-amber-50" : "border border-gray-200 bg-white"} ${r.available ? "" : "opacity-60"}`;
+            const boxClass = `rounded-2xl p-5 shadow-sm ${dark ? "bg-gray-900 text-white" : b.type === "note" ? "border border-amber-200 bg-amber-50" : "border border-gray-200 bg-white"} ${r.available ? "" : "opacity-60"}`;
             const inner = (
               <>
                 <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-                  <h2 className={`text-sm font-medium ${dark ? "text-gray-100" : "text-gray-800"}`}>{t(b.title)}</h2>
+                  <h2 className={`text-base font-semibold ${dark ? "text-gray-100" : "text-gray-900"}`}>{t(b.title)}</h2>
                   {edit && (
                     <form action={dashboardAction}>{hidden({ op: "remove", block_id: b.id })}<button className={`${btn} text-red-700`} data-testid="remove-widget">{t("Remove")}</button></form>
                   )}
