@@ -2369,4 +2369,6 @@ export const ru: Dictionary = {
   "Yelp did not answer in time. Please try again in a minute.": "Yelp не ответил вовремя. Попробуйте через минуту.",
   "Yelp found no business with this link or ID. Open your page on yelp.com and copy the link from the address bar.": "Yelp не нашёл бизнес по этой ссылке или ID. Откройте свою страницу на yelp.com и скопируйте ссылку из адресной строки.",
   "This key cannot look up Yelp pages by link. Paste the Yelp business ID instead (22 letters and digits; your Yelp representative or biz.yelp.com shows it).": "Этот ключ не умеет находить страницы Yelp по ссылке. Вставьте вместо ссылки ID бизнеса в Yelp (22 буквы и цифры; его покажет представитель Yelp или biz.yelp.com).",
+  "Install app": "Установить приложение",
+  "In Safari, tap Share (the square with an arrow), then “Add to Home Screen”.": "В Safari нажмите «Поделиться» (квадрат со стрелкой), затем «На экран „Домой“».",
 };
