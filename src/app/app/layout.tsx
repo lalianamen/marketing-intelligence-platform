@@ -42,7 +42,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </div>
       )}
       <div className="mx-auto flex max-w-[90rem] flex-col px-4 lg:flex-row lg:gap-8 lg:py-6">
-        <AppNav company={ctx.company ? { name: ctx.company.name } : null} tabs={ctx.tabs} />
+        <AppNav company={ctx.company ? { name: ctx.company.name } : null} tabs={ctx.tabs} products={ctx.company?.business_type === "ecommerce"} />
         <div className="min-w-0 flex-1">
           <main className="pb-6 pt-2 lg:pt-0">{children}</main>
           <footer className="flex flex-wrap gap-x-3 pb-8 text-xs text-gray-400">

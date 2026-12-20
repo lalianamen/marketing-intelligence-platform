@@ -12,5 +12,10 @@ export function reconnectHref(providerId: string, companyId: string, opts: { bin
   if (providerId === "microsoft_clarity") return "/app/connections/clarity";
   if (providerId === "yelp_ads") return "/app/connections/yelp";
   if (providerId === "callrail") return "/app/connections/callrail";
+  if (providerId === "shopify") return "/app/connections/shopify";
+  if (providerId === "woocommerce") return "/app/connections/woocommerce";
+  if (providerId === "amazon_seller") return "/app/connections/amazon";
+  if (providerId === "walmart_seller") return "/app/connections/walmart";
+  if (providerId === "mirakl") return "/app/connections/mirakl";
   return "/app/connections/new";
 }

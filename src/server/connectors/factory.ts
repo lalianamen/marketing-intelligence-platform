@@ -10,6 +10,11 @@ import { AppDatabaseConnector } from "./appDatabase";
 import { YelpConnector } from "./yelp";
 import { BusinessProfileConnector } from "./businessProfile";
 import { CallRailConnector } from "./callrail";
+import { ShopifyConnector } from "./shopify";
+import { WooCommerceConnector } from "./woocommerce";
+import { AmazonSellerConnector } from "./amazon";
+import { WalmartConnector } from "./walmart";
+import { MiraklConnector } from "./mirakl";
 import { SimulatedConnector } from "./simulated";
 import { type Connector, ConnectorError } from "./types";
 import type { FetchLike } from "./google";
@@ -47,6 +52,18 @@ export function connectorFor(
   if (providerId === "microsoft_clarity") {
     if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for Clarity");
     return new ClarityConnector({ fetch: fetchImpl });
+  }
+  // Stores and marketplaces (products pack): keys only, no sample data.
+  const stores: Record<string, () => Connector> = {
+    shopify: () => new ShopifyConnector({ fetch: fetchImpl }),
+    woocommerce: () => new WooCommerceConnector({ fetch: fetchImpl }),
+    amazon_seller: () => new AmazonSellerConnector({ fetch: fetchImpl }),
+    walmart_seller: () => new WalmartConnector({ fetch: fetchImpl }),
+    mirakl: () => new MiraklConnector({ fetch: fetchImpl }),
+  };
+  if (stores[providerId]) {
+    if (mode !== "live") throw new ConnectorError("not_configured", `no sample data for ${providerId}`);
+    return stores[providerId]!();
   }
   if (providerId === "callrail") {
     if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for CallRail");

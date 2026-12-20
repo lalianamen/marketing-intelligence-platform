@@ -4,7 +4,7 @@ import { encryptSecret } from "../crypto";
 import type { DiscoveredAccount } from "../connectors/google";
 
 export type GoogleProvider = "ga4" | "google_ads" | "google_search_console" | "google_business_profile";
-export type LiveProvider = GoogleProvider | "microsoft_clarity" | "stripe" | "bing_webmaster" | "meta_ads" | "app_database" | "yelp_ads" | "callrail";
+export type LiveProvider = GoogleProvider | "microsoft_clarity" | "stripe" | "bing_webmaster" | "meta_ads" | "app_database" | "yelp_ads" | "callrail" | "shopify" | "woocommerce" | "amazon_seller" | "walmart_seller" | "mirakl";
 
 export function defaultAccountName(provider: GoogleProvider, id: string): string {
   if (provider === "google_search_console") return id;

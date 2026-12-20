@@ -43,6 +43,11 @@ export const ORIGIN_PREFIX: Partial<Record<Origin, string>> = {
   yelp_ads: "yelp",
   google_business_profile: "gbp",
   callrail: "callrail",
+  shopify: "shopify",
+  woocommerce: "woo",
+  amazon_seller: "amazon",
+  walmart_seller: "walmart",
+  mirakl: "mirakl",
   csv: "csv",
 };
 
@@ -57,6 +62,11 @@ const SOURCE: Partial<Record<Origin, string>> = {
   yelp_ads: "Yelp",
   google_business_profile: "Google Business Profile",
   callrail: "CallRail",
+  shopify: "Shopify",
+  woocommerce: "WooCommerce",
+  amazon_seller: "Amazon",
+  walmart_seller: "Walmart",
+  mirakl: "Marketplaces (Mirakl)",
   csv: "CSV",
 };
 
@@ -66,6 +76,11 @@ const AD_BASE: Base[] = [
   { field: "impressions", key: "impressions", label: "Impressions", unit: "count", description: "How many times the ads were shown." },
   { field: "clicks", key: "clicks", label: "Clicks", unit: "count", description: "Clicks on the ads." },
   { field: "conversions", key: "conversions", label: "Conversions", unit: "count", description: "Conversions the ad platform counted." },
+];
+// Stores and marketplaces: orders and net sales (sales after discounts, minus refunds).
+const STORE_BASE: Base[] = [
+  { field: "conversions", key: "orders", label: "Orders", unit: "count", description: "Orders placed (cancelled ones are not counted)." },
+  { field: "billed_revenue", key: "sales", label: "Net sales", unit: "money", description: "Product sales after discounts, minus refunds; without tax and shipping." },
 ];
 const SEARCH_BASE: Base[] = [
   { field: "clicks", key: "clicks", label: "Clicks", unit: "count", description: "Clicks from search results to your site." },
@@ -96,6 +111,11 @@ const BASES: Partial<Record<Origin, Base[]>> = {
     { field: "clicks", key: "website_clicks", label: "Website clicks", unit: "count", description: "Clicks from your Business Profile to your website." },
     { field: "leads", key: "contacts", label: "Calls, messages and bookings", unit: "count", description: "Taps on Call and Message and bookings from your Business Profile." },
   ],
+  shopify: STORE_BASE,
+  woocommerce: STORE_BASE,
+  amazon_seller: STORE_BASE,
+  walmart_seller: STORE_BASE,
+  mirakl: STORE_BASE,
   callrail: [{ field: "leads", key: "calls", label: "Phone calls", unit: "count", description: "Incoming calls tracked by CallRail, all sources." }],
   yelp_ads: [
     { field: "spend", key: "spend", label: "Ad spend", unit: "money", description: "Money spent on Yelp Ads." },
@@ -154,6 +174,8 @@ export const MANUAL_METRICS: MetricDef[] = [
  * Totals across sources for the results dashboard ("spent vs got back"). Each total counts the
  * parts that exist for the company; ratios are formulas over the totals.
  */
+const STORE_PARTS = ["shopify", "woo", "amazon", "walmart", "mirakl"];
+
 function resultTotals(have: Set<string>): MetricDef[] {
   const out: MetricDef[] = [];
   const pick = (ids: string[]) => ids.filter((id) => have.has(id));
@@ -162,11 +184,14 @@ function resultTotals(have: Set<string>): MetricDef[] {
     if (p.length) out.push({ id, label, source: "Results", unit, sumOf: p, description: `${description} (${p.join(" + ")})` });
   };
   add("x.ad_spend", "Ad spend, all platforms", "money", ["gads.spend", "meta.spend", "yelp.spend", "csv.spend"], "Money spent on ads");
-  add("x.revenue", "Money back", "money", ["stripe.revenue", "manual.revenue", "csv.billed_revenue"], "Money received from customers");
+  add("x.revenue", "Money back", "money", ["stripe.revenue", ...STORE_PARTS.map((p) => `${p}.sales`), "manual.revenue", "csv.billed_revenue"], "Money received from customers");
   // With call tracking the real calls replace taps on Call in the Business Profile (the same calls, counted twice otherwise).
   const leadParts = ["app.signups", "gads.lsa_leads", have.has("callrail.calls") ? "callrail.calls" : "gbp.contacts", "yelp.leads", "manual.leads", "csv.leads"];
   add("x.leads", "Leads and calls", "count", leadParts, "Leads, sign-ups and calls");
-  add("x.sales", "Sales", "count", ["app.purchases", "manual.sales"], "Purchases or closed jobs");
+  add("x.sales", "Sales", "count", ["app.purchases", ...STORE_PARTS.map((p) => `${p}.orders`), "manual.sales"], "Purchases, orders or closed jobs");
+  // Stores and marketplaces together (products pack).
+  add("x.store_sales", "Net sales, all stores", "money", STORE_PARTS.map((p) => `${p}.sales`), "Net sales of every store and marketplace");
+  add("x.orders", "Orders, all stores", "count", STORE_PARTS.map((p) => `${p}.orders`), "Orders of every store and marketplace");
   const ids = new Set(out.map((m) => m.id));
   const f = (id: string, label: string, unit: MetricUnit, expr: string, needs: string[], description: string) => {
     if (needs.every((n) => ids.has(n))) out.push({ id, label, source: "Results", unit, expr, description });
@@ -175,6 +200,8 @@ function resultTotals(have: Set<string>): MetricDef[] {
   f("x.roi", "ROI", "percent", "(x.revenue - x.ad_spend) / x.ad_spend * 100", ["x.revenue", "x.ad_spend"], "(Money back − ad spend) ÷ ad spend.");
   f("x.cost_per_lead", "Cost per lead", "money", "x.ad_spend / x.leads", ["x.ad_spend", "x.leads"], "Ad spend ÷ leads.");
   f("x.cost_per_sale", "Cost per sale", "money", "x.ad_spend / x.sales", ["x.ad_spend", "x.sales"], "Ad spend ÷ sales.");
+  f("x.avg_order", "Average order", "money", "x.store_sales / x.orders", ["x.store_sales", "x.orders"], "Net sales ÷ orders, all stores.");
+  f("x.ad_cost_share", "Ad spend as % of sales", "percent", "x.ad_spend / x.store_sales * 100", ["x.ad_spend", "x.store_sales"], "Ad spend ÷ net sales of all stores (ACoS / TACoS).");
   return out;
 }
 

@@ -6,6 +6,7 @@ import { loadConfigWithKeys } from "@/server/platformKeys";
 import { Badge, Button, Card, LinkButton, Notice } from "@/components/ui";
 import { enableSampleConnectionAction } from "../../actions";
 import { getT } from "@/server/i18n";
+import { packFor } from "@/lib/packs";
 
 export default async function AddConnectorPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const sp = await searchParams;
@@ -35,6 +36,39 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
   };
   const sample = (p: string) => connections.find((c) => c.provider_id === p && c.mode === "simulated");
 
+  // Stores and marketplaces: first for product companies, after the rest for everyone else.
+  const productsFirst = packFor(company.business_type).id === "products";
+  const store = (provider: string, title: string, text: string, href: string, button: string, hint: string) => (
+    <Card key={provider} title={title} actions={state(provider)}>
+      <p className="text-sm text-gray-600">{text}</p>
+      <div className="mt-4">
+        <LinkButton href={href}>{button}</LinkButton>
+        <p className="mt-2 text-xs text-gray-500">{hint}</p>
+      </div>
+    </Card>
+  );
+  const stores = (
+    <section className="space-y-3" data-testid="store-connectors">
+      <div>
+        <h2 className="text-lg font-semibold text-gray-900">{t("Online stores and marketplaces")}</h2>
+        <p className="text-sm text-gray-600">{t("Orders, net sales, refunds and which products sell, from every place you sell. All of them add up on the dashboard and on the Products page.")}</p>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {store("amazon_seller", "Amazon", t("Your Amazon Seller Central orders and products per day."), "/app/connections/amazon", t("Connect Amazon"), t("Keys from Seller Central → Develop Apps (one-time registration with Amazon)."))}
+        {store("shopify", "Shopify", t("Orders, net sales, refunds and products of your Shopify store."), "/app/connections/shopify", t("Connect Shopify"), t("Client ID and secret of your own app in Shopify's Dev Dashboard. About 5 minutes."))}
+        {store("walmart_seller", "Walmart", t("Your Walmart.com marketplace orders and products per day."), "/app/connections/walmart", t("Connect Walmart"), t("Client ID and Secret from Seller Center → API Key Management."))}
+        {store("mirakl", t("Home Depot, Lowe's, Best Buy, Macy's…"), t("Retailer marketplaces that run on Mirakl: orders and products per day. Connect each one you sell on."), "/app/connections/mirakl", t("Connect a marketplace"), t("API key from your seller portal (your name → API Key)."))}
+        {store("woocommerce", "WooCommerce", t("Paid orders and products of your WordPress shop."), "/app/connections/woocommerce", t("Connect WooCommerce"), t("One button: your shop asks you to approve, nothing to copy."))}
+        <Card title={t("eBay, Etsy, TikTok Shop, Target, Wayfair")} actions={<Badge tone="blue">{t("Coming")}</Badge>}>
+          <p className="text-sm text-gray-600">{t("These connect with a button once the platform is registered with each of them. Meanwhile, download the orders report there and upload it as a CSV.")}</p>
+          <div className="mt-4">
+            <LinkButton href="/app/connections/csv" variant="secondary">{t("Upload CSV")}</LinkButton>
+          </div>
+        </Card>
+      </div>
+    </section>
+  );
+
   return (
     <div className="space-y-6">
       <div>
@@ -44,6 +78,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
       </div>
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {space.status !== "ready" && <Notice tone="blue">{t("This company's data space is still being prepared ({status}). You can add data once it is ready.", { status: t(space.status) })}</Notice>}
+      {productsFirst && stores}
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Card title={t("Upload a spreadsheet (CSV)")} actions={<Badge tone="green">{t("Available")}</Badge>}>
@@ -175,7 +210,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
           </Card>
         ))}
       </div>
-
+      {!productsFirst && stores}
     </div>
   );
 }

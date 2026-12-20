@@ -100,6 +100,11 @@ export const PROVIDER_LABEL: Record<string, string> = {
   yelp_ads: "Yelp",
   google_business_profile: "Google Business Profile",
   callrail: "CallRail",
+  shopify: "Shopify",
+  woocommerce: "WooCommerce",
+  amazon_seller: "Amazon",
+  walmart_seller: "Walmart",
+  mirakl: "Marketplaces (Mirakl)",
 };
 
 export function modeBadge(mode: string): { tone: "green" | "amber" | "blue"; text: string } {
