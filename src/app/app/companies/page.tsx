@@ -4,6 +4,7 @@ import { dataSpaceStatus, type DataSpaceStatus } from "@/server/companyStatus";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { Badge, Button, EmptyState, LinkButton, Notice } from "@/components/ui";
 import { retryProvisioningAction } from "../actions";
+import { acceptTransferAction, declineTransferAction } from "../transfer-actions";
 import { profileFor } from "@/lib/businessTypes";
 import { PACKS, packFor } from "@/lib/packs";
 import { getT } from "@/server/i18n";
@@ -24,6 +25,8 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
   const statuses = await dataSpaceStatus(supabase, ctx.companies.map((c) => c.id));
   const pending = Object.values(statuses).some((s) => s.status === "pending" || s.status === "preparing");
   const canCreate = ["owner", "admin", "member"].includes(ctx.workspace.role);
+  // Companies someone is handing over to this person (matched by their verified email).
+  const offers = ((await supabase.rpc("my_company_transfers", {})).data ?? []) as { id: string; company_name: string; from_email: string | null; keep_sender_access: boolean }[];
 
   return (
     <div className="space-y-4">
@@ -35,7 +38,27 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
       {sp.deleted && <Notice tone="green">{t("Company deleted. Its data space is being removed in the background.")}</Notice>}
       {sp.created && <Notice tone="green">{t("Company added. We are preparing its private data space — this page updates automatically.")}</Notice>}
       <AutoRefresh active={pending} />
-      {ctx.companies.length === 0 ? (
+      {offers.map((o) => (
+        <section key={o.id} className="rounded-2xl border-2 border-brand-300 bg-brand-50 p-5" data-testid="transfer-offer">
+          <h2 className="text-lg font-semibold text-gray-900">{t("“{name}” is being handed over to you", { name: o.company_name })}</h2>
+          <p className="mt-1 text-[15px] text-gray-700">
+            {o.from_email ? t("{email} wants you to own this company on the platform.", { email: o.from_email }) : t("Its current manager wants you to own this company on the platform.")}{" "}
+            {t("After you accept, it is yours with all its numbers, dashboard, connections and settings.")}{" "}
+            {o.keep_sender_access ? t("They stay on as Editor; you can remove them any time in Account settings → Users and access.") : t("They will no longer have access.")}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <form action={acceptTransferAction}>
+              <input type="hidden" name="transfer_id" value={o.id} />
+              <Button>{t("Accept")}</Button>
+            </form>
+            <form action={declineTransferAction}>
+              <input type="hidden" name="transfer_id" value={o.id} />
+              <Button variant="secondary">{t("Decline")}</Button>
+            </form>
+          </div>
+        </section>
+      ))}
+      {ctx.companies.length === 0 && offers.length > 0 ? null : ctx.companies.length === 0 ? (
         <EmptyState title={t("No companies yet")}>
           {t("Add your first company to start collecting its marketing data. If you manage several businesses, add each one separately — their data is always kept apart.")}
           {canCreate && <div className="mt-4"><LinkButton href="/app/companies/new">{t("+ Add company")}</LinkButton></div>}

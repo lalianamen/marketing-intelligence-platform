@@ -16,9 +16,10 @@ import { DataCheck } from "@/components/DataCheck";
 import { bingOAuthConfigured, loadConfig } from "@/server/config";
 import { PackChecklist } from "@/components/PackChecklist";
 import { packFor } from "@/lib/packs";
+import { TransferHints, type TransferHint } from "@/components/TransferHints";
 
 
-export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ reload?: string; error?: string; imported?: string; sample?: string; queued?: string; oauth?: string; connected?: string; deleted?: string }> }) {
+export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ reload?: string; error?: string; imported?: string; sample?: string; queued?: string; oauth?: string; connected?: string; deleted?: string; transferred?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("connections");
@@ -33,6 +34,8 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const positions = await queuePositions(getPool(), [...lastRun.values()].filter((r) => r.status === "queued").map((r) => r.id));
   const checks = await loadChecks(getPool(), company.id);
   const bingOAuth = bingOAuthConfigured(loadConfig());
+  // Only the owner/admin of the company's workspace gets rows here (checked in the database).
+  const transferHints = ((await supabase.rpc("company_transfer_hints", { p_company_id: company.id })).data ?? []) as TransferHint[];
 
   return (
     <div className="space-y-6">
@@ -44,6 +47,8 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         {canManage ? <LinkButton href="/app/connections/new">{t("+ Add connector")}</LinkButton> : <span className="text-xs text-gray-500">{t("View-only access")}</span>}
       </div>
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
+      {sp.transferred && <Notice tone="green">{t("“{name}” is now yours. Everything stayed in place: numbers, dashboard, connections and settings.", { name: company.name })}</Notice>}
+      {canManage && <TransferHints companyId={company.id} hints={transferHints} t={t} />}
       {sp.reload && <Notice tone="green">{t("Reloading these days. The check runs again when the load finishes.")}</Notice>}
       {sp.oauth && <Notice tone="amber">{t(sp.oauth)}</Notice>}
       {sp.imported && <Notice tone="green">{t("Import started. Your data will appear in the dashboard in a moment.")}</Notice>}
