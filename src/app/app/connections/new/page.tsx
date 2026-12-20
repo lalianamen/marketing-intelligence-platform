@@ -141,6 +141,11 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
                     <Button disabled={space.status !== "ready"}>{live(p)?.status === "expired" ? t("Reconnect with Google") : t("Connect with Google")}</Button>
                     <p className="mt-2 text-xs text-gray-500">{t("Sign in with Google and we find your {what} automatically.", { what: p === "ga4" ? t("Analytics properties") : p === "google_search_console" ? t("Search Console sites") : t("Google Ads accounts") })}</p>
                   </form>
+                  {p !== "google_ads" && (
+                    <a href={`/app/connections/create?provider=${p}`} className="block text-sm font-medium text-brand-700 hover:underline" data-testid={`create-${p}`}>
+                      {p === "ga4" ? t("No Google Analytics yet? Create it here") : t("Site not in Search Console yet? Add it here")}
+                    </a>
+                  )}
                   {p !== "google_search_console" && <details className="text-xs text-gray-500">
                     <summary className="cursor-pointer">{t("Enter the ID manually instead")}</summary>
                     <form action="/api/oauth/google/start" method="get" className="mt-2 space-y-2">
