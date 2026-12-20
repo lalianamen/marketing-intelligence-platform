@@ -20,24 +20,31 @@ export type ReachMetric =
   | "visits" | "actions" | "purchases" | "revenue" | "engaged"
   | "adClicks" | "impressions" | "spend" | "leads" | "adPurchases" | "adRevenue"
   | "searchClicks" | "searchImpr" | "position"
+  /** Google Ads by the person's city (user_location_view). */
+  | "gadsClicks" | "gadsSpend" | "gadsConv"
+  /** CallRail calls by the caller's city (where the phone number is registered). */
+  | "calls" | "missedCalls"
   /** Google positions by city / ZIP (DataForSEO): average place; parts are sums and counts. */
   | "rankPos" | "mapsPos" | "rankW" | "rankN" | "mapsW" | "mapsN"
   /** Search Console position × impressions, to work out the average position of a place (not shown). */
   | "posW";
 
 /** Where the map's numbers come from. */
-export type ReachSource = "ga4" | "meta" | "gsc" | "rank";
+export type ReachSource = "ga4" | "meta" | "gsc" | "rank" | "gads" | "calls";
 
 export const REACH_SOURCES: { id: ReachSource; label: string; campaign: string }[] = [
   { id: "ga4", label: tk("Website (Google Analytics)"), campaign: tk("Campaign") },
   { id: "meta", label: tk("Facebook / Instagram ads"), campaign: tk("Campaign") },
   { id: "gsc", label: tk("Search Console: whole country only"), campaign: tk("Search query") },
   { id: "rank", label: tk("Google positions: cities, states, ZIP"), campaign: tk("Search query") },
+  { id: "gads", label: tk("Google Ads: where the ads reach people"), campaign: tk("Campaign") },
+  { id: "calls", label: tk("Calls (CallRail): where callers are"), campaign: tk("Call source") },
 ];
 
 /** Two map widgets: activity (people who visit, act, buy, click ads) and reach (where Google shows you). */
-export type ReachMapKind = "activity" | "reach";
-export const KIND_SOURCES: Record<ReachMapKind, ReachSource[]> = { activity: ["ga4", "meta"], reach: ["rank", "gsc"] };
+export type ReachMapKind = "activity" | "reach" | "zones";
+/** zones (local business): where ads run, where leads and calls come from, where you rank, on one map. */
+export const KIND_SOURCES: Record<ReachMapKind, ReachSource[]> = { activity: ["ga4", "meta"], reach: ["rank", "gsc"], zones: ["rank", "gads", "ga4", "calls"] };
 
 export interface ReachRow {
   /** Index into places. */
@@ -57,6 +64,8 @@ export interface ReachMapData {
   ga4: { connectionId: string; locationOn: boolean; mapSet: boolean; hasData: boolean; unplacedVisits: number } | null;
   meta: { connectionId: string; locationOn: boolean; hasData: boolean } | null;
   gsc?: { connectionId: string; locationOn: boolean; hasData: boolean } | null;
+  gads?: { connectionId: string; hasData: boolean } | null;
+  callrail?: { connectionId: string; hasData: boolean } | null;
   /** Google position checks: set up or not, checks still waiting, the latest check day. */
   rank?: { configured: boolean; pending: number; lastChecked: string | null; keySaved?: boolean; enabled?: boolean } | null;
   truncated: boolean;
@@ -77,6 +86,11 @@ export const REACH_METRICS: { id: ReachMetric; label: string; src: ReachSource; 
   { id: "position", label: tk("Position in Google"), src: "gsc", hint: tk("Average place in Google Search results (1 = top), by country. Circle size = impressions.") },
   { id: "rankPos", label: tk("Place in Google"), src: "rank", hint: tk("Where the site stands in Google results, asked as if from this city or ZIP (1 = top). Average over the searches.") },
   { id: "mapsPos", label: tk("Place in the Maps block"), src: "rank", hint: tk("Place in the Google Maps block on the results page (1–3); 4 = not in the block.") },
+  { id: "gadsClicks", label: tk("Google Ads clicks"), src: "gads", hint: tk("Clicks on Google ads by the city the person was in.") },
+  { id: "gadsSpend", label: tk("Google Ads spend"), src: "gads", money: true, hint: tk("Google Ads spend by the city the person was in.") },
+  { id: "gadsConv", label: tk("Google Ads conversions"), src: "gads", hint: tk("Conversions Google Ads counts (calls, forms), by city.") },
+  { id: "calls", label: tk("Calls"), src: "calls", hint: tk("Incoming calls by the caller's city (where the phone number is registered).") },
+  { id: "missedCalls", label: tk("Missed calls"), src: "calls", hint: tk("Calls nobody answered, by the caller's city.") },
 ];
 
 /** Metrics that are averages, not totals: smaller is better and the circle size comes from another number. */
@@ -129,6 +143,7 @@ const zero = (): Record<ReachMetric, number> => ({
   adClicks: 0, impressions: 0, spend: 0, leads: 0, adPurchases: 0, adRevenue: 0,
   searchClicks: 0, searchImpr: 0, position: 0, posW: 0,
   rankPos: 0, mapsPos: 0, rankW: 0, rankN: 0, mapsW: 0, mapsN: 0,
+  gadsClicks: 0, gadsSpend: 0, gadsConv: 0, calls: 0, missedCalls: 0,
 });
 
 /** Averages from their parts (position = Σ position×impressions ÷ Σ impressions). */
@@ -230,3 +245,70 @@ export function maxZoomFor(precisions: Array<ReachPlace["precision"]>): number {
   if (precisions.includes("region")) return 6;
   return 10;
 }
+
+/** One row of the zones table: a city (ZIP checks are added to their city). */
+export interface Zone {
+  label: string;
+  /** For "Advertise here": the ZIP or "City, ST" of the place. */
+  adQuery: string | null;
+  spend: number;
+  adClicks: number;
+  leads: number;
+  calls: number;
+  /** Average place in Google (1 = top); null = not checked here. */
+  rank: number | null;
+  verdict: "strong" | "raise" | "ads_no_leads" | "top_paid" | "untapped" | "ok";
+}
+
+const zoneKey = (p: ReachPlace) => `${p.country}\u001f${p.region}\u001f${p.city.replace(/\s+\d{5}$/, "").toLowerCase()}`;
+
+/**
+ * Zones table for a local business: per city, ad spend and clicks (Google Ads), leads (site key
+ * events + Google Ads conversions are NOT added: GA4 leads only, to avoid counting one twice), calls
+ * (CallRail), and the place in Google; plus what to do there. Only city-level places count.
+ */
+export function zoneTable(data: Pick<ReachMapData, "places" | "rows">, f: ReachFilter = {}): Zone[] {
+  const by = new Map<string, Zone & { rankW: number; rankN: number }>();
+  for (const r of data.rows) {
+    const place = data.places[r.p];
+    if (!place || place.precision !== "city" || !place.city || !matchesPlace(place, f)) continue;
+    if (!["gads", "ga4", "calls", "rank"].includes(r.src)) continue;
+    const k = zoneKey(place);
+    let z = by.get(k);
+    if (!z) {
+      const city = place.city.replace(/\s+\d{5}$/, "");
+      by.set(k, (z = { label: place.region ? `${city}, ${place.region}` : city, adQuery: null, spend: 0, adClicks: 0, leads: 0, calls: 0, rank: null, verdict: "ok", rankW: 0, rankN: 0 }));
+    }
+    if (place.adQuery && !z.adQuery) z.adQuery = place.adQuery;
+    z.spend += r.m.gadsSpend ?? 0;
+    z.adClicks += r.m.gadsClicks ?? 0;
+    z.leads += r.m.actions ?? 0;
+    z.calls += r.m.calls ?? 0;
+    z.rankW += r.m.rankW ?? 0;
+    z.rankN += r.m.rankN ?? 0;
+  }
+  const out: Zone[] = [];
+  for (const z of by.values()) {
+    const rank = z.rankN > 0 ? z.rankW / z.rankN : null;
+    const asked = z.leads + z.calls;
+    const verdict: Zone["verdict"] =
+      asked > 0 && rank !== null && rank > 10 ? "raise"
+      : z.spend > 0 && asked === 0 ? "ads_no_leads"
+      : rank !== null && rank <= 3 && asked > 0 ? (z.spend > 0 ? "top_paid" : "strong")
+      : rank !== null && rank > 10 && z.spend === 0 ? "untapped"
+      : "ok";
+    const { rankW: _w, rankN: _n, ...rest } = z;
+    out.push({ ...rest, rank, verdict });
+  }
+  // Most asked first, then most spent, then the weakest places in Google.
+  return out.sort((a, b) => b.leads + b.calls - (a.leads + a.calls) || b.spend - a.spend || (b.rank ?? 0) - (a.rank ?? 0));
+}
+
+export const ZONE_VERDICT: Record<Zone["verdict"], { text: string; tone: "green" | "red" | "amber" | "gray" }> = {
+  strong: { text: tk("Strong: top of Google and people ask from here"), tone: "green" },
+  top_paid: { text: tk("Top of Google already: check if ads here are still needed"), tone: "amber" },
+  raise: { text: tk("People ask from here, but you are low in Google: raise it"), tone: "red" },
+  ads_no_leads: { text: tk("Ads run here, no leads or calls yet: check the ads"), tone: "red" },
+  untapped: { text: tk("Weak in Google and no ads: a zone to win"), tone: "amber" },
+  ok: { text: tk("—"), tone: "gray" },
+};

@@ -8,7 +8,9 @@ import type { BusinessPack } from "./types";
 
 const q = (title: string, expr: string): Omit<Block, "id"> => ({ type: "metric", title, series: [{ expr }], chart: "number", grain: "day", compare: true, width: "quarter" });
 
+// Zones first: a local business lives by its area (owner, 2026-12-20).
 const DASHBOARD: Omit<Block, "id">[] = [
+  { type: "zones", title: "Zones: ads, leads, calls, Google", series: [], chart: "number", grain: "day", compare: false, width: "full" },
   { type: "hero", title: "Spent on ads → money back", series: [{ expr: "x.ad_spend" }, { expr: "x.revenue" }], chart: "number", grain: "day", compare: true, width: "full" },
   q("Leads and calls", "x.leads"),
   q("Cost per lead", "x.cost_per_lead"),
@@ -16,10 +18,8 @@ const DASHBOARD: Omit<Block, "id">[] = [
   q("Cost per job", "x.cost_per_sale"),
   { type: "metric", title: "Leads per week: Google Local Services and Yelp", series: [{ expr: "gads.lsa_leads" }, { expr: "yelp.leads" }], chart: "columns", grain: "week", compare: false, width: "half" },
   { type: "metric", title: "Spent and got back per week", series: [{ expr: "x.ad_spend" }, { expr: "x.revenue" }], chart: "columns", grain: "week", compare: false, width: "half" },
-  { type: "reach", title: "Reach map", series: [], chart: "number", grain: "day", compare: false, width: "full" },
   { type: "sources", title: "Where the money came from", series: [], chart: "table", grain: "day", compare: false, width: "half" },
   { type: "note", title: "What we did this month", series: [], chart: "number", grain: "day", compare: false, width: "half", text: "" },
-  { type: "map", title: "Activity map", series: [], chart: "number", grain: "day", compare: false, width: "full" },
 ];
 
 export const LOCAL_PACK: BusinessPack = {
@@ -55,4 +55,23 @@ export const LOCAL_PACK: BusinessPack = {
     "What should we change in ads before the next busy season?",
   ],
   adGoal: { meta_ads: "calls" },
+  niches: [
+    {
+      id: "body_shop",
+      label: "Auto body shop",
+      match: /\b(auto ?body|body ?shop|collision|paint ?(and|&) ?body)\b|кузов/i,
+      assistantNotes: [
+        "This is an auto body (collision repair) shop. Most jobs start after an accident: a call or visit, an estimate, often an insurance claim and approval (with supplements), the repair, then payment by the insurer and/or the customer.",
+        "Work sent by insurers through direct repair programs (DRP), dealerships or towing companies comes without ads: keep it apart from ad leads when judging what ads cost.",
+        "People pick a body shop right after an accident, from 'body shop near me' searches, Google Maps, Yelp and reviews: rating, number of reviews, missed calls and the place in Google around the shop matter most.",
+        "A repair is a large ticket (often thousands of dollars), so judge ads by cost per repaired car, not by clicks; one extra car can pay for weeks of ads.",
+        "More collisions happen in rainy weeks, holidays and dark winter evenings; compare with the same weeks last year.",
+      ],
+      starterQuestions: [
+        "Which areas do our calls come from, and where are we weak in Google for 'body shop near me'?",
+        "How much did one repaired car cost us in ads this month, by channel?",
+        "How many calls did we miss this month, and when?",
+      ],
+    },
+  ],
 };

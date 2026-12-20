@@ -41,7 +41,7 @@ export interface OwnSeries {
   points: [string, number][];
 }
 
-export type BlockType = "metric" | "overview" | "hero" | "goal" | "note" | "sources" | "map" | "reach";
+export type BlockType = "metric" | "overview" | "hero" | "goal" | "note" | "sources" | "map" | "reach" | "zones";
 export type BlockWidth = "quarter" | "third" | "half" | "two_thirds" | "three_quarters" | "full";
 
 /** Widths in columns of the dashboard's 12-column grid (wide screens), narrowest first. */
@@ -103,7 +103,7 @@ export const MAX_OWN_POINTS = 1000;
 const CHARTS: ChartKind[] = ["number", "line", "bar", "columns", "share", "table", "journey", "channels"];
 const OWN_UNITS: OwnSeries["unit"][] = ["count", "money", "percent", "number"];
 const OWN_AGGS: OwnSeries["agg"][] = ["sum", "avg", "last"];
-const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources", "map", "reach"];
+const TYPES: BlockType[] = ["metric", "overview", "hero", "goal", "note", "sources", "map", "reach", "zones"];
 const WIDTHS: BlockWidth[] = ["quarter", "third", "half", "two_thirds", "three_quarters", "full"];
 /** Blocks that need at least one valid series. */
 const NEEDS_SERIES: BlockType[] = ["metric", "hero", "goal"];
@@ -180,6 +180,8 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
 export const ACTIVITY_MAP_BLOCK: Omit<Block, "id"> = { type: "map", title: "Activity map", series: [], chart: "number", grain: "day", compare: false, width: "full" };
 /** Reach map widget: where the business is seen in Google (positions by city or ZIP, Search Console by country). */
 export const REACH_MAP_BLOCK: Omit<Block, "id"> = { type: "reach", title: "Reach map", series: [], chart: "number", grain: "day", compare: false, width: "full" };
+/** Zones map (local business): where ads run, where leads and calls come from, where you rank in Google, by city. */
+export const ZONES_MAP_BLOCK: Omit<Block, "id"> = { type: "zones", title: "Zones: ads, leads, calls, Google", series: [], chart: "number", grain: "day", compare: false, width: "full" };
 
 export function dashboardTemplate(businessType?: string | null): Omit<Block, "id">[] {
   const own = businessType ? packFor(businessType).dashboard : undefined;
@@ -221,6 +223,7 @@ export const WIDGET_GALLERY: { key: string; title: string; hint: string; block: 
   { key: "sources", title: "Channels table", hint: "Spend, leads and money back by channel.", block: dashboardTemplate()[8]! },
   { key: "map", title: "Activity map", hint: "Where visitors, leads, buyers and ad clicks are: map with filters by country, state, city.", block: ACTIVITY_MAP_BLOCK },
   { key: "reach", title: "Reach map", hint: "Where you are seen in Google: your place in search by city or ZIP, red = weak, green = strong.", block: REACH_MAP_BLOCK },
+  { key: "zones", title: "Zones map (local business)", hint: "One map by city: where ads run, where leads and calls come from, where you are at the top of Google, and what to do in each zone.", block: ZONES_MAP_BLOCK },
   { key: "note", title: "Agency note", hint: "Your text: what was done, plans.", block: dashboardTemplate()[9]! },
 ];
 
