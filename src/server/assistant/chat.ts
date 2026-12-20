@@ -1,5 +1,5 @@
 import type { ToolDef } from "./tools";
-import { packFor } from "../../lib/packs";
+import { assistantHints, packFor } from "../../lib/packs";
 import { profileFor } from "../../lib/businessTypes";
 
 // Provider-neutral shape of one Assistant turn. Each provider adapter (Claude now; OpenAI,
@@ -97,15 +97,16 @@ Other tools you may have (only if the person turned them on):
 The person may add their own instructions in a separate part of these instructions. Follow them unless they conflict with the rules above about numbers and privacy.`;
 
 /** First user message of a conversation: the facts about the company, then the question. */
-export function firstUserContent(company: { name: string; website: string | null; timezone: string; business_type?: string | null }, today: string, question: string): string {
+export function firstUserContent(company: { name: string; website: string | null; timezone: string; business_type?: string | null; industry?: string | null }, today: string, question: string): string {
   const facts = [
     `Company: ${company.name}`,
     company.website ? `Website: ${company.website}` : null,
     company.business_type ? `Business type: ${packFor(company.business_type).label} / ${profileFor(company.business_type).label}` : null,
+    company.industry ? `Industry: ${company.industry.slice(0, 120)}` : null,
     `Time zone: ${company.timezone}`,
     `Today: ${today} (data is usually complete up to yesterday)`,
   ].filter(Boolean);
-  const notes = company.business_type ? packFor(company.business_type).assistantNotes : [];
+  const notes = assistantHints(company.business_type, company.industry).notes;
   const about = notes.length ? `\n\nAbout this kind of business:\n${notes.map((n) => `- ${n}`).join("\n")}` : "";
   return `${facts.join("\n")}${about}\n\nQuestion: ${question}`;
 }

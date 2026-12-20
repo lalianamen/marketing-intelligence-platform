@@ -2507,4 +2507,7 @@ export const ru: Dictionary = {
   "Zones map (local business)": "Карта зон (локальный бизнес)",
   "Zones: ads, leads, calls, Google": "Зоны: реклама, заявки, звонки, Google",
   "One map by city: where ads run, where leads and calls come from, where you are at the top of Google, and what to do in each zone.": "Одна карта по городам: где идёт реклама, откуда заявки и звонки, где вы в топе Google и что делать в каждой зоне.",
+  "Which areas do our calls come from, and where are we weak in Google for 'body shop near me'?": "Из каких районов нам звонят и где мы слабы в Google по запросу «body shop near me»?",
+  "How much did one repaired car cost us in ads this month, by channel?": "Сколько стоила нам реклама на одну отремонтированную машину в этом месяце, по каналам?",
+  "How many calls did we miss this month, and when?": "Сколько звонков мы пропустили в этом месяце и когда?",
 };

@@ -55,4 +55,23 @@ export const LOCAL_PACK: BusinessPack = {
     "What should we change in ads before the next busy season?",
   ],
   adGoal: { meta_ads: "calls" },
+  niches: [
+    {
+      id: "body_shop",
+      label: "Auto body shop",
+      match: /\b(auto ?body|body ?shop|collision|paint ?(and|&) ?body)\b|кузов/i,
+      assistantNotes: [
+        "This is an auto body (collision repair) shop. Most jobs start after an accident: a call or visit, an estimate, often an insurance claim and approval (with supplements), the repair, then payment by the insurer and/or the customer.",
+        "Work sent by insurers through direct repair programs (DRP), dealerships or towing companies comes without ads: keep it apart from ad leads when judging what ads cost.",
+        "People pick a body shop right after an accident, from 'body shop near me' searches, Google Maps, Yelp and reviews: rating, number of reviews, missed calls and the place in Google around the shop matter most.",
+        "A repair is a large ticket (often thousands of dollars), so judge ads by cost per repaired car, not by clicks; one extra car can pay for weeks of ads.",
+        "More collisions happen in rainy weeks, holidays and dark winter evenings; compare with the same weeks last year.",
+      ],
+      starterQuestions: [
+        "Which areas do our calls come from, and where are we weak in Google for 'body shop near me'?",
+        "How much did one repaired car cost us in ads this month, by channel?",
+        "How many calls did we miss this month, and when?",
+      ],
+    },
+  ],
 };

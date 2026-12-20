@@ -164,3 +164,16 @@ describe("Google Ads: Local Services leads", () => {
     expect(out.notes[0]).toMatch(/Local Services leads did not load/);
   });
 });
+
+describe("niches inside a pack", async () => {
+  const { nicheFor, assistantHints } = await import("@/lib/packs");
+  it("a body shop is recognised from the Industry text and gets its own AI notes and questions", () => {
+    for (const text of ["Auto body shop", "Collision repair", "body shop", "Кузовной ремонт", "Paint & body"]) expect(nicheFor("local_service", text)?.id).toBe("body_shop");
+    expect(nicheFor("local_service", "HVAC services")).toBeNull();
+    expect(nicheFor("digital_products", "body shop")).toBeNull(); // only inside its pack
+    const h = assistantHints("local_service", "Auto body shop");
+    expect(h.notes.length).toBeGreaterThan(assistantHints("local_service", "HVAC").notes.length);
+    expect(h.questions[0]).toMatch(/body shop near me/);
+    expect(firstUserContent({ name: "Shop", website: null, timezone: "America/Los_Angeles", business_type: "local_service", industry: "Collision repair" }, "2026-12-20", "q")).toMatch(/Industry: Collision repair[\s\S]*DRP/);
+  });
+});
