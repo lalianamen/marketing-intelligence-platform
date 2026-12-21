@@ -1,0 +1,13 @@
+import { getT } from "@/server/i18n";
+
+/** Sales (numbers from the stores) and Catalog (own products to publish). */
+export async function ProductsTabs({ active }: { active: "sales" | "catalog" }) {
+  const t = await getT();
+  const pill = (on: boolean) => `flex min-h-10 items-center rounded-xl px-4 text-[15px] font-medium ${on ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"}`;
+  return (
+    <nav aria-label={t("Products")} className="flex w-fit gap-1 rounded-2xl bg-gray-200/70 p-1">
+      <a href="/app/products" aria-current={active === "sales" ? "page" : undefined} className={pill(active === "sales")}>{t("Sales")}</a>
+      <a href="/app/products/catalog" aria-current={active === "catalog" ? "page" : undefined} className={pill(active === "catalog")}>{t("Catalog")}</a>
+    </nav>
+  );
+}

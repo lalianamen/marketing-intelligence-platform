@@ -3,7 +3,7 @@ import { getUser } from "@/server/supabase/server";
 import { getPool } from "@/server/db";
 import { loadConfigWithKeys } from "@/server/platformKeys";
 import { beginStoreOAuth } from "@/server/oauth/storeOAuth";
-import { EBAY_AUTH_URL, EBAY_SCOPES } from "@/server/connectors/ebay";
+import { EBAY_AUTH_URL, EBAY_CONNECT_SCOPES } from "@/server/connectors/ebay";
 
 // Starts eBay's own sign-in and consent screen. The seller never types a password or key here.
 export async function GET(request: NextRequest) {
@@ -17,6 +17,6 @@ export async function GET(request: NextRequest) {
   const begun = await beginStoreOAuth(getPool(), cfg.tokenEncryptionKey, { userId: user.id, companyId: url.searchParams.get("company") ?? "", provider: "ebay" });
   if ("error" in begun) return back(begun.error);
   const auth = new URL(EBAY_AUTH_URL);
-  auth.search = new URLSearchParams({ client_id: app.appId, redirect_uri: app.ruName, response_type: "code", scope: EBAY_SCOPES.join(" "), state: begun.state }).toString();
+  auth.search = new URLSearchParams({ client_id: app.appId, redirect_uri: app.ruName, response_type: "code", scope: EBAY_CONNECT_SCOPES.join(" "), state: begun.state }).toString();
   return NextResponse.redirect(auth.toString());
 }

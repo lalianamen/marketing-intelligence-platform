@@ -5,7 +5,7 @@ import { redact } from "@/server/crypto";
 import { loadConfigWithKeys } from "@/server/platformKeys";
 import { finishStoreOAuth } from "@/server/oauth/storeOAuth";
 import { saveStoreConnection } from "@/server/connections/storeConnect";
-import { ETSY_SCOPES, etsyExchangeCode, etsyRedirectUri, etsyShop } from "@/server/connectors/etsy";
+import { ETSY_CONNECT_SCOPES, etsyExchangeCode, etsyRedirectUri, etsyShop } from "@/server/connectors/etsy";
 
 // Etsy sends the shop owner back here with a code: it becomes a refresh token (stored encrypted)
 // and the shop is connected.
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
       provider: "etsy",
       account: { id: shop.id, name: `Etsy · ${shop.name}` },
       secret: tokens.refreshToken,
-      scopes: ETSY_SCOPES,
+      scopes: ETSY_CONNECT_SCOPES,
       encryptionKey: cfg.tokenEncryptionKey,
     });
   } catch (err) {

@@ -11,6 +11,7 @@ import { fmtInt, fmtMoney } from "@/lib/format";
 import { getT } from "@/server/i18n";
 import { Card, EmptyState, LinkButton, Notice } from "@/components/ui";
 import { ScrollX } from "@/components/ScrollX";
+import { ProductsTabs } from "@/components/ProductsTabs";
 
 // Products: which products sell, where, and which come back. One table over every store and
 // marketplace (Amazon, Shopify, Walmart, Home Depot / Lowe's via Mirakl, WooCommerce).
@@ -80,6 +81,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Products")}</h1>
         <p className="text-sm text-gray-600">{t("Which products sell, on which store or marketplace, and which ones come back. From every connected store.")}</p>
       </div>
+
+      <ProductsTabs active="sales" />
 
       <nav aria-label={t("Period")} className="flex w-full gap-1 overflow-x-auto rounded-2xl bg-gray-200/70 p-1 sm:w-fit">
         {PERIODS.map((p) => <a key={p} href={link({ p })} aria-current={p === period ? "page" : undefined} className={pill(p === period)}>{t(PERIOD_LABEL[p])}</a>)}

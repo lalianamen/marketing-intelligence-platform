@@ -406,6 +406,15 @@ and gets the same rows:
 | Etsy | Button "Connect with Etsy" (OAuth 2 + PKCE; the platform's Etsy app: keystring + shared secret, callback `/api/oauth/etsy/callback`). Scopes `transactions_r`, `shops_r` | `POST /v3/public/oauth/token` (access 1 h, refresh 90 days; each load stores the refresh token Etsy returns via `ctx.saveCredentials`) → `GET /v3/application/users/{id}/shops` → `GET /v3/application/shops/{id}/receipts` (`min_created`/`max_created`, 100 per page), header `x-api-key: keystring:secret` | Price is per unit; receipt refunds spread over lines; cancelled receipts skipped. New Etsy apps have **personal access** (the shops of the app's own Etsy account); other shops need Etsy's commercial access |
 | Google Merchant Center | Google sign-in (scope `content`), then pick the Merchant Center account (`GET accounts/v1/accounts`) | Merchant API `POST reports/v1/accounts/{id}/reports:search`, `product_performance_view`: date, marketing_method, offer_id, title, clicks, impressions, conversions, conversion_value | Not sales: shown/clicked per product. Dashboard = free listings only (`gmc.impressions`, `gmc.clicks`; Shopping ads clicks are already in Google Ads); table rows per day × kind × product; Products page block "On Google". Google answers only Cloud projects **registered once** (`developerRegistration:registerGcp`, needs ADMIN on a Merchant Center account with a verified website): Platform setup → Google Merchant Center → "Register with Google" (OAuth purpose `register_gcp`; stored as `platform_app_keys` row `google_merchant`) |
 
+### Publishing products (Products → Catalog → product → marketplace)
+
+Each marketplace is set up separately per product; its fields come from the marketplace's own schema for the chosen category.
+
+| Marketplace | Calls | Notes |
+|---|---|---|
+| eBay | Taxonomy `get_category_suggestions`, `get_item_aspects_for_category` (required + up to 25 recommended item specifics); Account `fulfillment/payment/return_policy`; Inventory `location/mip-default` → `inventory_item/{sku}` → `offer` (create, update, or reuse the SKU's offer) → `offer/{id}/publish` | Needs `sell.inventory` + `sell.account.readonly` and Business policies in the seller's eBay account. eBay may charge insertion fees |
+| Etsy | `seller-taxonomy/nodes` (cached 24 h), `nodes/{id}/properties`; `shipping-profiles`, `readiness-state-definitions`, `policies/return`; `POST shops/{id}/listings` (draft) → images (max 10) → `properties/{id}` → `PATCH state=active` | Needs `listings_r` + `listings_w`. Etsy charges $0.20 per listing when it goes active. A failed step keeps what was done (draft id, uploaded pictures) for the next try |
+
 Not built yet: TikTok Shop (Partner Center app + review), Target Plus and Wayfair (partner programs), Amazon Ads,
 Amazon button (public developer), Amazon returns (Finances API) and traffic (Brand Analytics).
 
