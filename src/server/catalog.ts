@@ -118,6 +118,7 @@ export async function importProducts(
   db: Queryable,
   ctx: { workspaceId: string; companyId: string; userId: string },
   products: ProductInput[],
+  source: "csv" | "store" = "csv",
 ): Promise<{ added: number; updated: number }> {
   let added = 0;
   let updated = 0;
@@ -125,14 +126,14 @@ export async function importProducts(
     const r = await db.query<{ inserted: boolean }>(
       `insert into public.catalog_products (workspace_id, company_id, created_by, sku, title, description, brand, condition, price, currency,
          quantity, gtin, mpn, weight_lb, dimensions_in, image_urls, attributes, source)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'csv')
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        on conflict (company_id, sku) do update set title = excluded.title, description = excluded.description, brand = excluded.brand,
          condition = excluded.condition, price = excluded.price, currency = excluded.currency, quantity = excluded.quantity, gtin = excluded.gtin,
          mpn = excluded.mpn, weight_lb = excluded.weight_lb, dimensions_in = excluded.dimensions_in,
          image_urls = case when cardinality(excluded.image_urls) > 0 then excluded.image_urls else public.catalog_products.image_urls end,
          attributes = public.catalog_products.attributes || excluded.attributes, status = 'active', updated_at = now()
        returning (xmax = 0) as inserted`,
-      [ctx.workspaceId, ctx.companyId, ctx.userId, ...values(p)],
+      [ctx.workspaceId, ctx.companyId, ctx.userId, ...values(p), source],
     );
     if (r.rows[0]?.inserted) added++;
     else updated++;
@@ -155,4 +156,51 @@ export async function libraryImages(db: Queryable, companyId: string): Promise<{
     [companyId],
   );
   return r.rows.map((x) => ({ id: x.id, name: x.file_name, path: x.storage_path }));
+}
+
+/**
+ * Product table save: changed rows only. Existing rows keep their library pictures; their extra
+ * fields become exactly the row's. A new row (no id) is added. Returns problems per row number.
+ */
+export async function saveTableRows(
+  db: Queryable,
+  ctx: { workspaceId: string; companyId: string; userId: string },
+  rows: { id: string | null; product: ProductInput }[],
+): Promise<{ saved: number; problems: { row: number; message: string }[] }> {
+  let saved = 0;
+  const problems: { row: number; message: string }[] = [];
+  for (const [i, r] of rows.entries()) {
+    try {
+      if (r.id) {
+        const u = await db.query(
+          `update public.catalog_products set sku = $3, title = $4, description = $5, brand = $6, condition = $7, price = $8, currency = $9,
+             quantity = $10, gtin = $11, mpn = $12, weight_lb = $13, dimensions_in = $14, image_urls = $15, attributes = $16, updated_at = now()
+            where company_id = $1 and id = $2`,
+          [ctx.companyId, r.id, ...values(r.product)],
+        );
+        if (!u.rowCount) problems.push({ row: i, message: "This product is no longer in the catalog." });
+        else saved++;
+      } else {
+        await db.query(
+          `insert into public.catalog_products (workspace_id, company_id, created_by, sku, title, description, brand, condition, price, currency,
+             quantity, gtin, mpn, weight_lb, dimensions_in, image_urls, attributes, source)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'manual')`,
+          [ctx.workspaceId, ctx.companyId, ctx.userId, ...values(r.product)],
+        );
+        saved++;
+      }
+    } catch (e) {
+      problems.push({ row: i, message: (e as { code?: string }).code === "23505" ? "Another product already has this SKU." : "Could not save. Please try again." });
+    }
+  }
+  return { saved, problems };
+}
+
+/** Marketplace fields remembered per listing (for the product table). */
+export async function listingSchemas(db: Queryable, companyId: string): Promise<{ productId: string; channel: string; settings: import("../lib/publish").ListingSettings }[]> {
+  const r = await db.query<{ product_id: string; channel: string; settings: import("../lib/publish").ListingSettings }>(
+    `select product_id, channel, settings from public.catalog_listings where company_id = $1 and settings ? 'schema'`,
+    [companyId],
+  );
+  return r.rows.map((x) => ({ productId: x.product_id, channel: x.channel, settings: x.settings ?? {} }));
 }

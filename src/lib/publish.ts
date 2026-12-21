@@ -43,9 +43,11 @@ export interface ListingSettings {
   price?: string;
   quantity?: string;
   title?: string;
+  /** The marketplace's fields for the chosen category, remembered for the product table. */
+  schema?: { key: string; label: string; required: boolean }[];
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+export const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 const SPECIAL: Record<string, (p: CatalogProduct) => string> = {
   brand: (p) => p.brand,

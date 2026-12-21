@@ -3,7 +3,7 @@ import { getManageContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { loadConfigWithKeys } from "@/server/platformKeys";
 import { getProduct } from "@/server/catalog";
-import { adapterFor, listingsFor, publishTargets } from "@/server/publish";
+import { adapterFor, listingsFor, publishTargets, rememberSchema } from "@/server/publish";
 import { PublishError } from "@/server/publish/types";
 import { CHANNEL_LABEL, effectivePriceQty, fieldValues, missingFields, type CategoryChoice, type ListingField } from "@/lib/publish";
 import { reconnectHref } from "@/lib/reconnect";
@@ -77,6 +77,7 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
     loadError = e instanceof PublishError ? e.message : t("The marketplace did not answer. Please try again.");
     if (e instanceof PublishError && e.reconnect) needsReconnect = true;
   }
+  if (listing && fields.length) await rememberSchema(db, ctx.company.id, id, connection, fields).catch(() => undefined);
   const values = fieldValues(fields, product, s.fields);
   const optionValues = Object.fromEntries(options.map((o) => [o.key, s.options?.[o.key] ?? (o.options?.length === 1 ? o.options[0]!.value : "")]));
   const missing = [...missingFields(fields, values), ...missingFields(options, optionValues)];
