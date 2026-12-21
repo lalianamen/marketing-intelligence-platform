@@ -198,7 +198,7 @@ export async function publishListing(
     const chosen = chosenImages(list, settings.images, target.channel);
     const check = checkListing(target.channel, {
       title: settings.title?.trim() || p.title,
-      description: p.description,
+      description: settings.description?.trim() || p.description,
       price: effectivePriceQty(p, settings).price,
       tags: listingTags(settings),
       images: chosen,

@@ -168,7 +168,7 @@ export class EbayPublisher implements PublishAdapter {
       condition: CONDITION[p.condition],
       product: {
         title,
-        description: p.description || p.title,
+        description: s.description?.trim() || p.description || p.title,
         aspects: aspectMap,
         ...(p.brand ? { brand: p.brand } : {}),
         ...(p.mpn ? { mpn: p.mpn } : {}),
@@ -186,7 +186,7 @@ export class EbayPublisher implements PublishAdapter {
       format: "FIXED_PRICE",
       availableQuantity: quantity,
       categoryId: s.categoryId,
-      listingDescription: p.description || p.title,
+      listingDescription: s.description?.trim() || p.description || p.title,
       listingPolicies: { fulfillmentPolicyId: o.fulfillmentPolicyId, paymentPolicyId: o.paymentPolicyId, returnPolicyId: o.returnPolicyId },
       pricingSummary: { price: { value: price.toFixed(2), currency: p.currency } },
       merchantLocationKey: LOCATION_KEY,

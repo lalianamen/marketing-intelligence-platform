@@ -179,7 +179,7 @@ export class EtsyPublisher implements PublishAdapter {
     const base = new URLSearchParams({
       quantity: String(Math.min(quantity, 999)),
       title: (s.title?.trim() || p.title).slice(0, 140),
-      description: p.description || p.title,
+      description: s.description?.trim() || p.description || p.title,
       price: price.toFixed(2),
       who_made: o.who_made!,
       when_made: o.when_made!,

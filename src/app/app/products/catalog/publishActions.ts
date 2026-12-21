@@ -8,8 +8,10 @@ import { loadConfigWithKeys } from "@/server/platformKeys";
 import { getProduct } from "@/server/catalog";
 import { adapterFor, listingsFor, publishListing, publishTargets, saveListingSettings } from "@/server/publish";
 import { bulkSettings } from "@/lib/bulkPublish";
+import { listingAiProviders, writeListing } from "@/server/listingAi";
+import { LISTING_LANGUAGES, type ListingLanguage } from "@/lib/listingAi";
 import { getT } from "@/server/i18n";
-import type { ListingField, ListingSettings } from "@/lib/publish";
+import { listingTags, type ListingField, type ListingSettings } from "@/lib/publish";
 
 // Publishing actions: choose the marketplace's category, fill its fields and settings, publish.
 
@@ -59,6 +61,7 @@ export async function savePublishAction(form: FormData): Promise<void> {
     fields: prefixed(form, "f:"),
     options: prefixed(form, "o:"),
     title: clip(String(form.get("title") ?? ""), 300),
+    description: form.has("description") ? clip(String(form.get("description") ?? ""), 50000) : saved.description,
     price: clip(String(form.get("price") ?? ""), 20),
     quantity: clip(String(form.get("quantity") ?? ""), 10),
     images: form.get("photos") === "1" ? chosenPhotos(form) : saved.images,
@@ -153,4 +156,40 @@ export async function bulkPublishAction(form: FormData): Promise<void> {
   if (left) q.ok += ` ${t("Not reached in time: {n}. Press Publish again for them.", { n: left })}`;
   if (problems.length) q.error = problems.slice(0, 8).join(" · ").slice(0, 1500);
   back(q);
+}
+
+/** AI writes the title, description and tags for this marketplace (the person's own AI key). */
+export async function aiListingAction(form: FormData): Promise<void> {
+  const ctx = await getManageContext("studio");
+  const productId = String(form.get("product") ?? "");
+  const connectionId = String(form.get("connection") ?? "");
+  if (!UUID.test(productId) || !UUID.test(connectionId)) redirect("/app/products/catalog");
+  const page = `/app/products/catalog/${productId}/publish/${connectionId}`;
+  const go = (q: Record<string, string>) => redirect(`${page}?${new URLSearchParams(q)}#texts`);
+  const db = getPool();
+  const product = await getProduct(db, ctx.company.id, productId);
+  const target = (await publishTargets(db, ctx.company.id)).find((x) => x.connectionId === connectionId);
+  if (!product || !target) redirect("/app/products/catalog");
+  const cfg = await loadConfigWithKeys(db);
+  if (!cfg.tokenEncryptionKey) go({ error: "The server cannot read stored keys." });
+  const providers = await listingAiProviders(db, ctx.userId);
+  const provider = providers.find((p) => p.id === form.get("ai"))?.id ?? providers[0]?.id;
+  if (!provider) go({ error: "Connect your AI key in the Assistant first (Assistant → Connect)." });
+  const lang = (LISTING_LANGUAGES.find((l) => l.id === form.get("lang"))?.id ?? "en") as ListingLanguage;
+  const rl = await db.query<{ ok: boolean }>("select private.rate_limit_hit($1, 60, 3600) as ok", [`listing-ai:${ctx.userId}`]);
+  if (!rl.rows[0]?.ok) go({ error: "Too many AI requests in an hour. Please wait a little." });
+  const saved = (await listingsFor(db, ctx.company.id, productId)).find((l) => l.connectionId === connectionId)?.settings ?? {};
+  const r = await writeListing(db, cfg.tokenEncryptionKey!, ctx.userId, provider!, product!, target!.channel, lang, { title: saved.title, description: saved.description, tags: listingTags(saved) });
+  if (!r.ok) go({ error: r.message });
+  const { title, description, tags } = (r as { ok: true; text: { title: string; description: string; tags: string[] } }).text;
+  const joined = tags.join(" | ");
+  const next: ListingSettings = {
+    ...saved,
+    title,
+    description,
+    ...(target!.channel === "etsy" ? { options: { ...(saved.options ?? {}), ...(joined ? { tags: joined } : {}) } } : {}),
+    ...(target!.channel === "shopify" || target!.channel === "woocommerce" ? { fields: { ...(saved.fields ?? {}), ...(joined ? { tags: joined } : {}) } } : {}),
+  };
+  await saveListingSettings(db, { workspaceId: ctx.company.workspace_id, companyId: ctx.company.id, userId: ctx.userId }, productId, target!, next);
+  go({ ok: "The AI wrote the title, description and tags. Check them below, then Save or Publish." });
 }

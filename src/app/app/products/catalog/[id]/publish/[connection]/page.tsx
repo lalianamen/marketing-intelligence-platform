@@ -14,9 +14,13 @@ import { getT } from "@/server/i18n";
 import type { TFunction } from "@/lib/i18n";
 import { Badge, Card, Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
-import { savePublishAction } from "../../../publishActions";
+import { aiListingAction, savePublishAction } from "../../../publishActions";
+import { listingAiProviders } from "@/server/listingAi";
+import { LISTING_LANGUAGES } from "@/lib/listingAi";
 
 export const dynamic = "force-dynamic";
+// Writing texts with AI can take up to a minute.
+export const maxDuration = 60;
 
 const TITLE_MAX = { ebay: 80, etsy: 140, shopify: 255, woocommerce: 200 } as const;
 const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
@@ -65,6 +69,7 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
   let options: ListingField[] = [];
   let categoryOptional = false;
   const cfg = await loadConfigWithKeys(db);
+  const ais = await listingAiProviders(db, ctx.userId).catch(() => []);
   const photos = await productImageList(db, cfg, ctx.company.id, product).catch(() => []);
   try {
     const adapter = await adapterFor(db, cfg, target);
@@ -90,7 +95,7 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
   const going = chosenImages(photos, s.images, target.channel);
   const goingKeys = new Set(going.map((i) => i.key));
   const order = new Map(going.map((i, n) => [i.key, n + 1]));
-  const check = checkListing(target.channel, { title: s.title?.trim() || product.title, description: product.description, price, tags: listingTags(s), images: going, chosenCount: s.images?.length, available: photos.length });
+  const check = checkListing(target.channel, { title: s.title?.trim() || product.title, description: s.description?.trim() || product.description, price, tags: listingTags(s), images: going, chosenCount: s.images?.length, available: photos.length });
 
   return (
     <div className="max-w-3xl space-y-5">
@@ -141,6 +146,30 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
           </Card>
 
           {(s.categoryId || categoryOptional) && (
+            <form action={aiListingAction} id="texts" className="rounded-xl border border-brand-200 bg-brand-50/50 p-4 text-sm">
+              <input type="hidden" name="product" value={id} />
+              <input type="hidden" name="connection" value={connection} />
+              <p className="font-medium text-gray-900">{t("Write the texts with AI")}</p>
+              <p className="mt-1 text-gray-600">{t("Title, description and tags that fit {where}'s rules, in the language you choose. The AI only uses the product's facts; check the result before publishing.", { where: label })}</p>
+              {ais.length ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <select name="lang" defaultValue="en" aria-label={t("Language")} className="rounded-lg border border-gray-300 px-3 py-2">
+                    {LISTING_LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                  </select>
+                  {ais.length > 1 && (
+                    <select name="ai" aria-label={t("AI")} className="rounded-lg border border-gray-300 px-3 py-2">
+                      {ais.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+                    </select>
+                  )}
+                  <SubmitButton pendingText={t("The AI is writing…")}>{t("Write with AI")}</SubmitButton>
+                  {ais.length === 1 && <span className="text-xs text-gray-500">{ais[0]!.label}</span>}
+                </div>
+              ) : (
+                <p className="mt-2 text-gray-700">{t("Connect your own AI (Claude, ChatGPT, Gemini…) in the Assistant first.")} <a href="/app/assistant" className="text-brand-700 hover:underline">{t("Open the Assistant")}</a></p>
+              )}
+            </form>
+          )}
+          {(s.categoryId || categoryOptional) && (
             <form action={savePublishAction} className="space-y-5">
               <input type="hidden" name="product" value={id} />
               <input type="hidden" name="connection" value={connection} />
@@ -181,6 +210,7 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
                 <p className="mb-3 text-xs text-gray-500">{t("Empty = the product's own. Now: {price}, {qty} in stock.", { price: price === null ? "—" : fmtMoney(price, product.currency), qty: quantity })}</p>
                 <div className="grid gap-4 sm:grid-cols-3">
                   <label className="block text-sm sm:col-span-3"><span className="font-medium text-gray-800">{t("Title")}</span><input name="title" defaultValue={s.title} placeholder={product.title} maxLength={TITLE_MAX[target.channel]} className={input} /></label>
+                  <label className="block text-sm sm:col-span-3"><span className="font-medium text-gray-800">{t("Description")}</span><textarea name="description" rows={6} defaultValue={s.description} placeholder={product.description} maxLength={Math.min(rules.descriptionMax ?? 50000, 50000)} className={input} /></label>
                   <label className="block text-sm"><span className="font-medium text-gray-800">{t("Price")}</span><input name="price" defaultValue={s.price} inputMode="decimal" placeholder={product.price === null ? "" : String(product.price)} className={input} /></label>
                   <label className="block text-sm"><span className="font-medium text-gray-800">{t("Quantity")}</span><input name="quantity" defaultValue={s.quantity} inputMode="numeric" placeholder={String(product.quantity)} className={input} /></label>
                 </div>
