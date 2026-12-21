@@ -147,6 +147,7 @@ export function amazonLines(rows: Record<string, string>[]): { lines: StoreLine[
       refunds: 0,
       currency: r["currency"] || null,
       cancelled: status === "cancelled" || item === "cancelled",
+      status: status || undefined,
     });
   }
   return { lines: out, pendingNoPrice };

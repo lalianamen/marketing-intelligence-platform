@@ -128,6 +128,7 @@ export interface EbayOrder {
   creationDate?: string;
   orderPaymentStatus?: string;
   cancelStatus?: { cancelState?: string };
+  orderFulfillmentStatus?: string;
   lineItems?: {
     lineItemId?: string;
     legacyItemId?: string;
@@ -163,6 +164,7 @@ export function ebayLines(orders: EbayOrder[]): StoreLine[] {
         refunds,
         currency: cost?.currency ?? null,
         cancelled,
+        status: cancelled ? "cancelled" : (o.orderFulfillmentStatus ?? "").toLowerCase().replace(/_/g, " ") || undefined,
       });
     }
     if (!lineRefunds) {

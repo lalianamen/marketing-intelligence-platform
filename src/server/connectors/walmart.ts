@@ -83,7 +83,7 @@ interface WalmartOrder {
       item?: { productName?: string; sku?: string };
       charges?: { charge?: WalmartCharge[] };
       orderLineQuantity?: { amount?: string | number };
-      orderLineStatuses?: { orderLineStatus?: { status?: string }[] };
+      orderLineStatuses?: { orderLineStatus?: { status?: string; trackingInfo?: { trackingNumber?: string; carrierName?: { carrier?: string; otherCarrier?: string } } }[] };
       refund?: { refundCharges?: { refundCharge?: { charge?: WalmartCharge }[] } } | null;
     }[];
   };
@@ -109,6 +109,8 @@ export function walmartLines(orders: WalmartOrder[]): StoreLine[] {
         refunds,
         currency: product[0]?.chargeAmount?.currency ?? "USD",
         cancelled: statuses.length > 0 && statuses.every((s) => s === "cancelled"),
+        status: statuses[statuses.length - 1] || undefined,
+        tracking: (() => { const ti = (l.orderLineStatuses?.orderLineStatus ?? []).map((s) => s.trackingInfo).find((x) => x?.trackingNumber); return ti ? [ti.carrierName?.carrier ?? ti.carrierName?.otherCarrier, ti.trackingNumber].filter(Boolean).join(" ") : undefined; })(),
       });
     }
   }
