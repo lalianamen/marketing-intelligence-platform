@@ -1,0 +1,167 @@
+import { notFound } from "next/navigation";
+import { getManageContext } from "@/server/appContext";
+import { getPool } from "@/server/db";
+import { loadConfigWithKeys } from "@/server/platformKeys";
+import { getProduct } from "@/server/catalog";
+import { adapterFor, listingsFor, publishTargets } from "@/server/publish";
+import { PublishError } from "@/server/publish/types";
+import { CHANNEL_LABEL, effectivePriceQty, fieldValues, missingFields, type CategoryChoice, type ListingField } from "@/lib/publish";
+import { reconnectHref } from "@/lib/reconnect";
+import { fmtMoney } from "@/lib/format";
+import { getT } from "@/server/i18n";
+import type { TFunction } from "@/lib/i18n";
+import { Badge, Card, Notice } from "@/components/ui";
+import { SubmitButton } from "@/components/SubmitButton";
+import { savePublishAction } from "../../../publishActions";
+
+export const dynamic = "force-dynamic";
+
+const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+
+/** One marketplace field: a list, a list with own text allowed, or text. */
+function FieldInput({ f, value, prefix, t }: { f: ListingField; value: string; prefix: string; t: TFunction }) {
+  const name = `${prefix}${f.key}`;
+  const listId = `l-${prefix}${f.key}`.replace(/[^A-Za-z0-9_-]/g, "_");
+  return (
+    <label className="block text-sm">
+      <span className="font-medium text-gray-800">{t(f.label)}{f.required && " *"}</span>
+      {f.kind === "select" && f.options && !f.freeText && !f.multi ? (
+        <select name={name} defaultValue={value} required={f.required} className={input}>
+          <option value="">{f.options.length ? t("Choose…") : t("Nothing to choose yet")}</option>
+          {f.options.map((o) => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
+        </select>
+      ) : (
+        <>
+          <input name={name} defaultValue={value} required={f.required} maxLength={f.max ?? 4000} list={f.options?.length ? listId : undefined} autoComplete="off" className={input} />
+          {f.options?.length ? <datalist id={listId}>{f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</datalist> : null}
+        </>
+      )}
+      {(f.help || f.multi) && <span className="mt-1 block text-xs text-gray-500">{[f.help ? t(f.help) : "", f.multi ? t("Several values: separate them with |") : ""].filter(Boolean).join(" ")}</span>}
+    </label>
+  );
+}
+
+export default async function PublishPage({ params, searchParams }: { params: Promise<{ id: string; connection: string }>; searchParams: Promise<{ q?: string; ok?: string; error?: string; reconnect?: string }> }) {
+  const [{ id, connection }, sp] = await Promise.all([params, searchParams]);
+  const t = await getT();
+  const ctx = await getManageContext("studio");
+  const db = getPool();
+  const product = await getProduct(db, ctx.company.id, id);
+  const target = (await publishTargets(db, ctx.company.id)).find((x) => x.connectionId === connection);
+  if (!product || !target) notFound();
+  const listing = (await listingsFor(db, ctx.company.id, id)).find((l) => l.connectionId === connection);
+  const s = listing?.settings ?? {};
+  const label = CHANNEL_LABEL[target.channel];
+  const back = `/app/products/catalog/${id}`;
+  const reconnect = reconnectHref(target.channel, ctx.company.id);
+
+  let loadError: string | null = null;
+  let needsReconnect = sp.reconnect === "1";
+  let categories: CategoryChoice[] = [];
+  let fields: ListingField[] = [];
+  let options: ListingField[] = [];
+  try {
+    const adapter = await adapterFor(db, await loadConfigWithKeys(db), target);
+    needsReconnect ||= adapter.needsReconnect();
+    if (!needsReconnect) {
+      [categories, fields, options] = await Promise.all([
+        sp.q ? adapter.categories(sp.q) : Promise.resolve([]),
+        s.categoryId ? adapter.fields(s.categoryId) : Promise.resolve([]),
+        adapter.options(),
+      ]);
+    }
+  } catch (e) {
+    loadError = e instanceof PublishError ? e.message : t("The marketplace did not answer. Please try again.");
+    if (e instanceof PublishError && e.reconnect) needsReconnect = true;
+  }
+  const values = fieldValues(fields, product, s.fields);
+  const optionValues = Object.fromEntries(options.map((o) => [o.key, s.options?.[o.key] ?? (o.options?.length === 1 ? o.options[0]!.value : "")]));
+  const missing = [...missingFields(fields, values), ...missingFields(options, optionValues)];
+  const { price, quantity } = effectivePriceQty(product, s);
+
+  return (
+    <div className="max-w-3xl space-y-5">
+      <div>
+        <a href={back} className="text-sm text-brand-700 hover:underline">{t("← {name}", { name: product.title })}</a>
+        <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight text-gray-900">
+          {t("Publish on {where}", { where: label })}
+          {listing && <Badge tone={listing.status === "published" ? "green" : listing.status === "failed" ? "red" : "gray"}>{t(listing.status === "published" ? "Published" : listing.status === "failed" ? "Failed" : "Draft")}</Badge>}
+        </h1>
+        <p className="text-sm text-gray-600">{target.name}</p>
+      </div>
+      {sp.ok && <Notice tone="green">{t(sp.ok)}</Notice>}
+      {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
+      {listing?.externalUrl && <p className="text-sm"><a href={listing.externalUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline">{t("Open the listing on {where}", { where: label })} ↗</a></p>}
+      {needsReconnect ? (
+        <Notice tone="amber">
+          {t("{where} needs your permission to publish. Sign in again once: the numbers keep loading as before.", { where: label })}{" "}
+          <a href={reconnect} className="font-medium underline">{t("Reconnect {where}", { where: label })}</a>
+        </Notice>
+      ) : loadError ? (
+        <Notice tone="red">{t(loadError)}</Notice>
+      ) : (
+        <>
+          <Card title={t("1. Category on {where}", { where: label })}>
+            {s.categoryId ? <p className="mb-3 text-sm text-gray-800">{t("Chosen:")} <span className="font-medium">{s.categoryName || s.categoryId}</span></p> : <p className="mb-3 text-sm text-gray-600">{t("The category decides which fields {where} asks for.", { where: label })}</p>}
+            <form className="flex gap-2" action="">
+              <input name="q" defaultValue={sp.q ?? (s.categoryId ? "" : product.title.split(/\s+/).slice(0, 4).join(" "))} placeholder={t("What is it? For example: ceramic mug")} className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              <button className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-200">{t("Find")}</button>
+            </form>
+            {sp.q && (
+              categories.length ? (
+                <form action={savePublishAction} className="mt-3 space-y-2">
+                  <input type="hidden" name="product" value={id} />
+                  <input type="hidden" name="connection" value={connection} />
+                  <input type="hidden" name="intent" value="category" />
+                  {categories.map((c) => (
+                    <label key={c.id} className="flex items-start gap-2 text-sm">
+                      <input type="radio" name="category" value={`${c.id}|${c.path}`} defaultChecked={c.id === s.categoryId} required className="mt-1" />
+                      <span>{c.path}</span>
+                    </label>
+                  ))}
+                  <SubmitButton pendingText={t("Saving…")}>{t("Use this category")}</SubmitButton>
+                </form>
+              ) : (
+                <p className="mt-3 text-sm text-gray-600">{t("Nothing found. Try other words.")}</p>
+              )
+            )}
+          </Card>
+
+          {s.categoryId && (
+            <form action={savePublishAction} className="space-y-5">
+              <input type="hidden" name="product" value={id} />
+              <input type="hidden" name="connection" value={connection} />
+              <Card title={t("2. Fields {where} asks for", { where: label })}>
+                {fields.length ? (
+                  <>
+                    <p className="mb-3 text-xs text-gray-500">{t("Filled in from the product (its extra fields with the same name, brand, MPN, UPC). * = required by {where}.", { where: label })}</p>
+                    <div className="grid gap-4 sm:grid-cols-2">{fields.map((f) => <FieldInput key={f.key} f={f} value={values[f.key] ?? ""} prefix="f:" t={t} />)}</div>
+                  </>
+                ) : (
+                  <p className="text-sm text-gray-600">{t("This category asks for no extra fields.")}</p>
+                )}
+              </Card>
+              <Card title={t("3. Settings on {where}", { where: label })}>
+                <div className="grid gap-4 sm:grid-cols-2">{options.map((f) => <FieldInput key={f.key} f={f} value={optionValues[f.key] ?? ""} prefix="o:" t={t} />)}</div>
+              </Card>
+              <Card title={t("4. Title, price and quantity on {where}", { where: label })}>
+                <p className="mb-3 text-xs text-gray-500">{t("Empty = the product's own. Now: {price}, {qty} in stock.", { price: price === null ? "—" : fmtMoney(price, product.currency), qty: quantity })}</p>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label className="block text-sm sm:col-span-3"><span className="font-medium text-gray-800">{t("Title")}</span><input name="title" defaultValue={s.title} placeholder={product.title} maxLength={target.channel === "ebay" ? 80 : 140} className={input} /></label>
+                  <label className="block text-sm"><span className="font-medium text-gray-800">{t("Price")}</span><input name="price" defaultValue={s.price} inputMode="decimal" placeholder={product.price === null ? "" : String(product.price)} className={input} /></label>
+                  <label className="block text-sm"><span className="font-medium text-gray-800">{t("Quantity")}</span><input name="quantity" defaultValue={s.quantity} inputMode="numeric" placeholder={String(product.quantity)} className={input} /></label>
+                </div>
+              </Card>
+              {missing.length > 0 && <Notice tone="amber">{t("Still needed: {list}.", { list: missing.map((m) => t(m)).join(", ") })}</Notice>}
+              <p className="text-xs text-gray-500">{target.channel === "etsy" ? t("Etsy charges its listing fee ($0.20) when the listing goes live.") : t("eBay may charge an insertion fee beyond your free listings each month.")}</p>
+              <div className="flex flex-wrap gap-3">
+                <button name="intent" value="save" className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50">{t("Save")}</button>
+                <button name="intent" value="publish" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{listing?.status === "published" ? t("Update on {where}", { where: label }) : t("Publish on {where}", { where: label })}</button>
+              </div>
+            </form>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

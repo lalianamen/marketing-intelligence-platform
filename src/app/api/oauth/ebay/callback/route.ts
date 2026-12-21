@@ -5,7 +5,7 @@ import { redact } from "@/server/crypto";
 import { loadConfigWithKeys } from "@/server/platformKeys";
 import { finishStoreOAuth } from "@/server/oauth/storeOAuth";
 import { saveStoreConnection } from "@/server/connections/storeConnect";
-import { EBAY_SCOPES, ebayExchangeCode, ebayUser } from "@/server/connectors/ebay";
+import { EBAY_CONNECT_SCOPES, ebayExchangeCode, ebayUser } from "@/server/connectors/ebay";
 
 // eBay sends the seller back here (the RuName's "accepted" and "declined" address) with a code.
 // The code becomes a refresh token, stored encrypted with the seller's home marketplace.
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
       provider: "ebay",
       account: { id: seller.id, name: `eBay · ${seller.name}` },
       secret: { refreshToken: tokens.refreshToken, marketplace: seller.marketplace },
-      scopes: EBAY_SCOPES,
+      scopes: EBAY_CONNECT_SCOPES,
       encryptionKey: cfg.tokenEncryptionKey,
     });
   } catch (err) {

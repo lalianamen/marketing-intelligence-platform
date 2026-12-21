@@ -21,6 +21,10 @@ export const EBAY_SCOPES = [
   "https://api.ebay.com/oauth/api_scope/sell.analytics.readonly",
   "https://api.ebay.com/oauth/api_scope/commerce.identity.readonly",
 ];
+/** Publishing from the catalog (Sell Inventory API + business policies). */
+export const EBAY_PUBLISH_SCOPES = ["https://api.ebay.com/oauth/api_scope/sell.inventory", "https://api.ebay.com/oauth/api_scope/sell.account.readonly"];
+/** Asked at "Connect with eBay": reading numbers + publishing products. */
+export const EBAY_CONNECT_SCOPES = [...EBAY_SCOPES, ...EBAY_PUBLISH_SCOPES];
 const PAGE = 200;
 const MAX_PAGES = 100; // 20,000 orders per load
 
@@ -79,8 +83,8 @@ export async function ebayExchangeCode(f: FetchLike, app: EbayApp, code: string)
   return { accessToken: t.access_token, refreshToken: t.refresh_token };
 }
 
-export async function ebayAccessToken(f: FetchLike, app: EbayApp, refreshToken: string): Promise<string> {
-  const t = await tokenCall(f, app, { grant_type: "refresh_token", refresh_token: refreshToken, scope: EBAY_SCOPES.join(" ") });
+export async function ebayAccessToken(f: FetchLike, app: EbayApp, refreshToken: string, scopes: string[] = EBAY_SCOPES): Promise<string> {
+  const t = await tokenCall(f, app, { grant_type: "refresh_token", refresh_token: refreshToken, scope: scopes.join(" ") });
   if (!t.access_token) throw new ConnectorError("auth_expired", "ebay: no access token returned");
   return t.access_token;
 }

@@ -17,6 +17,10 @@ export const ETSY_AUTH_URL = "https://www.etsy.com/oauth/connect";
 export const ETSY_TOKEN_URL = "https://api.etsy.com/v3/public/oauth/token";
 const API = "https://api.etsy.com/v3/application";
 export const ETSY_SCOPES = ["transactions_r", "shops_r"];
+/** Publishing from the catalog. */
+export const ETSY_PUBLISH_SCOPES = ["listings_r", "listings_w"];
+/** Asked at "Connect with Etsy": reading orders + publishing products. */
+export const ETSY_CONNECT_SCOPES = [...ETSY_SCOPES, ...ETSY_PUBLISH_SCOPES];
 const PAGE = 100;
 const MAX_PAGES = 200; // 20,000 orders per load
 
