@@ -1,0 +1,61 @@
+import "server-only";
+import type { Queryable } from "./db";
+import { getAiKey, listAiKeys } from "./assistant/credentials";
+import { anthropicChatForKey, anthropicErrorText } from "./assistant/anthropic";
+import { compatErrorText, makeCompatChat, makeOpenAIResponsesChat } from "./assistant/compat";
+import type { ChatEvent } from "./assistant/chat";
+import { PROVIDERS, type ProviderId } from "@/lib/assistant/providers";
+import type { CatalogProduct } from "@/lib/catalog";
+import type { PublishChannel } from "@/lib/publish";
+import { listingPrompt, parseListingText, type ListingLanguage, type ListingText } from "@/lib/listingAi";
+
+// Writes a listing with the person's own AI (the key they connected in the Assistant): no
+// platform-paid AI. The first connected direct AI is used, else an aggregator.
+
+const ORDER: ProviderId[] = ["anthropic", "openai", "gemini", "deepseek", "xai", "qwen", "openrouter", "vercel"];
+
+export async function listingAiProviders(db: Queryable, userId: string): Promise<{ id: ProviderId; label: string }[]> {
+  const have = new Set((await listAiKeys(db, userId)).map((k) => k.provider));
+  return ORDER.filter((p) => have.has(p) && modelFor(p)).map((p) => ({ id: p, label: PROVIDERS[p].label }));
+}
+
+const modelFor = (p: ProviderId) => PROVIDERS[p].defaultModel || PROVIDERS[p].models[0]?.id || "";
+
+export async function writeListing(
+  db: Queryable,
+  encKey: string,
+  userId: string,
+  provider: ProviderId,
+  p: CatalogProduct,
+  channel: PublishChannel,
+  lang: ListingLanguage,
+  current: { title?: string; description?: string; tags?: string[] },
+): Promise<{ ok: true; text: ListingText } | { ok: false; message: string }> {
+  const key = await getAiKey(db, encKey, userId, provider);
+  const model = modelFor(provider);
+  if (!key || !model) return { ok: false, message: "Connect your AI key in the Assistant first (Assistant → Connect)." };
+  const chat = provider === "anthropic" ? anthropicChatForKey(key) : provider === "openai" ? makeOpenAIResponsesChat(key) : makeCompatChat(provider, key);
+  let text = "";
+  let failed = "";
+  try {
+    await chat({
+      model,
+      history: [],
+      userContent: listingPrompt(p, channel, lang, current),
+      depth: "normal",
+      deadline: Date.now() + 50_000,
+      tools: [],
+      runTool: async () => "",
+      emit: (ev: ChatEvent) => {
+        if (ev.type === "text") text += ev.text;
+        if (ev.type === "error") failed = ev.message;
+      },
+      options: { instructions: "", webSearch: false, webFetch: false, codeExecution: false, connectors: [], container: null },
+    });
+  } catch (err) {
+    return { ok: false, message: provider === "anthropic" ? anthropicErrorText(err) : compatErrorText(PROVIDERS[provider].label, err) };
+  }
+  if (failed && !text) return { ok: false, message: failed };
+  const out = parseListingText(text, channel);
+  return out ? { ok: true, text: out } : { ok: false, message: "The AI did not answer in the expected form. Please try again." };
+}

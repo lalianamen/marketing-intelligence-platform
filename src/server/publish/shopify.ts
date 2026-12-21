@@ -125,7 +125,7 @@ export class ShopifyPublisher implements PublishAdapter {
     const sameImages = JSON.stringify(state.imageKeys ?? null) === JSON.stringify(keys);
     const input: Record<string, unknown> = {
       title: (s.title?.trim() || p.title).slice(0, 255),
-      descriptionHtml: textToHtml(p.description),
+      descriptionHtml: textToHtml(s.description?.trim() || p.description),
       vendor: (v.vendor || p.brand).slice(0, 255) || undefined,
       productType: v.productType || undefined,
       tags: splitValues(v.tags ?? "", true),

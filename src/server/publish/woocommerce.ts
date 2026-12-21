@@ -108,7 +108,7 @@ export class WooPublisher implements PublishAdapter {
       sku: p.sku,
       regular_price: price.toFixed(2),
       sale_price: sale ? Number(sale).toFixed(2) : "",
-      description: p.description,
+      description: s.description?.trim() || p.description,
       manage_stock: true,
       stock_quantity: quantity,
       ...(p.weightLb ? { weight: String(p.weightLb) } : {}),

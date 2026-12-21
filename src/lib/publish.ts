@@ -43,6 +43,8 @@ export interface ListingSettings {
   price?: string;
   quantity?: string;
   title?: string;
+  /** Own description on this marketplace (empty = the product's). */
+  description?: string;
   /** Photos for this marketplace (keys, in order); missing = all of the product's photos. */
   images?: string[];
   /** The marketplace's fields for the chosen category, remembered for the product table. */
