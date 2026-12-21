@@ -43,6 +43,8 @@ export interface ListingSettings {
   price?: string;
   quantity?: string;
   title?: string;
+  /** Photos for this marketplace (keys, in order); missing = all of the product's photos. */
+  images?: string[];
   /** The marketplace's fields for the chosen category, remembered for the product table. */
   schema?: { key: string; label: string; required: boolean }[];
 }
@@ -96,4 +98,9 @@ export function effectivePriceQty(p: CatalogProduct, s: ListingSettings): { pric
   const price = s.price && s.price.trim() ? Number(s.price.replace(/[$,]/g, "")) : p.price;
   const quantity = s.quantity && s.quantity.trim() ? Math.floor(Number(s.quantity)) : p.quantity;
   return { price: price !== null && Number.isFinite(price) ? price : null, quantity: Number.isFinite(quantity) && quantity >= 0 ? quantity : 0 };
+}
+
+/** Tags set for this marketplace (Etsy keeps them in settings, Shopify and WooCommerce in fields). */
+export function listingTags(s: ListingSettings): string[] {
+  return splitValues(s.options?.tags ?? s.fields?.tags ?? "", true);
 }

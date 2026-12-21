@@ -1,5 +1,6 @@
 "use server";
 
+import { RULES } from "@/lib/marketplaceRules";
 import { redirect } from "next/navigation";
 import { getManageContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
@@ -58,7 +59,12 @@ export async function savePublishAction(form: FormData): Promise<void> {
     title: clip(String(form.get("title") ?? ""), 300),
     price: clip(String(form.get("price") ?? ""), 20),
     quantity: clip(String(form.get("quantity") ?? ""), 10),
+    images: form.get("photos") === "1" ? chosenPhotos(form) : saved.images,
   };
+  if (settings.images && settings.images.length > RULES[target!.channel].images.max) {
+    await saveListingSettings(db, c, productId, target!, { ...settings, images: saved.images });
+    go({ error: "Too many photos are ticked for this marketplace. Untick some and save again." });
+  }
   if (intent !== "publish") {
     await saveListingSettings(db, c, productId, target!, settings);
     go({ ok: "Saved. Press Publish when ready." });
@@ -68,4 +74,13 @@ export async function savePublishAction(form: FormData): Promise<void> {
   const r = await publishListing(db, await loadConfigWithKeys(db), c, product!, target!, settings);
   if (!r.ok) go({ error: r.message, ...(r.reconnect ? { reconnect: "1" } : {}) });
   go({ ok: "Published." });
+}
+
+/** Ticked photos ("img"), ordered by their number ("order:<key>"), ties in page order. */
+function chosenPhotos(form: FormData): string[] {
+  const keys = form.getAll("img").map(String).filter((k) => k.length <= 600).slice(0, 300);
+  return keys
+    .map((k, i) => ({ k, i, n: Number(form.get(`order:${k}`)) || 1000 + i }))
+    .sort((a, b) => a.n - b.n || a.i - b.i)
+    .map((x) => x.k);
 }

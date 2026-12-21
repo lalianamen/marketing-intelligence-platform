@@ -6,10 +6,11 @@ import { parseEbayCreds } from "../connectors/ebay";
 import { parseShopifyCreds } from "../connectors/shopify";
 import { parseWooCreds } from "../connectors/woocommerce";
 import { fileLink } from "../studio/fileLink";
-import { downloadBytes } from "../studio/storage";
+import { downloadBytes, signedDownloadUrls } from "../studio/storage";
 import { assertPublicHost } from "../net/publicUrl";
 import type { CatalogProduct } from "../../lib/catalog";
-import { CHANNEL_LABEL, PUBLISH_CHANNELS, type ListingSettings, type PublishChannel } from "../../lib/publish";
+import { checkListing, chosenImages, type ListingImage } from "../../lib/marketplaceRules";
+import { CHANNEL_LABEL, effectivePriceQty, listingTags, PUBLISH_CHANNELS, type ListingSettings, type PublishChannel } from "../../lib/publish";
 import { EbayPublisher } from "./ebay";
 import { EtsyPublisher } from "./etsy";
 import { ShopifyPublisher } from "./shopify";
@@ -123,18 +124,29 @@ export async function adapterFor(db: Queryable, cfg: ServerConfig, target: Publi
   });
 }
 
-/** Picture links marketplaces can download: library files (links valid 7 days) and the product's own links. */
-export async function productImages(db: Queryable, cfg: ServerConfig, companyId: string, p: CatalogProduct): Promise<string[]> {
-  const out: string[] = [];
+/** The product's photos with what is known about them: library files (links valid 7 days, size, format) and its own links. */
+export async function productImageList(db: Queryable, cfg: ServerConfig, companyId: string, p: CatalogProduct): Promise<ListingImage[]> {
+  const out: ListingImage[] = [];
   if (p.mediaIds.length && cfg.tokenEncryptionKey) {
-    const r = await db.query<{ id: string; file_name: string }>(`select id, file_name from public.studio_media where company_id = $1 and id = any($2::uuid[]) and kind = 'image'`, [companyId, p.mediaIds]);
+    const r = await db.query<{ id: string; file_name: string; storage_path: string; mime: string; width: number | null; height: number | null; size_bytes: string | number }>(
+      `select id, file_name, storage_path, mime, width, height, size_bytes from public.studio_media where company_id = $1 and id = any($2::uuid[]) and kind = 'image'`,
+      [companyId, p.mediaIds],
+    );
     const byId = new Map(r.rows.map((m) => [m.id, m]));
+    const thumbs = await signedDownloadUrls(r.rows.map((m) => m.storage_path)).catch(() => new Map<string, string>());
     for (const id of p.mediaIds) {
       const m = byId.get(id);
-      if (m) out.push(fileLink(cfg.appUrl, cfg.tokenEncryptionKey, m, 7 * 24 * 3600));
+      if (!m) continue;
+      out.push({ key: id, url: fileLink(cfg.appUrl, cfg.tokenEncryptionKey, m, 7 * 24 * 3600), name: m.file_name, thumb: thumbs.get(m.storage_path) ?? null, width: m.width, height: m.height, sizeBytes: Number(m.size_bytes), mime: m.mime });
     }
   }
-  return [...out, ...p.imageUrls].slice(0, 24);
+  for (const u of p.imageUrls) out.push({ key: u, url: u, name: decodeURIComponent(new URL(u).pathname.split("/").pop() || u).slice(0, 60), thumb: u });
+  return out;
+}
+
+/** Picture links for one marketplace: the photos chosen for it (in order), else all, at most what it takes. */
+export async function productImages(db: Queryable, cfg: ServerConfig, companyId: string, p: CatalogProduct, channel: PublishChannel, chosen?: string[]): Promise<string[]> {
+  return chosenImages(await productImageList(db, cfg, companyId, p), chosen, channel).map((i) => i.url);
 }
 
 const MAX_IMAGE = 10 * 1024 * 1024;
@@ -177,7 +189,19 @@ export async function publishListing(
   try {
     const adapter = await adapterFor(db, cfg, target);
     if (adapter.needsReconnect()) throw new PublishError(`Reconnect ${CHANNEL_LABEL[target.channel]} once to allow publishing (Connectors → the connector → Reconnect).`, true);
-    const images = await productImages(db, cfg, ctx.companyId, p);
+    const list = await productImageList(db, cfg, ctx.companyId, p);
+    const chosen = chosenImages(list, settings.images, target.channel);
+    const check = checkListing(target.channel, {
+      title: settings.title?.trim() || p.title,
+      description: p.description,
+      price: effectivePriceQty(p, settings).price,
+      tags: listingTags(settings),
+      images: chosen,
+      chosenCount: settings.images?.length,
+      available: list.length,
+    });
+    if (check.problems.length) throw new PublishError(`${CHANNEL_LABEL[target.channel]}: ${check.problems.map((x) => fill(x.text, x.vars)).join(" ")}`);
+    const images = chosen.map((i) => i.url);
     const r = await adapter.publish(p, settings, images, state, downloader(db, cfg, ctx.companyId));
     await db.query(
       `update public.catalog_listings set status = 'published', state = $3, external_id = $4, external_url = $5, error = null, published_at = now(), updated_at = now()
@@ -205,3 +229,5 @@ export async function rememberSchema(db: Queryable, companyId: string, productId
     [companyId, productId, connectionId, JSON.stringify(schema)],
   );
 }
+
+const fill = (text: string, vars: Record<string, string | number> = {}) => text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
