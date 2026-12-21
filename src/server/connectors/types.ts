@@ -50,6 +50,8 @@ export interface FetchContext {
   credentials?: { refreshToken: string };
   /** Store a new sign-in when the source hands out a fresh refresh token (Etsy, eBay). */
   saveCredentials?: (refreshToken: string) => Promise<void>;
+  /** Store and marketplace connectors hand their order lines here (shared stock, all-orders list). Live connections only. */
+  orderLines?: (lines: import("./store").StoreLine[]) => Promise<void>;
   now: Date;
   signal?: AbortSignal;
   /** Per-connection options, e.g. the GA4 groups the user switched on. */

@@ -135,6 +135,13 @@ export class WooPublisher implements PublishAdapter {
     if (!res?.id) throw new PublishError("WooCommerce did not save the product. Please try again.");
     return { externalId: String(res.id), url: res.permalink ?? null, state: { productId: res.id, imageKeys: keys } };
   }
+
+  async updateStock(_p: CatalogProduct, _s: ListingSettings, state: Record<string, unknown>, quantity: number, price: number): Promise<Record<string, unknown>> {
+    const id = typeof state.productId === "number" ? state.productId : 0;
+    if (!id) throw new PublishError("Publish on WooCommerce once more: the shop's product is not known.");
+    await this.call("PUT", `/products/${id}`, { manage_stock: true, stock_quantity: quantity, regular_price: price.toFixed(2) });
+    return state;
+  }
 }
 
 const decode = (s: string) => s.replace(/&amp;/g, "&").replace(/&#0?39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");

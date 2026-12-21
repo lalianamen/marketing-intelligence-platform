@@ -3110,4 +3110,11 @@ export const ru: Dictionary = {
   "Shopify takes no fee per product.": "Shopify не берёт плату за товар.",
   "Your WordPress sets the largest photo size it accepts (Media → Add New shows it).": "Самый большой размер фото задаёт ваш WordPress (видно в Media → Add New).",
   "WooCommerce takes no fee per product.": "WooCommerce не берёт плату за товар.",
+  "Stock was not sent: {why}": "Остаток не отправлен: {why}",
+  "Stock and price kept in step automatically (last sent {when}).": "Остаток и цена обновляются сами (последний раз {when}).",
+  "Publish on eBay once more: the eBay offer is not known.": "Опубликуйте на eBay ещё раз: предложение eBay не найдено.",
+  "Publish on Etsy once more: the Etsy listing is not known.": "Опубликуйте на Etsy ещё раз: объявление Etsy не найдено.",
+  "Publish on Shopify once more: the Shopify product is not known.": "Опубликуйте в Shopify ещё раз: товар Shopify не найден.",
+  "The product is no longer in Shopify. Publish it again.": "Товара больше нет в Shopify. Опубликуйте его снова.",
+  "Publish on WooCommerce once more: the shop's product is not known.": "Опубликуйте в WooCommerce ещё раз: товар магазина не найден.",
 };

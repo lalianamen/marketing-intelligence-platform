@@ -220,7 +220,9 @@ export class AmazonSellerConnector implements Connector {
 
     const rows = texts.flatMap(parseTsv);
     const { lines, pendingNoPrice } = amazonLines(rows);
-    const out = storeRecords(lines, ctx, { channel: "Amazon" });
+    const orderLinesAll = lines;
+    await ctx.orderLines?.(orderLinesAll);
+    const out = storeRecords(orderLinesAll, ctx, { channel: "Amazon" });
     if (pendingNoPrice) out.notes.push(`${pendingNoPrice} pending order lines have no price yet; their money is added when Amazon confirms them.`);
     out.notes.push("Amazon's order report has no refunds; returns are not subtracted yet.");
     return { records: out.records, apiCalls, complete: true, notes: out.notes };

@@ -114,7 +114,9 @@ describe("WooCommerce", () => {
       { id: 2, status: "pending", date_created_gmt: "2026-12-01T18:00:00", line_items: [{ sku: "A", quantity: 1, total: "10.00" }] },
       { id: 3, status: "cancelled", date_created_gmt: "2026-12-01T18:00:00", line_items: [{ sku: "A", quantity: 1, total: "10.00" }] },
     ]);
-    expect(lines).toEqual([expect.objectContaining({ orderId: "1", sales: 10, refunds: 2 })]);
+    // Unpaid and cancelled orders stay as cancelled lines (not counted as sales; the shared stock gives units back).
+    expect(lines.filter((l) => !l.cancelled)).toEqual([expect.objectContaining({ orderId: "1", sales: 10, refunds: 2 })]);
+    expect(lines.filter((l) => l.cancelled).map((l) => l.orderId)).toEqual(["2", "3"]);
   });
 
   it("pages with basic auth and GMT dates", async () => {

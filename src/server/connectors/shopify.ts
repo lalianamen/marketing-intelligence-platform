@@ -190,7 +190,9 @@ export class ShopifyConnector implements Connector {
       after = d.orders.pageInfo.endCursor;
     }
     const { lines, truncatedOrders } = shopifyLines(orders);
-    const { records, notes } = storeRecords(lines, ctx, { channel: "Shopify" });
+    const orderLinesAll = lines;
+    await ctx.orderLines?.(orderLinesAll);
+    const { records, notes } = storeRecords(orderLinesAll, ctx, { channel: "Shopify" });
     if (!complete) notes.push(`More than ${MAX_PAGES * PAGE} orders in this period; the rest were not counted.`);
     if (truncatedOrders) notes.push(`${truncatedOrders} orders have more than ${LINES} products; only the first ${LINES} of each are in the product table.`);
     const sixtyDaysAgo = addDays(ctx.now.toISOString().slice(0, 10), -60);

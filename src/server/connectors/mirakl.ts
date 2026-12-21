@@ -143,7 +143,9 @@ export class MiraklConnector implements Connector {
         break;
       }
     }
-    const { records, notes } = storeRecords(miraklLines(orders), ctx, { channel: c.marketplace });
+    const orderLinesAll = miraklLines(orders);
+    await ctx.orderLines?.(orderLinesAll);
+    const { records, notes } = storeRecords(orderLinesAll, ctx, { channel: c.marketplace });
     if (!complete) notes.push(`More than ${MAX_PAGES * MAX} orders in this period; the rest were not counted.`);
     return { records, apiCalls, complete, notes };
   }

@@ -169,6 +169,29 @@ export class ShopifyPublisher implements PublishAdapter {
     const url = prod.onlineStoreUrl || `https://${this.cfg.creds.shop}/admin/products/${numeric}`;
     return { externalId: prod.id!, url, state: { productId: prod.id, handle: prod.handle, imageKeys: keys } };
   }
+
+  async updateStock(_p: CatalogProduct, s: ListingSettings, state: Record<string, unknown>, quantity: number, price: number): Promise<Record<string, unknown>> {
+    const productId = typeof state.productId === "string" ? state.productId : "";
+    const locationId = s.options?.locationId ?? "";
+    if (!productId || !locationId) throw new PublishError("Publish on Shopify once more: the Shopify product is not known.");
+    const d = await this.gql<{ product?: { variants?: { nodes?: { id?: string; inventoryItem?: { id?: string } }[] } } | null }>(
+      "query V($id: ID!) { product(id: $id) { variants(first: 1) { nodes { id inventoryItem { id } } } } }",
+      { id: productId },
+    );
+    const v = d.product?.variants?.nodes?.[0];
+    if (!v?.id || !v.inventoryItem?.id) throw new PublishError("The product is no longer in Shopify. Publish it again.");
+    const inv = await this.gql<{ inventorySetQuantities?: { userErrors?: { message?: string }[] } }>(
+      `mutation Q($input: InventorySetQuantitiesInput!, $key: String!) { inventorySetQuantities(input: $input) @idempotent(key: $key) { userErrors { message } } }`,
+      { input: { name: "available", reason: "correction", quantities: [{ inventoryItemId: v.inventoryItem.id, locationId, quantity, changeFromQuantity: null }] }, key: crypto.randomUUID() },
+    );
+    const price2 = await this.gql<{ productVariantsBulkUpdate?: { userErrors?: { message?: string }[] } }>(
+      "mutation P($pid: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $pid, variants: $v) { userErrors { message } } }",
+      { pid: productId, v: [{ id: v.id, price: price.toFixed(2) }] },
+    );
+    const errs = [...(inv.inventorySetQuantities?.userErrors ?? []), ...(price2.productVariantsBulkUpdate?.userErrors ?? [])];
+    if (errs.length) throw new PublishError(`Shopify: ${errs.map((e) => e.message).join("; ").slice(0, 300)}`);
+    return state;
+  }
 }
 
 const MISSING_SCOPES = "Your Shopify app may not add products yet. In the Shopify Dev Dashboard open your app → Versions → Create version, add the scopes write_products, write_inventory, read_locations, press Release, then Home → Install app again.";

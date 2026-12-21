@@ -77,14 +77,15 @@ export class EtsyPublisher implements PublishAdapter {
     }
   }
 
-  private async call(method: string, path: string, body?: URLSearchParams | FormData): Promise<unknown> {
+  private async call(method: string, path: string, body?: URLSearchParams | FormData | { json: unknown }): Promise<unknown> {
     const token = await this.auth();
+    const json = body && !(body instanceof URLSearchParams) && !(body instanceof FormData) ? JSON.stringify(body.json) : null;
     let res: Response;
     try {
       res = await this.f(`${API}${path}`, {
         method,
-        headers: { "x-api-key": `${this.cfg.app.keystring}:${this.cfg.app.secret}`, authorization: `Bearer ${token}`, accept: "application/json" },
-        body,
+        headers: { "x-api-key": `${this.cfg.app.keystring}:${this.cfg.app.secret}`, authorization: `Bearer ${token}`, accept: "application/json", ...(json ? { "content-type": "application/json" } : {}) },
+        body: json ?? (body as URLSearchParams | FormData | undefined),
         signal: AbortSignal.timeout(60_000),
       });
     } catch {
@@ -240,5 +241,15 @@ export class EtsyPublisher implements PublishAdapter {
     await this.call("PATCH", `/shops/${shop}/listings/${listingId}`, new URLSearchParams({ state: "active" }));
     return { externalId: listingId, url: `https://www.etsy.com/listing/${listingId}`, state: { listingId, images: uploaded } };
     });
+  }
+
+  async updateStock(p: CatalogProduct, _s: ListingSettings, state: Record<string, unknown>, quantity: number, price: number): Promise<Record<string, unknown>> {
+    const listingId = typeof state.listingId === "string" ? state.listingId : "";
+    if (!listingId) throw new PublishError("Publish on Etsy once more: the Etsy listing is not known.");
+    // Etsy keeps stock and price in the listing's inventory (one product, no variations).
+    await this.call("PUT", `/listings/${listingId}/inventory`, {
+      json: { products: [{ sku: p.sku.slice(0, 32), property_values: [], offerings: [{ price: Number(price.toFixed(2)), quantity: Math.min(quantity, 999), is_enabled: true }] }], price_on_property: [], quantity_on_property: [], sku_on_property: [] },
+    });
+    return state;
   }
 }

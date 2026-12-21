@@ -224,7 +224,9 @@ export class EbayConnector implements Connector {
         break;
       }
     }
-    const { records, notes } = storeRecords(ebayLines(orders), ctx, { channel: "eBay" });
+    const orderLinesAll = ebayLines(orders);
+    await ctx.orderLines?.(orderLinesAll);
+    const { records, notes } = storeRecords(orderLinesAll, ctx, { channel: "eBay" });
     if (!complete) notes.push(`More than ${MAX_PAGES * PAGE} orders in this period; the rest were not counted.`);
 
     // Listing impressions and views per day (eBay keeps about two years; ranges up to 90 days).

@@ -186,7 +186,9 @@ export class EtsyConnector implements Connector {
         break;
       }
     }
-    const { records, notes } = storeRecords(etsyLines(receipts), ctx, { channel: "Etsy" });
+    const orderLinesAll = etsyLines(receipts);
+    await ctx.orderLines?.(orderLinesAll);
+    const { records, notes } = storeRecords(orderLinesAll, ctx, { channel: "Etsy" });
     if (!complete) notes.push(`More than ${MAX_PAGES * PAGE} orders in this period; the rest were not counted.`);
     return { records, apiCalls, complete, notes };
   }

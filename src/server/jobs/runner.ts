@@ -49,6 +49,17 @@ export async function runPendingWork(opts: { budgetMs: number; maintenance?: boo
   const summary: RunSummary = { provisioning: 0, syncs: 0, maintenance: null, stoppedBy: "idle" };
   if (opts.maintenance) {
     summary.maintenance = await runMaintenanceOnce(deps);
+    // Shared stock: listings whose stock or price is behind (a failed send, an edit) are tried again.
+    try {
+      const { companiesToSync, pushStock } = await import("../stock");
+      const until = Math.min(deadline, Date.now() + 15_000);
+      for (const c of await companiesToSync(deps.pool)) {
+        if (Date.now() > until) break;
+        await pushStock(deps.pool, cfg, c, { deadline: until, limit: 20 });
+      }
+    } catch (e) {
+      console.error("stock sync failed", e instanceof Error ? e.message : e);
+    }
     // Google position checks (DataForSEO): post due ones, collect finished ones. Never blocks syncs.
     try {
       summary.rank = await runRankWork(deps.pool, cfg.tokenEncryptionKey, Math.min(deadline, Date.now() + 25_000));

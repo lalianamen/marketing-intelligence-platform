@@ -97,7 +97,9 @@ interface WooOrder {
 export function wooLines(orders: WooOrder[]): StoreLine[] {
   const out: StoreLine[] = [];
   for (const o of orders) {
-    if (!o.date_created_gmt || NOT_SALES.has(String(o.status ?? ""))) continue;
+    if (!o.date_created_gmt) continue;
+    // Unpaid or cancelled orders are not sales; they stay as cancelled lines so the shared stock gives units back.
+    const notSale = NOT_SALES.has(String(o.status ?? ""));
     const mine: StoreLine[] = (o.line_items ?? []).map((li) => ({
       orderId: String(o.id ?? ""),
       at: o.date_created_gmt!,
@@ -107,6 +109,8 @@ export function wooLines(orders: WooOrder[]): StoreLine[] {
       sales: money(li.total),
       refunds: 0,
       currency: o.currency ?? null,
+      cancelled: notSale,
+      status: String(o.status ?? "").slice(0, 60) || undefined,
     }));
     // WooCommerce lists refunds as negative totals.
     spreadRefund(mine, Math.abs((o.refunds ?? []).reduce((s, r) => s + money(r.total), 0)));
@@ -146,7 +150,9 @@ export class WooCommerceConnector implements Connector {
         break;
       }
     }
-    const { records, notes } = storeRecords(wooLines(orders), ctx, { channel: "WooCommerce" });
+    const orderLinesAll = wooLines(orders);
+    await ctx.orderLines?.(orderLinesAll);
+    const { records, notes } = storeRecords(orderLinesAll, ctx, { channel: "WooCommerce" });
     if (!complete) notes.push(`More than ${MAX_PAGES * PER_PAGE} orders in this period; the rest were not counted.`);
     return { records, apiCalls, complete, notes };
   }
