@@ -124,6 +124,8 @@ export interface EtsyReceipt {
   create_timestamp?: number;
   transactions?: { transaction_id?: number; listing_id?: number; title?: string; sku?: string; quantity?: number; price?: EtsyMoney }[];
   refunds?: { amount?: EtsyMoney }[];
+  is_shipped?: boolean;
+  shipments?: { carrier_name?: string; tracking_code?: string }[];
 }
 
 const amount = (m?: EtsyMoney) => (m && typeof m.amount === "number" && m.divisor ? m.amount / m.divisor : 0);
@@ -147,6 +149,8 @@ export function etsyLines(receipts: EtsyReceipt[]): StoreLine[] {
         refunds: 0,
         currency: t.price?.currency_code ?? null,
         cancelled,
+        status: cancelled ? "cancelled" : r.is_shipped ? "shipped" : (r.status ?? "").toLowerCase() || undefined,
+        tracking: (() => { const sh = (r.shipments ?? []).find((x) => x.tracking_code); return sh ? [sh.carrier_name, sh.tracking_code].filter(Boolean).join(" ") : undefined; })(),
       };
     });
     spreadRefund(lines, (r.refunds ?? []).reduce((s, x) => s + Math.abs(amount(x.amount)), 0));

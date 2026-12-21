@@ -54,11 +54,12 @@ export async function recordOrderLines(db: Queryable, conn: Conn, lines: StoreLi
     const part = merged.slice(i, i + 200).map((l) => ({ ...l, iso: toIso(l.at) })).filter((l) => l.iso && orderDay(l.at, tz));
     if (!part.length) continue;
     await db.query(
-      `insert into public.store_order_lines (workspace_id, company_id, connection_id, channel, order_id, sku, title, units, sales, refunds, currency, ordered_at, status, cancelled)
-       select $1, $2, $3, $4, x.order_id, x.sku, x.title, x.units, x.sales, x.refunds, x.currency, x.ordered_at, x.status, x.cancelled
-         from jsonb_to_recordset($5::jsonb) as x(order_id text, sku text, title text, units numeric, sales numeric, refunds numeric, currency text, ordered_at timestamptz, status text, cancelled boolean)
+      `insert into public.store_order_lines (workspace_id, company_id, connection_id, channel, order_id, sku, title, units, sales, refunds, currency, ordered_at, status, cancelled, tracking)
+       select $1, $2, $3, $4, x.order_id, x.sku, x.title, x.units, x.sales, x.refunds, x.currency, x.ordered_at, x.status, x.cancelled, x.tracking
+         from jsonb_to_recordset($5::jsonb) as x(order_id text, sku text, title text, units numeric, sales numeric, refunds numeric, currency text, ordered_at timestamptz, status text, cancelled boolean, tracking text)
        on conflict (connection_id, order_id, sku) do update set title = excluded.title, units = excluded.units, sales = excluded.sales, refunds = excluded.refunds,
-         currency = excluded.currency, status = coalesce(excluded.status, public.store_order_lines.status), cancelled = excluded.cancelled, updated_at = now()`,
+         currency = excluded.currency, status = coalesce(excluded.status, public.store_order_lines.status), cancelled = excluded.cancelled,
+         tracking = coalesce(excluded.tracking, public.store_order_lines.tracking), updated_at = now()`,
       [
         conn.workspace_id,
         conn.company_id,
@@ -74,8 +75,9 @@ export async function recordOrderLines(db: Queryable, conn: Conn, lines: StoreLi
             refunds: l.refunds,
             currency: l.currency && /^[A-Z]{3}$/i.test(l.currency) ? l.currency.toUpperCase() : null,
             ordered_at: l.iso,
-            status: (l as StoreLine & { status?: string }).status?.slice(0, 60) ?? null,
+            status: l.status?.slice(0, 60) || null,
             cancelled: Boolean(l.cancelled),
+            tracking: l.tracking?.slice(0, 200) || null,
           })),
         ),
       ],

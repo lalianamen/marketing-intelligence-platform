@@ -87,6 +87,8 @@ interface MiraklOrder {
   order_id?: string;
   created_date?: string;
   order_state?: string;
+  shipping_tracking?: string;
+  shipping_company?: string;
   currency_iso_code?: string;
   order_lines?: { offer_sku?: string; product_sku?: string; product_title?: string; quantity?: number; price?: number | string; order_line_state?: string; refunds?: { amount?: number | string }[] }[];
 }
@@ -107,6 +109,8 @@ export function miraklLines(orders: MiraklOrder[]): StoreLine[] {
         refunds: (l.refunds ?? []).reduce((s, r) => s + Math.abs(money(r.amount)), 0),
         currency: o.currency_iso_code ?? null,
         cancelled: orderGone || NOT_SALES.has(String(l.order_line_state ?? "").toUpperCase()),
+        status: String(l.order_line_state || o.order_state || "").toLowerCase().replace(/_/g, " ") || undefined,
+        tracking: o.shipping_tracking ? [o.shipping_company, o.shipping_tracking].filter(Boolean).join(" ") : undefined,
       });
     }
   }

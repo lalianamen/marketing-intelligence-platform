@@ -23,6 +23,8 @@ export interface StoreLine {
   cancelled?: boolean;
   /** The order's status at the store (shown in the all-orders list). */
   status?: string;
+  /** Parcel tracking number (and carrier) when the store gives it. */
+  tracking?: string;
 }
 
 export interface ProductDay {

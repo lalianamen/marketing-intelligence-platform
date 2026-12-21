@@ -114,6 +114,8 @@ const ORDERS_QUERY = `query Orders($q: String!, $after: String) {
       cancelledAt
       test
       currencyCode
+      displayFulfillmentStatus
+      fulfillments(first: 3) { trackingInfo(first: 1) { number company } }
       totalRefundedSet { shopMoney { amount } }
       lineItems(first: ${LINES}) {
         pageInfo { hasNextPage }
@@ -123,11 +125,18 @@ const ORDERS_QUERY = `query Orders($q: String!, $after: String) {
   }
 }`;
 
+function trackingOf(o: ShopifyOrder): string | undefined {
+  const t = (o.fulfillments ?? []).flatMap((f) => f.trackingInfo ?? []).find((x) => x.number);
+  return t ? [t.company, t.number].filter(Boolean).join(" ") : undefined;
+}
+
 interface ShopifyOrder {
   id: string;
   createdAt: string;
   cancelledAt: string | null;
   test?: boolean;
+  displayFulfillmentStatus?: string;
+  fulfillments?: { trackingInfo?: { number?: string | null; company?: string | null }[] }[];
   currencyCode?: string;
   totalRefundedSet?: { shopMoney?: { amount?: string } };
   lineItems?: { pageInfo?: { hasNextPage?: boolean }; nodes?: { sku?: string | null; name?: string; quantity?: number; discountedTotalSet?: { shopMoney?: { amount?: string } }; product?: { title?: string } | null }[] };
@@ -149,6 +158,8 @@ export function shopifyLines(orders: ShopifyOrder[]): { lines: StoreLine[]; trun
       refunds: 0,
       currency: o.currencyCode ?? null,
       cancelled: Boolean(o.cancelledAt),
+      status: o.cancelledAt ? "cancelled" : (o.displayFulfillmentStatus ?? "").toLowerCase() || undefined,
+      tracking: trackingOf(o),
     }));
     spreadRefund(mine, money(o.totalRefundedSet?.shopMoney?.amount));
     lines.push(...mine);
