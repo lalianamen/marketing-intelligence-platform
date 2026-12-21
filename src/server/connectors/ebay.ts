@@ -89,6 +89,13 @@ export async function ebayAccessToken(f: FetchLike, app: EbayApp, refreshToken: 
   return t.access_token;
 }
 
+/** The platform's own application token (public data such as eBay search; no seller sign-in). */
+export async function ebayAppToken(f: FetchLike, app: EbayApp): Promise<string> {
+  const t = await tokenCall(f, app, { grant_type: "client_credentials", scope: "https://api.ebay.com/oauth/api_scope" });
+  if (!t.access_token) throw new ConnectorError("not_configured", "ebay: no application token returned");
+  return t.access_token;
+}
+
 /** Platform setup check: eBay gives an application token only for valid App ID + Cert ID. */
 export async function checkEbayApp(f: FetchLike, app: EbayApp): Promise<{ ok: boolean; message: string }> {
   try {
