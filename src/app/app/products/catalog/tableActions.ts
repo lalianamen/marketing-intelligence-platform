@@ -1,5 +1,7 @@
 "use server";
 
+import { pushStock } from "@/server/stock";
+import { loadConfigWithKeys } from "@/server/platformKeys";
 import { redirect } from "next/navigation";
 import { getManageContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
@@ -30,6 +32,8 @@ export async function saveTableAction(json: string): Promise<{ saved: number; pr
     else ok.push({ id: typeof r.id === "string" && UUID.test(r.id) ? r.id : null, product, at: i });
   });
   const res = await saveTableRows(getPool(), { workspaceId: ctx.company.workspace_id, companyId: ctx.company.id, userId: ctx.userId }, ok);
+  const ids = ok.map((r) => r.id).filter((x): x is string => Boolean(x));
+  if (ids.length) await pushStock(getPool(), await loadConfigWithKeys(), ctx.company.id, { productIds: ids, deadline: Date.now() + 15_000 }).catch(() => undefined);
   return { saved: res.saved, problems: [...problems, ...res.problems.map((p) => ({ row: ok[p.row]!.at, message: p.message }))].sort((a, b) => a.row - b.row) };
 }
 
@@ -48,5 +52,6 @@ export async function importFromStoreAction(form: FormData): Promise<void> {
   }
   if (!r!.products.length) back({ error: "The store has no products to take." });
   const s = await importProducts(getPool(), { workspaceId: ctx.company.workspace_id, companyId: ctx.company.id, userId: ctx.userId }, r!.products, "store");
+  await pushStock(getPool(), await loadConfigWithKeys(), ctx.company.id, { deadline: Date.now() + 10_000 }).catch(() => undefined);
   back({ ok: `Taken from the store: ${s.added} new, ${s.updated} updated${r!.skipped ? `, ${r!.skipped} skipped (no title)` : ""}.` });
 }

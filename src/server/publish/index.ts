@@ -40,6 +40,9 @@ export interface Listing {
   externalUrl: string | null;
   error: string | null;
   publishedAt: string | null;
+  /** Last time stock and price were sent (shared stock) and why the last send failed. */
+  syncedAt: string | null;
+  syncError: string | null;
 }
 
 export async function publishTargets(db: Queryable, companyId: string): Promise<PublishTarget[]> {
@@ -52,7 +55,7 @@ export async function publishTargets(db: Queryable, companyId: string): Promise<
 }
 
 export async function listingsFor(db: Queryable, companyId: string, productId: string): Promise<Listing[]> {
-  const r = await db.query<{ id: string; connection_id: string; channel: PublishChannel; settings: ListingSettings; status: Listing["status"]; state: Record<string, unknown>; external_id: string | null; external_url: string | null; error: string | null; published_at: Date | null }>(
+  const r = await db.query<{ id: string; connection_id: string; channel: PublishChannel; settings: ListingSettings; status: Listing["status"]; state: Record<string, unknown>; external_id: string | null; external_url: string | null; error: string | null; published_at: Date | null; synced_at: Date | null; sync_error: string | null }>(
     `select * from public.catalog_listings where company_id = $1 and product_id = $2`,
     [companyId, productId],
   );
@@ -67,6 +70,8 @@ export async function listingsFor(db: Queryable, companyId: string, productId: s
     externalUrl: x.external_url,
     error: x.error,
     publishedAt: x.published_at ? new Date(x.published_at).toISOString() : null,
+    syncedAt: x.synced_at ? new Date(x.synced_at).toISOString() : null,
+    syncError: x.sync_error,
   }));
 }
 
@@ -204,9 +209,10 @@ export async function publishListing(
     const images = chosen.map((i) => i.url);
     const r = await adapter.publish(p, settings, images, state, downloader(db, cfg, ctx.companyId));
     await db.query(
-      `update public.catalog_listings set status = 'published', state = $3, external_id = $4, external_url = $5, error = null, published_at = now(), updated_at = now()
+      `update public.catalog_listings set status = 'published', state = $3, external_id = $4, external_url = $5, error = null, published_at = now(), updated_at = now(),
+         synced_at = now(), sync_error = null
         where product_id = $1 and connection_id = $2`,
-      [p.id, target.connectionId, JSON.stringify(r.state), r.externalId.slice(0, 200), r.url],
+      [p.id, target.connectionId, JSON.stringify({ ...r.state, syncedQty: effectivePriceQty(p, settings).quantity, syncedPrice: effectivePriceQty(p, settings).price }), r.externalId.slice(0, 200), r.url],
     );
     return { ok: true, url: r.url };
   } catch (e) {

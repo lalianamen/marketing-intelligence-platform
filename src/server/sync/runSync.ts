@@ -1,3 +1,4 @@
+import { pushStock, recordOrderLines, STORE_PROVIDERS } from "../stock";
 import { enumerateDates, localDate } from "../../lib/dates";
 import type { NormalizedRow } from "../../lib/model";
 import type { ServerConfig } from "../config";
@@ -208,9 +209,23 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
               await db.query(`update public.connection_secrets set ciphertext = $2, updated_at = now() where connection_id = $1`, [conn.id, encryptSecret(refreshToken, encKey, conn.id)]);
             }
           : undefined;
+      // Store and marketplace orders: kept line by line (no buyer details) for the shared stock;
+      // sold units come off the catalog stock and the other marketplaces get the new numbers.
+      const orderLines: FetchContext["orderLines"] =
+        conn.mode === "live" && STORE_PROVIDERS.has(conn.provider_id)
+          ? async (lines) => {
+              try {
+                const changed = await recordOrderLines(db, { id: conn.id, company_id: run.company_id, workspace_id: run.workspace_id, provider_id: conn.provider_id }, lines, company.timezone);
+                if (changed.length) await pushStock(db, deps.cfg, run.company_id, { productIds: changed, deadline: Date.now() + 20_000 });
+              } catch (e) {
+                console.error(JSON.stringify({ level: "warn", msg: "stock.sync_failed", provider: conn.provider_id, error: String((e as Error).message ?? "").slice(0, 300) }));
+              }
+            }
+          : undefined;
       fetchCtx = {
         state,
         saveCredentials,
+        orderLines,
         ga4Export,
         window,
         externalAccountId: conn.external_account_id ?? "",

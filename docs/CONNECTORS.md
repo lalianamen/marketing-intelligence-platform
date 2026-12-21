@@ -417,6 +417,16 @@ Each marketplace is set up separately per product; its fields come from the mark
 | Shopify | `currentAppInstallation.accessScopes` (check), `taxonomy.categories(search)` (optional), `locations`, `publications`; `productSet(synchronous: true)` with one default variant (price, barcode, `inventoryItem.sku`, `inventoryQuantities` at the chosen location) and `files`; `publishablePublish` for chosen sales channels | The owner's app needs `write_products`, `write_inventory`, `read_locations` (+ `write_publications`, `read_publications` for channels). Pictures are sent again only when they changed |
 | WooCommerce | `products/categories?search=`, `products/attributes` + terms; `POST /products` (simple, manage_stock), later `PUT /products/{id}` (deleted in the shop → created again) | Needs a Read/Write key (button asks `read_write` since 2026-12-21); a read-only key → reconnect message |
 
+**Shared stock and price (since 2026-12-21).** Every order load of a store connector (Shopify, WooCommerce, Amazon,
+Walmart, Mirakl, eBay, Etsy) also writes order lines to `store_order_lines` (one row per order + SKU, with status,
+cancelled flag and `stock_taken`). Lines whose SKU matches an active catalog product and whose order is newer than the
+product's `stock_from` (reset whenever the quantity is typed by hand or imported) take units off the product once;
+a cancelled order gives them back. Then every published listing gets the new quantity and price
+(eBay `bulk_update_price_quantity`, Etsy `PUT listings/{id}/inventory`, Shopify `inventorySetQuantities` with
+`changeFromQuantity: null` + `@idempotent` and `productVariantsBulkUpdate`, WooCommerce `PUT products/{id}`).
+Also after a product edit, a table save or an import, and in the hourly maintenance catch-up. A listing is skipped when
+the marketplace already has the same numbers; a failure is kept in `catalog_listings.sync_error` and shown on the product.
+
 Not built yet: TikTok Shop (Partner Center app + review), Target Plus and Wayfair (partner programs), Amazon Ads,
 Amazon button (public developer), Amazon returns (Finances API) and traffic (Brand Analytics).
 

@@ -1,5 +1,7 @@
 "use server";
 
+import { pushStock } from "@/server/stock";
+import { loadConfigWithKeys } from "@/server/platformKeys";
 import { redirect } from "next/navigation";
 import { getManageContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
@@ -63,6 +65,7 @@ export async function saveProductAction(form: FormData): Promise<void> {
   } catch (e) {
     go(back, { error: (e as Error).message === "duplicate_sku" ? "Another product already has this SKU." : "Could not save. Please try again." });
   }
+  await pushStock(getPool(), await loadConfigWithKeys(), ctx.company.id, { productIds: [saved], deadline: Date.now() + 15_000 }).catch(() => undefined);
   go(`/app/products/catalog/${saved}`, { ok: "Saved." });
 }
 
@@ -78,6 +81,7 @@ export async function importCatalogAction(form: FormData): Promise<void> {
   }
   if (!products.length) go("/app/products/catalog/import", { error: "The file has no products." });
   const r = await importProducts(getPool(), { workspaceId: ctx.company.workspace_id, companyId: ctx.company.id, userId: ctx.userId }, products);
+  await pushStock(getPool(), await loadConfigWithKeys(), ctx.company.id, { deadline: Date.now() + 15_000 }).catch(() => undefined);
   go("/app/products/catalog", { ok: `Imported: ${r.added} new, ${r.updated} updated.` });
 }
 

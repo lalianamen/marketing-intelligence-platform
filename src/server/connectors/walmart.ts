@@ -150,7 +150,9 @@ export class WalmartConnector implements Connector {
       next = cursor && /^\?[A-Za-z0-9=&%._:+\-]+$/.test(cursor) ? `/v3/orders${cursor}` : null;
       if (!next) complete = true;
     }
-    const out = storeRecords(walmartLines(orders), ctx, { channel: "Walmart" });
+    const orderLinesAll = walmartLines(orders);
+    await ctx.orderLines?.(orderLinesAll);
+    const out = storeRecords(orderLinesAll, ctx, { channel: "Walmart" });
     if (!complete) out.notes.push(`More than ${MAX_PAGES * LIMIT} orders in this period; the rest were not counted.`);
     return { records: out.records, apiCalls, complete, notes: [...notes, ...out.notes] };
   }

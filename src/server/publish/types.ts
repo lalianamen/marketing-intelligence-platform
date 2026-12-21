@@ -32,6 +32,8 @@ export interface PublishAdapter {
   options(): Promise<ListingField[]>;
   /** Pictures: public https links (eBay) — the adapter may download them (Etsy). */
   publish(p: CatalogProduct, s: ListingSettings, images: string[], state: Record<string, unknown>, download?: Downloader): Promise<PublishResult>;
+  /** Sends only stock and price to a listing that is already live (shared stock). Returns state to keep. */
+  updateStock(p: CatalogProduct, s: ListingSettings, state: Record<string, unknown>, quantity: number, price: number): Promise<Record<string, unknown>>;
 }
 
 /** Reads one picture (library file or public link) for marketplaces that take uploads. */

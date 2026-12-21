@@ -214,6 +214,18 @@ export class EbayPublisher implements PublishAdapter {
     const listingId = pub.listingId ?? (typeof state.listingId === "string" ? state.listingId : "");
     return { externalId: listingId || offerId, url: listingId ? `https://www.ebay.com/itm/${listingId}` : null, state: { offerId, listingId, sku } };
   }
+
+  async updateStock(p: CatalogProduct, _s: ListingSettings, state: Record<string, unknown>, quantity: number, price: number): Promise<Record<string, unknown>> {
+    const sku = typeof state.sku === "string" ? state.sku : p.sku.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 50);
+    const offerId = typeof state.offerId === "string" ? state.offerId : "";
+    if (!offerId) throw new PublishError("Publish on eBay once more: the eBay offer is not known.");
+    const j = (await this.ok("POST", "/sell/inventory/v1/bulk_update_price_quantity", {
+      requests: [{ sku, shipToLocationAvailability: { quantity }, offers: [{ offerId, availableQuantity: quantity, price: { value: price.toFixed(2), currency: p.currency } }] }],
+    })) as { responses?: { statusCode?: number; errors?: { message?: string }[] }[] };
+    const bad = (j.responses ?? []).find((r) => (r.statusCode ?? 200) >= 400);
+    if (bad) throw new PublishError(`eBay: ${(bad.errors ?? []).map((e) => e.message).join("; ").slice(0, 300) || "the stock was not changed."}`);
+    return state;
+  }
 }
 
 /** Item specifics → fields: required ones and up to 25 recommended ones. */

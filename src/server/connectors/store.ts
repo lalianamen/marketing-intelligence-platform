@@ -21,6 +21,8 @@ export interface StoreLine {
   refunds: number;
   currency: string | null;
   cancelled?: boolean;
+  /** The order's status at the store (shown in the all-orders list). */
+  status?: string;
 }
 
 export interface ProductDay {

@@ -93,7 +93,7 @@ export async function saveProduct(
     if (id) {
       const r = await db.query<{ id: string }>(
         `update public.catalog_products set sku = $3, title = $4, description = $5, brand = $6, condition = $7, price = $8, currency = $9,
-           quantity = $10, gtin = $11, mpn = $12, weight_lb = $13, dimensions_in = $14, image_urls = $15, attributes = $16, media_ids = $17, updated_at = now()
+           stock_from = case when quantity is distinct from $10 then now() else stock_from end, quantity = $10, gtin = $11, mpn = $12, weight_lb = $13, dimensions_in = $14, image_urls = $15, attributes = $16, media_ids = $17, updated_at = now()
           where company_id = $1 and id = $2 returning id`,
         [ctx.companyId, id, ...values(p), media],
       );
@@ -128,7 +128,8 @@ export async function importProducts(
          quantity, gtin, mpn, weight_lb, dimensions_in, image_urls, attributes, source)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        on conflict (company_id, sku) do update set title = excluded.title, description = excluded.description, brand = excluded.brand,
-         condition = excluded.condition, price = excluded.price, currency = excluded.currency, quantity = excluded.quantity, gtin = excluded.gtin,
+         condition = excluded.condition, price = excluded.price, currency = excluded.currency,
+         stock_from = case when public.catalog_products.quantity is distinct from excluded.quantity then now() else public.catalog_products.stock_from end, quantity = excluded.quantity, gtin = excluded.gtin,
          mpn = excluded.mpn, weight_lb = excluded.weight_lb, dimensions_in = excluded.dimensions_in,
          image_urls = case when cardinality(excluded.image_urls) > 0 then excluded.image_urls else public.catalog_products.image_urls end,
          attributes = public.catalog_products.attributes || excluded.attributes, status = 'active', updated_at = now()
@@ -174,7 +175,7 @@ export async function saveTableRows(
       if (r.id) {
         const u = await db.query(
           `update public.catalog_products set sku = $3, title = $4, description = $5, brand = $6, condition = $7, price = $8, currency = $9,
-             quantity = $10, gtin = $11, mpn = $12, weight_lb = $13, dimensions_in = $14, image_urls = $15, attributes = $16, updated_at = now()
+             stock_from = case when quantity is distinct from $10 then now() else stock_from end, quantity = $10, gtin = $11, mpn = $12, weight_lb = $13, dimensions_in = $14, image_urls = $15, attributes = $16, updated_at = now()
             where company_id = $1 and id = $2`,
           [ctx.companyId, r.id, ...values(r.product)],
         );

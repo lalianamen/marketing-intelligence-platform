@@ -5,7 +5,7 @@ import { getProduct, libraryImages } from "@/server/catalog";
 import { listingsFor, publishTargets } from "@/server/publish";
 import { CHANNEL_LABEL } from "@/lib/publish";
 import { signedDownloadUrls } from "@/server/studio/storage";
-import { getT } from "@/server/i18n";
+import { getLocale, getT } from "@/server/i18n";
 import { Badge, Card, Notice } from "@/components/ui";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { ProductForm } from "@/components/ProductForm";
@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function ProductPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const t = await getT();
+  const locale = await getLocale();
   const ctx = await getCompanyContext("studio");
   const db = getPool();
   const product = await getProduct(db, ctx.company.id, id);
@@ -51,6 +52,11 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                       <span className="font-medium text-gray-900">{CHANNEL_LABEL[x.channel]}</span> <span className="text-gray-500">{x.name}</span>
                       {l && <span className="ml-2"><Badge tone={l.status === "published" ? "green" : l.status === "failed" ? "red" : "gray"}>{t(l.status === "published" ? "Published" : l.status === "failed" ? "Failed" : "Draft")}</Badge></span>}
                       {l?.externalUrl && <a href={l.externalUrl} target="_blank" rel="noopener noreferrer" className="ml-2 text-brand-700 hover:underline">{t("Open")} ↗</a>}
+                      {l?.status === "published" && (l.syncError ? (
+                        <span className="mt-1 block text-xs text-red-700">{t("Stock was not sent: {why}", { why: t(l.syncError) })}</span>
+                      ) : l.syncedAt ? (
+                        <span className="mt-1 block text-xs text-gray-500">{t("Stock and price kept in step automatically (last sent {when}).", { when: new Date(l.syncedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone: ctx.company.timezone }) })}</span>
+                      ) : null)}
                     </div>
                     <a href={`/app/products/catalog/${product.id}/publish/${x.connectionId}`} className="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-700">{l ? t("Settings") : t("Set up and publish")}</a>
                   </li>
