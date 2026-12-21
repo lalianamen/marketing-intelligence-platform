@@ -6,8 +6,15 @@ import { fmtInt, fmtMoney } from "@/lib/format";
 import { Badge, Card, EmptyState, LinkButton, Notice } from "@/components/ui";
 import { ScrollX } from "@/components/ScrollX";
 import { ProductsTabs } from "@/components/ProductsTabs";
+import { CheckAll } from "@/components/CheckAll";
+import { SubmitButton } from "@/components/SubmitButton";
+import { publishTargets } from "@/server/publish";
+import { CHANNEL_LABEL } from "@/lib/publish";
+import { bulkPublishAction } from "./publishActions";
 
 export const dynamic = "force-dynamic";
+// Bulk publish runs from this page and may take up to a minute.
+export const maxDuration = 60;
 
 // Catalog: the company's own products. Each one is kept once and published to every marketplace
 // separately, with that marketplace's own settings.
@@ -25,6 +32,8 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     ),
   );
   const manage = ctx.access === "manage";
+  const targets = manage && !archived ? await publishTargets(db, ctx.company.id) : [];
+  const bulk = targets.length > 0;
   return (
     <div className="space-y-5">
       <div>
@@ -47,15 +56,27 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           <p>{t("Add a product by hand or import a CSV (Shopify, Etsy, eBay and Amazon exports work too). Then choose where to publish it.")}</p>
         </EmptyState>
       ) : (
+        <form action={bulkPublishAction}>
         <Card>
+          {bulk && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-gray-100 pb-3 text-sm" data-testid="bulk-publish">
+              <span className="font-medium text-gray-800">{t("Publish ticked products to")}</span>
+              <select name="connection" required className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                {targets.map((x) => <option key={x.connectionId} value={x.connectionId}>{CHANNEL_LABEL[x.channel]} · {x.name}</option>)}
+              </select>
+              <SubmitButton pendingText={t("Publishing… this can take a minute")}>{t("Publish")}</SubmitButton>
+              <span className="basis-full text-xs text-gray-500">{t("A product already set up there keeps its own settings. The others copy the category and settings of the product set up there last, and take the marketplace's fields from their own data.")}</span>
+            </div>
+          )}
           <ScrollX>
             <table className="w-full text-sm" data-testid="catalog-table">
               <thead className="text-left text-gray-500">
-                <tr><th className="py-2 pr-4">{t("Product")}</th><th className="py-2 pr-4 text-right">{t("Price")}</th><th className="py-2 pr-4 text-right">{t("In stock")}</th><th className="py-2">{t("Published on")}</th></tr>
+                <tr>{bulk && <th className="w-8 py-2 pr-2"><CheckAll name="pick" /></th>}<th className="py-2 pr-4">{t("Product")}</th><th className="py-2 pr-4 text-right">{t("Price")}</th><th className="py-2 pr-4 text-right">{t("In stock")}</th><th className="py-2">{t("Published on")}</th></tr>
               </thead>
               <tbody>
                 {products.map((p) => (
                   <tr key={p.id} className="border-t border-gray-100 align-top">
+                    {bulk && <td className="py-2 pr-2"><input type="checkbox" name="pick" value={p.id} aria-label={p.sku} className="h-4 w-4" /></td>}
                     <td className="py-2 pr-4">
                       <a href={`/app/products/catalog/${p.id}`} className="font-medium text-gray-900 hover:underline">{p.title}</a>
                       <span className="block font-mono text-xs text-gray-500">{p.sku}</span>
@@ -76,6 +97,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
             </table>
           </ScrollX>
         </Card>
+        </form>
       )}
       <p className="text-sm"><a href={archived ? "/app/products/catalog" : "/app/products/catalog?archived=1"} className="text-brand-700 hover:underline">{archived ? t("Back to the catalog") : t("Archived products")}</a></p>
     </div>

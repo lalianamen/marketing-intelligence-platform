@@ -6,8 +6,10 @@ import { getManageContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { loadConfigWithKeys } from "@/server/platformKeys";
 import { getProduct } from "@/server/catalog";
-import { listingsFor, publishListing, publishTargets, saveListingSettings } from "@/server/publish";
-import type { ListingSettings } from "@/lib/publish";
+import { adapterFor, listingsFor, publishListing, publishTargets, saveListingSettings } from "@/server/publish";
+import { bulkSettings } from "@/lib/bulkPublish";
+import { getT } from "@/server/i18n";
+import type { ListingField, ListingSettings } from "@/lib/publish";
 
 // Publishing actions: choose the marketplace's category, fill its fields and settings, publish.
 
@@ -83,4 +85,72 @@ function chosenPhotos(form: FormData): string[] {
     .map((k, i) => ({ k, i, n: Number(form.get(`order:${k}`)) || 1000 + i }))
     .sort((a, b) => a.n - b.n || a.i - b.i)
     .map((x) => x.k);
+}
+
+/**
+ * Bulk publish: the ticked products to one marketplace. Products set up there keep their own
+ * settings; the others copy the last set-up product's category and account settings. Runs one
+ * by one within the page's time; what is left or needs a field is told, never guessed.
+ */
+export async function bulkPublishAction(form: FormData): Promise<void> {
+  const ctx = await getManageContext("studio");
+  const back = (q: Record<string, string>) => redirect(`/app/products/catalog?${new URLSearchParams(q)}`);
+  const connectionId = String(form.get("connection") ?? "");
+  const ids = [...new Set(form.getAll("pick").map(String).filter((x) => UUID.test(x)))].slice(0, 100);
+  if (!UUID.test(connectionId)) back({ error: "Choose a marketplace." });
+  if (ids.length === 0) back({ error: "Tick the products to publish." });
+  const db = getPool();
+  const target = (await publishTargets(db, ctx.company.id)).find((t) => t.connectionId === connectionId);
+  if (!target) back({ error: "Choose a marketplace." });
+  const cfg = await loadConfigWithKeys(db);
+  const t = await getT();
+  const c = { workspaceId: ctx.company.workspace_id, companyId: ctx.company.id, userId: ctx.userId };
+  let adapter: Awaited<ReturnType<typeof adapterFor>>;
+  try {
+    adapter = await adapterFor(db, cfg, target!);
+  } catch (e) {
+    back({ error: e instanceof Error ? e.message : "Publishing failed. Please try again." });
+  }
+  const tpl = (await db.query<{ settings: ListingSettings }>(
+    `select settings from public.catalog_listings where company_id = $1 and connection_id = $2 and settings ? 'categoryId'
+      order by (status = 'published') desc, updated_at desc limit 1`,
+    [ctx.company.id, connectionId],
+  )).rows[0]?.settings ?? null;
+  const fieldCache = new Map<string, ListingField[]>();
+  const fieldsFor = async (cat: string) => {
+    if (!fieldCache.has(cat)) fieldCache.set(cat, await adapter!.fields(cat).catch(() => []));
+    return fieldCache.get(cat)!;
+  };
+  const deadline = Date.now() + 45_000;
+  let done = 0;
+  const problems: string[] = [];
+  let left = 0;
+  for (const id of ids) {
+    if (Date.now() > deadline) {
+      left++;
+      continue;
+    }
+    const product = await getProduct(db, ctx.company.id, id);
+    if (!product) continue;
+    const saved = (await listingsFor(db, ctx.company.id, id)).find((l) => l.connectionId === connectionId)?.settings ?? null;
+    const cat = (saved?.categoryId || tpl?.categoryId || "").trim();
+    const plan = bulkSettings(product, saved, tpl, cat || adapter!.categoryOptional ? await fieldsFor(cat) : [], Boolean(adapter!.categoryOptional));
+    if (!plan.ok) {
+      problems.push(`${product.sku}: ${t(plan.reason, plan.vars)}`);
+      continue;
+    }
+    const rl = await db.query<{ ok: boolean }>("select private.rate_limit_hit($1, 60, 3600) as ok", [`publish:${ctx.userId}`]);
+    if (!rl.rows[0]?.ok) {
+      problems.push(t("Too many publishes in an hour. Please wait a little."));
+      left += ids.length - ids.indexOf(id) - 1;
+      break;
+    }
+    const r = await publishListing(db, cfg, c, product, target!, plan.settings);
+    if (r.ok) done++;
+    else problems.push(`${product.sku}: ${t(r.message)}`);
+  }
+  const q: Record<string, string> = { ok: t("Published: {n}.", { n: done }) };
+  if (left) q.ok += ` ${t("Not reached in time: {n}. Press Publish again for them.", { n: left })}`;
+  if (problems.length) q.error = problems.slice(0, 8).join(" · ").slice(0, 1500);
+  back(q);
 }
