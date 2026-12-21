@@ -27,7 +27,7 @@ export interface ListingText {
   tags: string[];
 }
 
-const DESCRIPTION_GOAL: Record<PublishChannel, number> = { ebay: 4000, etsy: 3000, shopify: 3000, woocommerce: 3000 };
+const DESCRIPTION_GOAL: Record<PublishChannel, number> = { ebay: 4000, etsy: 3000, shopify: 3000, woocommerce: 3000, amazon_seller: 2000, walmart_seller: 3000 };
 
 export function listingPrompt(p: CatalogProduct, channel: PublishChannel, lang: ListingLanguage, current: { title?: string; description?: string; tags?: string[] }): string {
   const r = RULES[channel];

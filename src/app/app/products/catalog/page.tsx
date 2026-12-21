@@ -86,7 +86,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
                     <td className="py-2">
                       <div className="flex flex-wrap gap-1">
                         {(listed.get(p.id) ?? []).map((l) => (
-                          <Badge key={l.channel} tone={l.status === "published" ? "green" : l.status === "failed" ? "red" : "gray"}>{l.channel}</Badge>
+                          <Badge key={l.channel} tone={l.status === "published" ? "green" : l.status === "failed" ? "red" : "gray"}>{CHANNEL_LABEL[l.channel as keyof typeof CHANNEL_LABEL] ?? l.channel}</Badge>
                         ))}
                         {!listed.get(p.id) && <span className="text-gray-400">—</span>}
                       </div>

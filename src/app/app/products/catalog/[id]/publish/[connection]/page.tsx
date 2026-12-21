@@ -7,6 +7,7 @@ import { adapterFor, listingsFor, productImageList, publishTargets, rememberSche
 import { checkListing, chosenImages, RULES } from "@/lib/marketplaceRules";
 import { RulesList } from "@/components/MarketplaceRules";
 import { PublishError } from "@/server/publish/types";
+import type { WalmartPublisher } from "@/server/publish/walmart";
 import { CHANNEL_LABEL, effectivePriceQty, fieldValues, listingTags, missingFields, type CategoryChoice, type ListingField } from "@/lib/publish";
 import { reconnectHref } from "@/lib/reconnect";
 import { fmtMoney } from "@/lib/format";
@@ -22,7 +23,6 @@ export const dynamic = "force-dynamic";
 // Writing texts with AI can take up to a minute.
 export const maxDuration = 60;
 
-const TITLE_MAX = { ebay: 80, etsy: 140, shopify: 255, woocommerce: 200 } as const;
 const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
 
 /** One marketplace field: a list, a list with own text allowed, or text. */
@@ -71,8 +71,12 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
   const cfg = await loadConfigWithKeys(db);
   const ais = await listingAiProviders(db, ctx.userId).catch(() => []);
   const photos = await productImageList(db, cfg, ctx.company.id, product).catch(() => []);
+  let walmartFeed: { state: "working" | "done" | "failed"; message: string | null } | null = null;
   try {
     const adapter = await adapterFor(db, cfg, target);
+    if (target.channel === "walmart_seller" && typeof listing?.state.feedId === "string") {
+      walmartFeed = await (adapter as WalmartPublisher).feedStatus(listing.state.feedId).catch(() => null);
+    }
     needsReconnect ||= adapter.needsReconnect();
     categoryOptional = Boolean(adapter.categoryOptional);
     if (!needsReconnect) {
@@ -109,6 +113,11 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
       </div>
       {sp.ok && <Notice tone="green">{t(sp.ok)}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
+      {walmartFeed && (
+        <Notice tone={walmartFeed.state === "failed" ? "red" : walmartFeed.state === "done" ? "green" : "blue"}>
+          {walmartFeed.state === "working" ? t("Walmart is still checking the item. This takes from minutes to a few hours.") : walmartFeed.state === "done" ? t("Walmart accepted the item.") : t("Walmart did not accept the item: {why}", { why: walmartFeed.message ?? "—" })}
+        </Notice>
+      )}
       {listing?.externalUrl && <p className="text-sm"><a href={listing.externalUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline">{t("Open the listing on {where}", { where: label })} ↗</a></p>}
       {needsReconnect ? (
         <Notice tone="amber">
@@ -209,7 +218,7 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
               <Card title={t("5. Title, price and quantity on {where}", { where: label })}>
                 <p className="mb-3 text-xs text-gray-500">{t("Empty = the product's own. Now: {price}, {qty} in stock.", { price: price === null ? "—" : fmtMoney(price, product.currency), qty: quantity })}</p>
                 <div className="grid gap-4 sm:grid-cols-3">
-                  <label className="block text-sm sm:col-span-3"><span className="font-medium text-gray-800">{t("Title")}</span><input name="title" defaultValue={s.title} placeholder={product.title} maxLength={TITLE_MAX[target.channel]} className={input} /></label>
+                  <label className="block text-sm sm:col-span-3"><span className="font-medium text-gray-800">{t("Title")}</span><input name="title" defaultValue={s.title} placeholder={product.title} maxLength={RULES[target.channel].titleMax} className={input} /></label>
                   <label className="block text-sm sm:col-span-3"><span className="font-medium text-gray-800">{t("Description")}</span><textarea name="description" rows={6} defaultValue={s.description} placeholder={product.description} maxLength={Math.min(rules.descriptionMax ?? 50000, 50000)} className={input} /></label>
                   <label className="block text-sm"><span className="font-medium text-gray-800">{t("Price")}</span><input name="price" defaultValue={s.price} inputMode="decimal" placeholder={product.price === null ? "" : String(product.price)} className={input} /></label>
                   <label className="block text-sm"><span className="font-medium text-gray-800">{t("Quantity")}</span><input name="quantity" defaultValue={s.quantity} inputMode="numeric" placeholder={String(product.quantity)} className={input} /></label>
