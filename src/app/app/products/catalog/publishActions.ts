@@ -46,7 +46,7 @@ export async function savePublishAction(form: FormData): Promise<void> {
     // A new category has other fields (eBay, Etsy): the old category's values are dropped. Own
     // stores' fields do not depend on the category.
     const own = target!.channel === "shopify" || target!.channel === "woocommerce";
-    const next: ListingSettings = { ...saved, categoryId: id, categoryName: clip(name.join("|"), 300), fields: own || id === saved.categoryId ? saved.fields : {} };
+    const next: ListingSettings = { ...saved, categoryId: id, categoryName: clip(name.join("|"), 300), fields: own || id === saved.categoryId ? saved.fields : {}, ...(own || id === saved.categoryId ? {} : { schema: undefined }) };
     await saveListingSettings(db, c, productId, target!, next);
     go({ ok: "Category saved. Now check the fields below." });
   }

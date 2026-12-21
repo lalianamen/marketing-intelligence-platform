@@ -195,3 +195,13 @@ export async function publishListing(
     return { ok: false, message: err.message, reconnect: err.reconnect };
   }
 }
+
+/** Keeps the category's field list on the listing, so the product table can show what each marketplace takes. */
+export async function rememberSchema(db: Queryable, companyId: string, productId: string, connectionId: string, fields: { key: string; label: string; required: boolean }[]): Promise<void> {
+  const schema = fields.slice(0, 80).map((f) => ({ key: f.key.slice(0, 200), label: f.label.slice(0, 200), required: f.required }));
+  await db.query(
+    `update public.catalog_listings set settings = jsonb_set(settings, '{schema}', $4::jsonb)
+      where company_id = $1 and product_id = $2 and connection_id = $3 and settings->'schema' is distinct from $4::jsonb`,
+    [companyId, productId, connectionId, JSON.stringify(schema)],
+  );
+}
