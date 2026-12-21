@@ -16,6 +16,7 @@ import { savePublishAction } from "../../../publishActions";
 
 export const dynamic = "force-dynamic";
 
+const TITLE_MAX = { ebay: 80, etsy: 140, shopify: 255, woocommerce: 200 } as const;
 const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
 
 /** One marketplace field: a list, a list with own text allowed, or text. */
@@ -60,13 +61,15 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
   let categories: CategoryChoice[] = [];
   let fields: ListingField[] = [];
   let options: ListingField[] = [];
+  let categoryOptional = false;
   try {
     const adapter = await adapterFor(db, await loadConfigWithKeys(db), target);
     needsReconnect ||= adapter.needsReconnect();
+    categoryOptional = Boolean(adapter.categoryOptional);
     if (!needsReconnect) {
       [categories, fields, options] = await Promise.all([
         sp.q ? adapter.categories(sp.q) : Promise.resolve([]),
-        s.categoryId ? adapter.fields(s.categoryId) : Promise.resolve([]),
+        s.categoryId || adapter.categoryOptional ? adapter.fields(s.categoryId ?? "") : Promise.resolve([]),
         adapter.options(),
       ]);
     }
@@ -102,7 +105,7 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
       ) : (
         <>
           <Card title={t("1. Category on {where}", { where: label })}>
-            {s.categoryId ? <p className="mb-3 text-sm text-gray-800">{t("Chosen:")} <span className="font-medium">{s.categoryName || s.categoryId}</span></p> : <p className="mb-3 text-sm text-gray-600">{t("The category decides which fields {where} asks for.", { where: label })}</p>}
+            {s.categoryId ? <p className="mb-3 text-sm text-gray-800">{t("Chosen:")} <span className="font-medium">{s.categoryName || s.categoryId}</span></p> : <p className="mb-3 text-sm text-gray-600">{categoryOptional ? t("Optional: the product is put in this category of your store.") : t("The category decides which fields {where} asks for.", { where: label })}</p>}
             <form className="flex gap-2" action="">
               <input name="q" defaultValue={sp.q ?? (s.categoryId ? "" : product.title.split(/\s+/).slice(0, 4).join(" "))} placeholder={t("What is it? For example: ceramic mug")} className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
               <button className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-200">{t("Find")}</button>
@@ -127,7 +130,7 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
             )}
           </Card>
 
-          {s.categoryId && (
+          {(s.categoryId || categoryOptional) && (
             <form action={savePublishAction} className="space-y-5">
               <input type="hidden" name="product" value={id} />
               <input type="hidden" name="connection" value={connection} />
@@ -147,13 +150,14 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
               <Card title={t("4. Title, price and quantity on {where}", { where: label })}>
                 <p className="mb-3 text-xs text-gray-500">{t("Empty = the product's own. Now: {price}, {qty} in stock.", { price: price === null ? "—" : fmtMoney(price, product.currency), qty: quantity })}</p>
                 <div className="grid gap-4 sm:grid-cols-3">
-                  <label className="block text-sm sm:col-span-3"><span className="font-medium text-gray-800">{t("Title")}</span><input name="title" defaultValue={s.title} placeholder={product.title} maxLength={target.channel === "ebay" ? 80 : 140} className={input} /></label>
+                  <label className="block text-sm sm:col-span-3"><span className="font-medium text-gray-800">{t("Title")}</span><input name="title" defaultValue={s.title} placeholder={product.title} maxLength={TITLE_MAX[target.channel]} className={input} /></label>
                   <label className="block text-sm"><span className="font-medium text-gray-800">{t("Price")}</span><input name="price" defaultValue={s.price} inputMode="decimal" placeholder={product.price === null ? "" : String(product.price)} className={input} /></label>
                   <label className="block text-sm"><span className="font-medium text-gray-800">{t("Quantity")}</span><input name="quantity" defaultValue={s.quantity} inputMode="numeric" placeholder={String(product.quantity)} className={input} /></label>
                 </div>
               </Card>
               {missing.length > 0 && <Notice tone="amber">{t("Still needed: {list}.", { list: missing.map((m) => t(m)).join(", ") })}</Notice>}
-              <p className="text-xs text-gray-500">{target.channel === "etsy" ? t("Etsy charges its listing fee ($0.20) when the listing goes live.") : t("eBay may charge an insertion fee beyond your free listings each month.")}</p>
+              {target.channel === "etsy" && <p className="text-xs text-gray-500">{t("Etsy charges its listing fee ($0.20) when the listing goes live.")}</p>}
+              {target.channel === "ebay" && <p className="text-xs text-gray-500">{t("eBay may charge an insertion fee beyond your free listings each month.")}</p>}
               <div className="flex flex-wrap gap-3">
                 <button name="intent" value="save" className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50">{t("Save")}</button>
                 <button name="intent" value="publish" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{listing?.status === "published" ? t("Update on {where}", { where: label }) : t("Publish on {where}", { where: label })}</button>

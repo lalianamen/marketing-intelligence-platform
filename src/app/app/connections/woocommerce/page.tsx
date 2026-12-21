@@ -38,7 +38,7 @@ export default async function WooConnectPage({ searchParams }: { searchParams: P
         t("Your shop opens its own page: sign in to WordPress as an administrator if asked, then press **Approve**."),
         t("You come back here and the data starts loading. Nothing to copy."),
       ]}
-      after={t("The key can only read. You can delete it in WooCommerce → Settings → Advanced → REST API.")}
+      after={t("The key reads your orders. It writes only when you publish a product from the catalog. You can delete it in WooCommerce → Settings → Advanced → REST API.")}
     >
       <Card title={t("Your shop")}>
         <form action={startWooAuthAction} className="space-y-4 text-sm" autoComplete="off">
@@ -49,7 +49,7 @@ export default async function WooConnectPage({ searchParams }: { searchParams: P
       </Card>
       <details className="rounded-2xl border border-gray-200 bg-white p-4 text-sm">
         <summary className="cursor-pointer font-medium text-gray-800">{t("The button did not work? Paste a key by hand")}</summary>
-        <p className="mt-2 text-gray-600">{t("In WordPress: WooCommerce → Settings → Advanced → REST API → Add key. Permissions: Read. Copy the Consumer key and Consumer secret.")}</p>
+        <p className="mt-2 text-gray-600">{t("In WordPress: WooCommerce → Settings → Advanced → REST API → Add key. Permissions: Read/Write (Read is enough for numbers only). Copy the Consumer key and Consumer secret.")}</p>
         <form action={connectWooKeysAction} className="mt-4 space-y-4" autoComplete="off">
           <input type="hidden" name="company_id" value={ctx.company.id} />
           <KeyInput name="url" label={t("Shop address")} secret={false} placeholder="https://myshop.com" minLength={4} />

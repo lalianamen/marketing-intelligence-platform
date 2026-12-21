@@ -18,11 +18,11 @@ export default async function ShopifyConnectPage({ searchParams }: { searchParam
       error={sp.error ? t(sp.error, { platform: (sp.p ?? "").slice(0, 60) }) : undefined}
       steps={[
         t("Open the [Shopify Dev Dashboard](https://dev.shopify.com/dashboard/) with the account that owns the store and press **Create app**. Name it, for example, Marketing Intelligence."),
-        t("Open **Versions** → **Create version**. App URL: `https://shopify.dev/apps/default-app-home`. Scopes: `read_orders`, `read_products` (add `read_all_orders` to load orders older than 60 days). Press **Release**."),
+        t("Open **Versions** → **Create version**. App URL: `https://shopify.dev/apps/default-app-home`. Scopes: `read_orders`, `read_products` (add `read_all_orders` to load orders older than 60 days). To publish products from the catalog, also add `write_products`, `write_inventory`, `read_locations` (and `write_publications`, `read_publications` to show them in your Online Store). Press **Release**."),
         t("Open **Home** → **Install app** and choose your store."),
         t("Open **Settings** and copy the **Client ID** and **Client secret**. Paste them here with your store's address."),
       ]}
-      after={t("The app only reads. You can uninstall it in Shopify at any time; the connection stops then.")}
+      after={t("The app reads your orders. It writes only when you publish a product from the catalog. You can uninstall it in Shopify at any time; the connection stops then.")}
     >
       <Card title={t("Your Shopify store")}>
         <form action={connectShopifyAction} className="space-y-4 text-sm" autoComplete="off">

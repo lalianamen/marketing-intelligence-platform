@@ -4,9 +4,10 @@ import { assertPublicHost, normalizeSiteUrl } from "../net/publicUrl";
 import { type Connector, ConnectorError, connectorErrorFromHttp, type FetchContext, type FetchResult } from "./types";
 import { money, spreadRefund, type StoreLine, storeRecords } from "./store";
 
-// WOOCOMMERCE LIVE connector — WooCommerce REST API v3 (WordPress shops) with a read-only key.
+// WOOCOMMERCE LIVE connector — WooCommerce REST API v3 (WordPress shops) with the shop's key.
 // The key is made by the shop itself: the owner presses "Approve" on their own shop
-// (/wc-auth/v1/authorize, scope read) and WooCommerce sends the key to our callback, or the
+// (/wc-auth/v1/authorize, scope read_write since 2026-12-21: loading numbers only reads; writing is
+// used only to publish catalog products) and WooCommerce sends the key to our callback, or the
 // owner pastes a key from WooCommerce → Settings → Advanced → REST API.
 // Orders that were never paid (pending, failed, cancelled, draft, trash) are not counted.
 // Status: unit-tested against mocked HTTP; NOT verified live.

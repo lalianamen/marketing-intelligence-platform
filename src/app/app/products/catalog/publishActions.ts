@@ -42,9 +42,11 @@ export async function savePublishAction(form: FormData): Promise<void> {
 
   if (intent === "category") {
     const [id = "", ...name] = String(form.get("category") ?? "").split("|");
-    if (!/^\d{1,12}$/.test(id)) go({ error: "Choose a category from the list." });
-    // A new category has other fields: the old category's values are dropped.
-    const next: ListingSettings = { ...saved, categoryId: id, categoryName: clip(name.join("|"), 300), fields: id === saved.categoryId ? saved.fields : {} };
+    if (!/^(\d{1,12}|gid:\/\/shopify\/TaxonomyCategory\/[A-Za-z0-9-]{1,60})$/.test(id)) go({ error: "Choose a category from the list." });
+    // A new category has other fields (eBay, Etsy): the old category's values are dropped. Own
+    // stores' fields do not depend on the category.
+    const own = target!.channel === "shopify" || target!.channel === "woocommerce";
+    const next: ListingSettings = { ...saved, categoryId: id, categoryName: clip(name.join("|"), 300), fields: own || id === saved.categoryId ? saved.fields : {} };
     await saveListingSettings(db, c, productId, target!, next);
     go({ ok: "Category saved. Now check the fields below." });
   }
