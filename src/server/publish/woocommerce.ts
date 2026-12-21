@@ -4,6 +4,7 @@ import type { WooCreds } from "../connectors/woocommerce";
 import type { CatalogProduct } from "../../lib/catalog";
 import { effectivePriceQty, fieldValues, splitValues, type CategoryChoice, type ListingField, type ListingSettings } from "../../lib/publish";
 import { imageKey } from "./etsy";
+import { RULES } from "../../lib/marketplaceRules";
 import { PublishError, type PublishAdapter, type PublishResult } from "./types";
 
 // WooCommerce publishing: REST API v3 `POST /products` (simple product: price, SKU, stock,
@@ -118,7 +119,7 @@ export class WooPublisher implements PublishAdapter {
         .map((f) => ({ id: Number(f.key.slice(5)), options: splitValues(v[f.key]!, true), visible: true })),
       tags: splitValues(v.tags ?? "", true).map((name) => ({ name })),
       // Pictures only when they changed: the shop downloads each link again and keeps copies.
-      ...(sameImages && id ? {} : { images: images.slice(0, 20).map((src) => ({ src })) }),
+      ...(sameImages && id ? {} : { images: images.slice(0, RULES.woocommerce.images.max).map((src) => ({ src })) }),
     };
     let res: { id?: number; permalink?: string } | null = null;
     if (id) {
@@ -127,7 +128,7 @@ export class WooPublisher implements PublishAdapter {
       } catch (e) {
         if (!(e as { gone?: boolean }).gone) throw e;
         id = 0; // deleted in the shop: make it again
-        body.images = images.slice(0, 20).map((src) => ({ src }));
+        body.images = images.slice(0, RULES.woocommerce.images.max).map((src) => ({ src }));
       }
     }
     if (!id) res = (await this.call("POST", "/products", body)) as { id?: number; permalink?: string };

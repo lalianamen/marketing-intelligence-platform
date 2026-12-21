@@ -1,17 +1,18 @@
 import type { FetchLike } from "../connectors/google";
 import { ETSY_PUBLISH_SCOPES, etsyRefresh, type EtsyApp } from "../connectors/etsy";
 import type { CatalogProduct } from "../../lib/catalog";
+import { RULES } from "../../lib/marketplaceRules";
 import { effectivePriceQty, fieldValues, missingFields, splitValues, type CategoryChoice, type ListingField, type ListingSettings } from "../../lib/publish";
 import { type Downloader, keepingState, PublishError, type PublishAdapter, type PublishResult } from "./types";
 
 // Etsy publishing (Open API v3): draft listing (title, price, category, who/when made, shipping and
-// processing profiles) → pictures (uploaded, up to 10) → category properties → state "active".
+// processing profiles) → pictures (uploaded, up to 20) → category properties → state "active".
 // Fields of a category = its properties (getPropertiesByTaxonomyId). Etsy charges its listing fee
 // when the listing goes active. Needs listings_w (asked at "Connect with Etsy" since 2026-12-21).
 // Status: unit-tested against mocked HTTP; NOT verified live.
 
 const API = "https://api.etsy.com/v3/application";
-const MAX_IMAGES = 10;
+const MAX_IMAGES = RULES.etsy.images.max;
 
 interface Node {
   id?: number;

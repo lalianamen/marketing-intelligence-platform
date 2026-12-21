@@ -4,6 +4,7 @@ import { shopifyGraphql, shopifyToken, type ShopifyCreds } from "../connectors/s
 import type { CatalogProduct } from "../../lib/catalog";
 import { effectivePriceQty, fieldValues, splitValues, type CategoryChoice, type ListingField, type ListingSettings } from "../../lib/publish";
 import { imageKey } from "./etsy";
+import { RULES } from "../../lib/marketplaceRules";
 import { PublishError, type PublishAdapter, type PublishResult } from "./types";
 
 // Shopify publishing: one productSet call (Admin GraphQL) creates or updates the product with its
@@ -141,7 +142,7 @@ export class ShopifyPublisher implements PublishAdapter {
         },
       ],
       // Pictures only when they changed: sending them again would add copies.
-      ...(sameImages && productId ? {} : { files: images.slice(0, 20).map((u) => ({ originalSource: u, contentType: "IMAGE" })) }),
+      ...(sameImages && productId ? {} : { files: images.slice(0, RULES.shopify.images.max).map((u) => ({ originalSource: u, contentType: "IMAGE" })) }),
     };
     const d = await this.gql<{ productSet?: { product?: { id?: string; handle?: string; onlineStoreUrl?: string | null } | null; userErrors?: { field?: string[]; message?: string }[] } }>(SET, {
       input,

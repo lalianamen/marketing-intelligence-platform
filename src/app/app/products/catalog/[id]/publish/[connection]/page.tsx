@@ -3,9 +3,11 @@ import { getManageContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { loadConfigWithKeys } from "@/server/platformKeys";
 import { getProduct } from "@/server/catalog";
-import { adapterFor, listingsFor, publishTargets, rememberSchema } from "@/server/publish";
+import { adapterFor, listingsFor, productImageList, publishTargets, rememberSchema } from "@/server/publish";
+import { checkListing, chosenImages, RULES } from "@/lib/marketplaceRules";
+import { RulesList } from "@/components/MarketplaceRules";
 import { PublishError } from "@/server/publish/types";
-import { CHANNEL_LABEL, effectivePriceQty, fieldValues, missingFields, type CategoryChoice, type ListingField } from "@/lib/publish";
+import { CHANNEL_LABEL, effectivePriceQty, fieldValues, listingTags, missingFields, type CategoryChoice, type ListingField } from "@/lib/publish";
 import { reconnectHref } from "@/lib/reconnect";
 import { fmtMoney } from "@/lib/format";
 import { getT } from "@/server/i18n";
@@ -62,8 +64,10 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
   let fields: ListingField[] = [];
   let options: ListingField[] = [];
   let categoryOptional = false;
+  const cfg = await loadConfigWithKeys(db);
+  const photos = await productImageList(db, cfg, ctx.company.id, product).catch(() => []);
   try {
-    const adapter = await adapterFor(db, await loadConfigWithKeys(db), target);
+    const adapter = await adapterFor(db, cfg, target);
     needsReconnect ||= adapter.needsReconnect();
     categoryOptional = Boolean(adapter.categoryOptional);
     if (!needsReconnect) {
@@ -82,6 +86,11 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
   const optionValues = Object.fromEntries(options.map((o) => [o.key, s.options?.[o.key] ?? (o.options?.length === 1 ? o.options[0]!.value : "")]));
   const missing = [...missingFields(fields, values), ...missingFields(options, optionValues)];
   const { price, quantity } = effectivePriceQty(product, s);
+  const rules = RULES[target.channel];
+  const going = chosenImages(photos, s.images, target.channel);
+  const goingKeys = new Set(going.map((i) => i.key));
+  const order = new Map(going.map((i, n) => [i.key, n + 1]));
+  const check = checkListing(target.channel, { title: s.title?.trim() || product.title, description: product.description, price, tags: listingTags(s), images: going, chosenCount: s.images?.length, available: photos.length });
 
   return (
     <div className="max-w-3xl space-y-5">
@@ -148,7 +157,27 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
               <Card title={t("3. Settings on {where}", { where: label })}>
                 <div className="grid gap-4 sm:grid-cols-2">{options.map((f) => <FieldInput key={f.key} f={f} value={optionValues[f.key] ?? ""} prefix="o:" t={t} />)}</div>
               </Card>
-              <Card title={t("4. Title, price and quantity on {where}", { where: label })}>
+              <Card title={t("4. Photos for {where}", { where: label })}>
+                <input type="hidden" name="photos" value="1" />
+                <p className="mb-3 text-xs text-gray-500">{t("Tick the photos for {where} and number them: 1 is the main photo. {where} takes up to {max}.", { where: label, max: rules.images.max })}</p>
+                {photos.length ? (
+                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+                    {photos.map((ph, n) => (
+                      <label key={ph.key} className="block rounded-lg border border-gray-200 p-1 text-xs">
+                        {ph.thumb ? <img src={ph.thumb} alt={ph.name} className="aspect-square w-full rounded object-cover" /> : <span className="block aspect-square p-2 text-gray-500">{ph.name}</span>}
+                        <span className="mt-1 flex items-center gap-1">
+                          <input type="checkbox" name="img" value={ph.key} defaultChecked={goingKeys.has(ph.key)} />
+                          <input name={`order:${ph.key}`} defaultValue={order.get(ph.key) ?? n + 1} inputMode="numeric" aria-label={t("Order")} className="w-10 rounded border border-gray-300 px-1 py-0.5" />
+                        </span>
+                        <span className="block truncate text-gray-500" title={ph.name}>{ph.width && ph.height ? `${ph.width}×${ph.height}` : ph.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-gray-600">{t("The product has no photos yet. Add them on the product page (Media library or links).")}</p>
+                )}
+              </Card>
+              <Card title={t("5. Title, price and quantity on {where}", { where: label })}>
                 <p className="mb-3 text-xs text-gray-500">{t("Empty = the product's own. Now: {price}, {qty} in stock.", { price: price === null ? "—" : fmtMoney(price, product.currency), qty: quantity })}</p>
                 <div className="grid gap-4 sm:grid-cols-3">
                   <label className="block text-sm sm:col-span-3"><span className="font-medium text-gray-800">{t("Title")}</span><input name="title" defaultValue={s.title} placeholder={product.title} maxLength={TITLE_MAX[target.channel]} className={input} /></label>
@@ -156,9 +185,21 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
                   <label className="block text-sm"><span className="font-medium text-gray-800">{t("Quantity")}</span><input name="quantity" defaultValue={s.quantity} inputMode="numeric" placeholder={String(product.quantity)} className={input} /></label>
                 </div>
               </Card>
+              {check.problems.length > 0 && (
+                <Notice tone="red">
+                  <span className="font-medium">{t("{where} will not take it yet:", { where: label })}</span>
+                  <ul className="mt-1 list-disc pl-5">{check.problems.map((m, i) => <li key={i}>{t(m.text, m.vars)}</li>)}</ul>
+                </Notice>
+              )}
+              {check.warnings.length > 0 && (
+                <Notice tone="amber"><ul className="list-disc pl-5">{check.warnings.map((m, i) => <li key={i}>{t(m.text, m.vars)}</li>)}</ul></Notice>
+              )}
               {missing.length > 0 && <Notice tone="amber">{t("Still needed: {list}.", { list: missing.map((m) => t(m)).join(", ") })}</Notice>}
-              {target.channel === "etsy" && <p className="text-xs text-gray-500">{t("Etsy charges its listing fee ($0.20) when the listing goes live.")}</p>}
-              {target.channel === "ebay" && <p className="text-xs text-gray-500">{t("eBay may charge an insertion fee beyond your free listings each month.")}</p>}
+              <details className="rounded-lg border border-gray-200 bg-white p-3 text-sm">
+                <summary className="cursor-pointer font-medium text-gray-800">{t("Rules of {where}", { where: label })}</summary>
+                <RulesList channel={target.channel} t={t} />
+                <a href="/app/products/catalog/rules" className="mt-2 inline-block text-brand-700 hover:underline">{t("All marketplaces' rules")}</a>
+              </details>
               <div className="flex flex-wrap gap-3">
                 <button name="intent" value="save" className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50">{t("Save")}</button>
                 <button name="intent" value="publish" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{listing?.status === "published" ? t("Update on {where}", { where: label }) : t("Publish on {where}", { where: label })}</button>
