@@ -23,8 +23,10 @@ export const EBAY_SCOPES = [
 ];
 /** Publishing from the catalog (Sell Inventory API + business policies). */
 export const EBAY_PUBLISH_SCOPES = ["https://api.ebay.com/oauth/api_scope/sell.inventory", "https://api.ebay.com/oauth/api_scope/sell.account.readonly"];
-/** Asked at "Connect with eBay": reading numbers + publishing products. */
-export const EBAY_CONNECT_SCOPES = [...EBAY_SCOPES, ...EBAY_PUBLISH_SCOPES];
+/** Buyer messages and feedback (Products → Inbox). */
+export const EBAY_INBOX_SCOPES = ["https://api.ebay.com/oauth/api_scope/commerce.message", "https://api.ebay.com/oauth/api_scope"];
+/** Asked at "Connect with eBay": reading numbers, publishing products, buyer messages and feedback. */
+export const EBAY_CONNECT_SCOPES = [...EBAY_SCOPES, ...EBAY_PUBLISH_SCOPES, ...EBAY_INBOX_SCOPES];
 const PAGE = 200;
 const MAX_PAGES = 100; // 20,000 orders per load
 

@@ -1,7 +1,7 @@
 import { getT } from "@/server/i18n";
 
 /** Sales (numbers from the stores) and Catalog (own products to publish). */
-export async function ProductsTabs({ active }: { active: "sales" | "orders" | "profit" | "catalog" | "table" | "rules" | "feed" | "competitors" }) {
+export async function ProductsTabs({ active }: { active: "sales" | "orders" | "profit" | "catalog" | "table" | "rules" | "feed" | "competitors" | "inbox" }) {
   const t = await getT();
   const pill = (on: boolean) => `flex min-h-10 items-center rounded-xl px-4 text-[15px] font-medium ${on ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"}`;
   return (
@@ -14,6 +14,7 @@ export async function ProductsTabs({ active }: { active: "sales" | "orders" | "p
       <a href="/app/products/catalog/rules" aria-current={active === "rules" ? "page" : undefined} className={pill(active === "rules")}>{t("Marketplace rules")}</a>
       <a href="/app/products/feed" aria-current={active === "feed" ? "page" : undefined} className={pill(active === "feed")}>{t("Catalog ads")}</a>
       <a href="/app/products/competitors" aria-current={active === "competitors" ? "page" : undefined} className={pill(active === "competitors")}>{t("Competitors")}</a>
+      <a href="/app/products/inbox" aria-current={active === "inbox" ? "page" : undefined} className={pill(active === "inbox")}>{t("Reviews and questions")}</a>
     </nav>
   );
 }

@@ -21,16 +21,8 @@ export async function listingAiProviders(db: Queryable, userId: string): Promise
 
 const modelFor = (p: ProviderId) => PROVIDERS[p].defaultModel || PROVIDERS[p].models[0]?.id || "";
 
-export async function writeListing(
-  db: Queryable,
-  encKey: string,
-  userId: string,
-  provider: ProviderId,
-  p: CatalogProduct,
-  channel: PublishChannel,
-  lang: ListingLanguage,
-  current: { title?: string; description?: string; tags?: string[] },
-): Promise<{ ok: true; text: ListingText } | { ok: false; message: string }> {
+/** One plain question to the user's own AI account; returns the answer text. */
+export async function askAi(db: Queryable, encKey: string, userId: string, provider: ProviderId, prompt: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
   const key = await getAiKey(db, encKey, userId, provider);
   const model = modelFor(provider);
   if (!key || !model) return { ok: false, message: "Connect your AI key in the Assistant first (Assistant → Connect)." };
@@ -41,7 +33,7 @@ export async function writeListing(
     await chat({
       model,
       history: [],
-      userContent: listingPrompt(p, channel, lang, current),
+      userContent: prompt,
       depth: "normal",
       deadline: Date.now() + 50_000,
       tools: [],
@@ -56,6 +48,21 @@ export async function writeListing(
     return { ok: false, message: provider === "anthropic" ? anthropicErrorText(err) : compatErrorText(PROVIDERS[provider].label, err) };
   }
   if (failed && !text) return { ok: false, message: failed };
-  const out = parseListingText(text, channel);
+  return { ok: true, text };
+}
+
+export async function writeListing(
+  db: Queryable,
+  encKey: string,
+  userId: string,
+  provider: ProviderId,
+  p: CatalogProduct,
+  channel: PublishChannel,
+  lang: ListingLanguage,
+  current: { title?: string; description?: string; tags?: string[] },
+): Promise<{ ok: true; text: ListingText } | { ok: false; message: string }> {
+  const r = await askAi(db, encKey, userId, provider, listingPrompt(p, channel, lang, current));
+  if (!r.ok) return r;
+  const out = parseListingText(r.text, channel);
   return out ? { ok: true, text: out } : { ok: false, message: "The AI did not answer in the expected form. Please try again." };
 }

@@ -67,6 +67,13 @@ export async function runPendingWork(opts: { budgetMs: number; maintenance?: boo
     } catch (e) {
       console.error("competitor work failed", e instanceof Error ? e.message : e);
     }
+    // Buyer inbox: reviews, feedback and messages from the stores, every 3 hours.
+    try {
+      const { runInboxWork } = await import("../inbox");
+      await runInboxWork(deps.pool, cfg, Math.min(deadline, Date.now() + 15_000));
+    } catch (e) {
+      console.error("inbox work failed", e instanceof Error ? e.message : e);
+    }
     // Google position checks (DataForSEO): post due ones, collect finished ones. Never blocks syncs.
     try {
       summary.rank = await runRankWork(deps.pool, cfg.tokenEncryptionKey, Math.min(deadline, Date.now() + 25_000));
