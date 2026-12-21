@@ -86,6 +86,21 @@ async function etsyGet(f: FetchLike, app: EtsyApp, url: string, token?: string):
   throw connectorErrorFromHttp(res.status, text, "etsy");
 }
 
+export interface EtsyReview {
+  listing_id?: number;
+  transaction_id?: number;
+  rating?: number;
+  review?: string | null;
+  create_timestamp?: number;
+  created_timestamp?: number;
+}
+
+/** The shop's reviews (public: only the app key is needed), newest first. */
+export async function etsyShopReviews(f: FetchLike, app: EtsyApp, shopId: string, limit = 100): Promise<EtsyReview[]> {
+  const j = (await etsyGet(f, app, `https://api.etsy.com/v3/application/shops/${encodeURIComponent(shopId)}/reviews?limit=${limit}`)) as { results?: EtsyReview[] };
+  return j.results ?? [];
+}
+
 /** Platform setup check: Etsy answers its ping only for a valid keystring + shared secret. */
 export async function checkEtsyApp(f: FetchLike, app: EtsyApp): Promise<{ ok: boolean; message: string }> {
   try {
