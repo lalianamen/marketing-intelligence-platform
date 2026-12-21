@@ -1,6 +1,7 @@
 import type { CatalogProduct } from "@/lib/catalog";
 import type { TFunction } from "@/lib/i18n";
 import { SubmitButton } from "./SubmitButton";
+import { ProductPhotoUpload } from "./ProductPhotoUpload";
 import { saveProductAction } from "@/app/app/products/catalog/actions";
 
 // One product: the common fields every marketplace uses. Each marketplace's own fields
@@ -76,8 +77,9 @@ export function ProductForm({ product, images, t }: { product?: CatalogProduct; 
             ))}
           </div>
         ) : (
-          <p className="mt-1 text-xs text-gray-500">{t("No pictures in the Media library yet. Upload them there, or paste links below.")}</p>
+          <p className="mt-1 text-xs text-gray-500">{t("No pictures in the Media library yet. Upload them here, or paste links below.")}</p>
         )}
+        <ProductPhotoUpload />
         <label className="mt-3 block">
           <span className="text-gray-700">{t("Or picture links (https), one per line")}</span>
           <textarea name="image_urls" rows={2} defaultValue={p?.imageUrls.join("\n")} className={`${input} font-mono`} />

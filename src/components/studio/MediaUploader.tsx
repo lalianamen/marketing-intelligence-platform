@@ -16,7 +16,7 @@ interface Row {
   done?: boolean;
 }
 
-function measure(file: File): Promise<{ width: number | null; height: number | null; duration: number | null }> {
+export function measure(file: File): Promise<{ width: number | null; height: number | null; duration: number | null }> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const done = (v: { width: number | null; height: number | null; duration: number | null }) => {
@@ -39,7 +39,7 @@ function measure(file: File): Promise<{ width: number | null; height: number | n
   });
 }
 
-function put(url: string, file: File, onProgress: (p: number) => void): Promise<void> {
+export function put(url: string, file: File, onProgress: (p: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
