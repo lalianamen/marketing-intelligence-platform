@@ -17,6 +17,10 @@ import { ShopifyPublisher } from "./shopify";
 import { WooPublisher } from "./woocommerce";
 import { type Downloader, PublishError, type PublishAdapter } from "./types";
 
+import { AmazonPublisher } from "./amazon";
+import { WalmartPublisher } from "./walmart";
+import { parseAmazonCreds } from "../connectors/amazon";
+import { parseWalmartCreds } from "../connectors/walmart";
 // Publishing a catalog product to one marketplace connection. The connection is the one made in
 // Connectors (the same sign-in feeds the numbers); its settings for each product are saved in
 // catalog_listings, and every publish records the result there.
@@ -113,6 +117,23 @@ export async function adapterFor(db: Queryable, cfg: ServerConfig, target: Publi
       return new WooPublisher({ creds: parseWooCreds(plain), scopes: target.scopes });
     } catch {
       throw new PublishError("The stored WooCommerce key cannot be read. Connect WooCommerce again.", true);
+    }
+  }
+  if (target.channel === "amazon_seller") {
+    let creds;
+    try {
+      creds = parseAmazonCreds(plain);
+    } catch {
+      throw new PublishError("The stored Amazon keys cannot be read. Connect Amazon again.", true);
+    }
+    const marketplaceId = (await db.query<{ external_account_id: string }>(`select external_account_id from public.company_connections where id = $1`, [target.connectionId])).rows[0]?.external_account_id || "ATVPDKIKX0DER";
+    return new AmazonPublisher({ creds, marketplaceId });
+  }
+  if (target.channel === "walmart_seller") {
+    try {
+      return new WalmartPublisher({ creds: parseWalmartCreds(plain) });
+    } catch {
+      throw new PublishError("The stored Walmart keys cannot be read. Connect Walmart again.", true);
     }
   }
   if (!cfg.commerce?.etsy) throw new PublishError("Etsy is not set up on this platform yet (Platform setup → Etsy).");

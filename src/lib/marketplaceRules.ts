@@ -57,6 +57,30 @@ export const RULES: Record<PublishChannel, MarketplaceRules> = {
     notes: ["Your WordPress sets the largest photo size it accepts (Media → Add New shows it).", "WooCommerce takes no fee per product."],
     source: "https://woocommerce.com/document/managing-products/",
   },
+  amazon_seller: {
+    images: { min: 1, max: 9, minPx: 500, recommendedPx: 1600, maxMB: 10, formats: ["JPEG", "PNG", "GIF", "TIFF"] },
+    titleMax: 200,
+    descriptionMax: 2000,
+    notes: [
+      "The main photo: the product alone on a pure white background, filling about 85% of the picture.",
+      "1000 px or more on the longest side lets buyers zoom.",
+      "A product without a UPC/EAN needs a GTIN exemption from Amazon (or your own brand in Brand Registry).",
+      "Amazon takes a referral fee when it sells (about 15% in most categories).",
+    ],
+    source: "https://sellercentral.amazon.com/help/hub/reference/external/G1881",
+  },
+  walmart_seller: {
+    images: { min: 1, max: 10, minPx: 1000, recommendedPx: 2200, maxMB: 5, formats: ["JPEG", "PNG", "BMP"] },
+    titleMax: 199,
+    descriptionMax: 4000,
+    notes: [
+      "Walmart needs a UPC, EAN or GTIN for every item.",
+      "Main photo on a white background; 2200 px squares look best.",
+      "Walmart checks new items in the background: from minutes to a few hours.",
+      "Walmart takes a referral fee when it sells (about 15% in most categories).",
+    ],
+    source: "https://marketplacelearn.walmart.com/guides/Item%20setup/Item%20content,%20imagery%20and%20media/Product-detail-page:-image-guidelines-&-requirements",
+  },
 };
 
 /** One photo the listing may use: library files carry their size, links do not. */
