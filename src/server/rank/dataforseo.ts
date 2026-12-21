@@ -56,7 +56,7 @@ export class DfsError extends Error {
 
 const auth = (k: DfsKey) => `Basic ${Buffer.from(`${k.login}:${k.password}`).toString("base64")}`;
 
-async function call(f: FetchLike, key: DfsKey, method: "GET" | "POST", path: string, body?: unknown): Promise<Record<string, unknown>> {
+export async function dfsCall(f: FetchLike, key: DfsKey, method: "GET" | "POST", path: string, body?: unknown): Promise<Record<string, unknown>> {
   let res: Response;
   try {
     res = await f(`${API}${path}`, {
@@ -85,7 +85,7 @@ async function call(f: FetchLike, key: DfsKey, method: "GET" | "POST", path: str
 
 /** The account's balance in USD; also proves the login and API password. */
 export async function dfsBalance(key: DfsKey, f: FetchLike = fetch): Promise<number> {
-  const json = await call(f, key, "GET", "/appendix/user_data");
+  const json = await dfsCall(f, key, "GET", "/appendix/user_data");
   const task = (json.tasks as Record<string, unknown>[] | undefined)?.[0];
   const result = (task?.result as Record<string, unknown>[] | undefined)?.[0];
   const money = result?.money as { balance?: number } | undefined;
@@ -102,7 +102,7 @@ export async function dfsPostTasks(key: DfsKey, tasks: RankTask[], f: FetchLike 
   const out: PostedTask[] = [];
   for (let i = 0; i < tasks.length; i += 100) {
     const batch = tasks.slice(i, i + 100);
-    const json = await call(
+    const json = await dfsCall(
       f,
       key,
       "POST",
@@ -121,7 +121,7 @@ export async function dfsPostTasks(key: DfsKey, tasks: RankTask[], f: FetchLike 
 
 /** Ids of finished tasks not collected yet (up to 1000; the list is limited to 20 calls a minute). */
 export async function dfsReadyTasks(key: DfsKey, f: FetchLike = fetch): Promise<Set<string>> {
-  const json = await call(f, key, "GET", "/serp/google/organic/tasks_ready");
+  const json = await dfsCall(f, key, "GET", "/serp/google/organic/tasks_ready");
   const out = new Set<string>();
   for (const task of (json.tasks as Record<string, unknown>[] | undefined) ?? []) {
     for (const r of (task.result as { id?: string }[] | null | undefined) ?? []) if (r?.id) out.add(String(r.id));
@@ -132,7 +132,7 @@ export async function dfsReadyTasks(key: DfsKey, f: FetchLike = fetch): Promise<
 /** One posted task: still in the queue, failed, or its results. */
 export async function dfsGetTask(key: DfsKey, id: string, f: FetchLike = fetch): Promise<TaskOutcome> {
   if (!/^[0-9a-f-]{10,64}$/i.test(id)) return { state: "failed", error: "bad task id" };
-  const json = await call(f, key, "GET", `/serp/google/organic/task_get/regular/${id}`);
+  const json = await dfsCall(f, key, "GET", `/serp/google/organic/task_get/regular/${id}`);
   const task = (json.tasks as Record<string, unknown>[] | undefined)?.[0];
   const code = Number(task?.status_code ?? 0);
   // 40601 Task Handed, 40602 Task in Queue: not ready yet.
