@@ -66,7 +66,7 @@ export async function connectShopifyAction(form: FormData): Promise<void> {
   await done("shopify", a, { id: info!.domain, name: info!.name }, { shop: shop!, clientId, clientSecret }, ["read_orders", "read_products"]);
 }
 
-/** WooCommerce, step 1: the shop's own "Approve" page, which sends us a read-only key. */
+/** WooCommerce, step 1: the shop's own "Approve" page, which sends us a key (read/write: numbers + publishing products from the catalog). */
 export async function startWooAuthAction(form: FormData): Promise<void> {
   const a = await begin(form, "woocommerce");
   const url = normalizeSiteUrl(String(form.get("url") ?? ""));
@@ -79,7 +79,7 @@ export async function startWooAuthAction(form: FormData): Promise<void> {
   const app = loadConfig().appUrl.replace(/\/$/, "");
   const q = new URLSearchParams({
     app_name: "Marketing Intelligence",
-    scope: "read",
+    scope: "read_write",
     user_id: makeWooState({ companyId: a.companyId, userId: a.userId, url: url! }, a.key),
     return_url: `${app}/app/connections/woocommerce?site=${encodeURIComponent(new URL(url!).hostname)}`,
     callback_url: `${app}/api/connect/woocommerce`,

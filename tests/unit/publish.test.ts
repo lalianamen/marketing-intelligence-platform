@@ -129,3 +129,108 @@ describe("partial publish", () => {
     expect((err as PublishError).state).toEqual({ listingId: 7 });
   });
 });
+
+import { ShopifyPublisher, textToHtml } from "@/server/publish/shopify";
+import { WooPublisher } from "@/server/publish/woocommerce";
+
+describe("Shopify", () => {
+  const creds = { shop: "s.myshopify.com", clientId: "id", clientSecret: "sec" };
+  const make = (scopes: string[], onSet: (vars: Record<string, unknown>) => unknown) => {
+    const bodies: string[] = [];
+    const f = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      const r = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
+      if (u.endsWith("/admin/oauth/access_token")) return r({ access_token: "t" });
+      const { query, variables } = JSON.parse(String(init?.body)) as { query: string; variables: Record<string, unknown> };
+      bodies.push(query);
+      if (query.includes("currentAppInstallation")) return r({ data: { currentAppInstallation: { accessScopes: scopes.map((handle) => ({ handle })) } } });
+      if (query.includes("productSet")) return r({ data: { productSet: onSet(variables) } });
+      if (query.includes("publications")) return r({ data: { publications: { nodes: [{ id: "gid://shopify/Publication/1", name: "Online Store" }] } } });
+      if (query.includes("publishablePublish")) return r({ data: { publishablePublish: { userErrors: [] } } });
+      return r({ data: {} });
+    });
+    return { p: new ShopifyPublisher({ creds, fetch: f as never }), bodies };
+  };
+
+  it("explains missing app scopes", async () => {
+    const { p } = make(["read_orders"], () => ({}));
+    await expect(p.options()).rejects.toThrow(/write_products, write_inventory, read_locations/);
+  });
+
+  it("creates one product with stock, then updates it without sending pictures again", async () => {
+    const seen: Record<string, unknown>[] = [];
+    const { p, bodies } = make(["write_products", "write_inventory", "read_locations", "write_publications"], (v) => {
+      seen.push(v);
+      return { product: { id: "gid://shopify/Product/42", handle: "mug", onlineStoreUrl: "https://shop.example/products/mug" }, userErrors: [] };
+    });
+    const s = { options: { locationId: "gid://shopify/Location/1", status: "ACTIVE", publications: "Online Store" }, fields: { tags: "mug | red" } };
+    const r1 = await p.publish(product(), s, ["https://x.example/a.jpg"], {});
+    expect(r1).toMatchObject({ externalId: "gid://shopify/Product/42", url: "https://shop.example/products/mug" });
+    const input = seen[0]!.input as Record<string, unknown>;
+    expect(input).toMatchObject({ title: "Red ceramic mug", vendor: "Acme", tags: ["mug", "red"], status: "ACTIVE" });
+    expect((input.variants as Record<string, unknown>[])[0]).toMatchObject({ price: "12.50", barcode: "012345678905", inventoryQuantities: [{ locationId: "gid://shopify/Location/1", name: "available", quantity: 3 }] });
+    expect(input.files).toHaveLength(1);
+    expect(bodies.some((q) => q.includes("publishablePublish"))).toBe(true);
+    await p.publish(product(), s, ["https://x.example/a.jpg"], r1.state);
+    expect(seen[1]!.identifier).toEqual({ id: "gid://shopify/Product/42" });
+    expect((seen[1]!.input as Record<string, unknown>).files).toBeUndefined();
+  });
+
+  it("shows Shopify's own error", async () => {
+    const { p } = make(["write_products", "write_inventory", "read_locations"], () => ({ product: null, userErrors: [{ message: "Handle has already been taken" }] }));
+    await expect(p.publish(product(), { options: { locationId: "L" } }, [], {})).rejects.toThrow("Shopify: Handle has already been taken");
+  });
+
+  it("description becomes safe HTML", () => {
+    expect(textToHtml("a <b>\nline\n\nnext")).toBe("<p>a &lt;b&gt;<br>line</p><p>next</p>");
+  });
+});
+
+describe("WooCommerce", () => {
+  const creds = { url: "https://shop.example", key: "ck_x", secret: "cs_x" };
+  const make = (handler: (method: string, path: string, body: unknown) => Response) => {
+    const f = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const u = new URL(String(url));
+      return handler(init?.method ?? "GET", u.pathname.replace("/wp-json/wc/v3", ""), init?.body ? JSON.parse(String(init.body)) : undefined);
+    });
+    return new WooPublisher({ creds, scopes: ["read_write"], fetch: f as never, check: async () => undefined });
+  };
+  const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+
+  it("creates a simple product with the shop's attributes", async () => {
+    let sent: Record<string, unknown> = {};
+    const p = make((m, path, body) => {
+      if (path === "/products/attributes") return j([{ id: 7, name: "Color" }]);
+      if (path === "/products/attributes/7/terms") return j([{ name: "Red" }, { name: "Blue" }]);
+      if (m === "POST" && path === "/products") {
+        sent = body as Record<string, unknown>;
+        return j({ id: 99, permalink: "https://shop.example/product/mug" }, 201);
+      }
+      return j({}, 500);
+    });
+    const r = await p.publish(product(), { categoryId: "15", options: { status: "publish" } }, ["https://x.example/a.jpg"], {});
+    expect(r).toMatchObject({ externalId: "99", url: "https://shop.example/product/mug", state: { productId: 99 } });
+    expect(sent).toMatchObject({ name: "Red ceramic mug", sku: "MUG-1", regular_price: "12.50", stock_quantity: 3, manage_stock: true, categories: [{ id: 15 }], attributes: [{ id: 7, options: ["Red"], visible: true }], images: [{ src: "https://x.example/a.jpg" }] });
+  });
+
+  it("asks to reconnect when the key may only read", async () => {
+    const p = make((m, path) => (path === "/products/attributes" ? j([]) : j({ code: "woocommerce_rest_cannot_create", message: "Sorry" }, 403)));
+    const err = await p.publish(product(), { options: {} }, [], {}).catch((e) => e);
+    expect(err).toBeInstanceOf(PublishError);
+    expect((err as PublishError).reconnect).toBe(true);
+  });
+
+  it("makes the product again when it was deleted in the shop", async () => {
+    const calls: string[] = [];
+    const p = make((m, path) => {
+      calls.push(`${m} ${path}`);
+      if (path === "/products/attributes") return j([]);
+      if (m === "PUT") return j({ code: "woocommerce_rest_product_invalid_id" }, 400);
+      if (m === "POST") return j({ id: 5, permalink: "https://shop.example/p/5" });
+      return j({}, 500);
+    });
+    const r = await p.publish(product(), { options: {} }, [], { productId: 3, imageKeys: [] });
+    expect(r.externalId).toBe("5");
+    expect(calls).toEqual(["GET /products/attributes", "PUT /products/3", "POST /products"]);
+  });
+});

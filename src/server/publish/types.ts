@@ -21,6 +21,8 @@ export interface PublishResult {
 
 export interface PublishAdapter {
   readonly channel: PublishChannel;
+  /** The category may stay empty (own stores: Shopify, WooCommerce). */
+  readonly categoryOptional?: boolean;
   /** The connection was made without the permission to publish: reconnect once. */
   needsReconnect(): boolean;
   categories(q: string): Promise<CategoryChoice[]>;

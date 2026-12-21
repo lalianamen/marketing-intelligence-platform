@@ -4,10 +4,10 @@ import type { CatalogProduct } from "./catalog";
 // needs (eBay: item specifics of the category; Etsy: properties of the category), and the
 // platform fills them from the product. Client-safe (types and pure helpers only).
 
-export const PUBLISH_CHANNELS = ["ebay", "etsy"] as const;
+export const PUBLISH_CHANNELS = ["ebay", "etsy", "shopify", "woocommerce"] as const;
 export type PublishChannel = (typeof PUBLISH_CHANNELS)[number];
 
-export const CHANNEL_LABEL: Record<PublishChannel, string> = { ebay: "eBay", etsy: "Etsy" };
+export const CHANNEL_LABEL: Record<PublishChannel, string> = { ebay: "eBay", etsy: "Etsy", shopify: "Shopify", woocommerce: "WooCommerce" };
 
 /** One field the marketplace asks for. */
 export interface ListingField {

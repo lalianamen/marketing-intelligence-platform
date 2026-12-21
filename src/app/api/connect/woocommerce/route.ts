@@ -3,7 +3,7 @@ import { loadConfig } from "@/server/config";
 import { readWooState, saveStoreConnection } from "@/server/connections/storeConnect";
 import { wooKeyProblem, wooShopInfo } from "@/server/connectors/woocommerce";
 
-// WooCommerce sends the read-only key here, from the shop's own server, right after the owner
+// WooCommerce sends the key here (read_write since 2026-12-21: numbers + publishing from the catalog), from the shop's own server, right after the owner
 // pressed "Approve" on their shop (/wc-auth/v1/authorize). The user_id is our signed note of who
 // asked, for which company and shop; the key is checked against that shop before it is saved.
 // Answering anything but 200 makes WooCommerce delete the key and show the owner an error.
@@ -23,8 +23,8 @@ export async function POST(request: NextRequest) {
   const ck = typeof body.consumer_key === "string" ? body.consumer_key.trim() : "";
   const cs = typeof body.consumer_secret === "string" ? body.consumer_secret.trim() : "";
   if (wooKeyProblem(ck, cs)) return NextResponse.json({ error: "bad_key" }, { status: 400 });
-  // Read only: a key with write access is refused (we asked for "read").
-  if (typeof body.key_permissions === "string" && body.key_permissions !== "read") return NextResponse.json({ error: "read_only_expected" }, { status: 400 });
+  const perm = typeof body.key_permissions === "string" ? body.key_permissions : "read";
+  if (perm !== "read" && perm !== "read_write") return NextResponse.json({ error: "unexpected_permissions" }, { status: 400 });
   try {
     const { name } = await wooShopInfo(fetch, { url: who.url, key: ck, secret: cs });
     await saveStoreConnection({
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
       provider: "woocommerce",
       account: { id: new URL(who.url).hostname, name },
       secret: { url: who.url, key: ck, secret: cs },
-      scopes: ["read"],
+      scopes: [perm],
       encryptionKey: key,
     });
   } catch (err) {

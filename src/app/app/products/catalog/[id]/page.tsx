@@ -58,7 +58,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               })}
             </ul>
           ) : (
-            <p className="text-sm text-gray-600">{t("Connect eBay or Etsy on the Connections tab, then each one gets its own settings here.")} <a href="/app/connections" className="text-brand-700 hover:underline">{t("Connections")}</a></p>
+            <p className="text-sm text-gray-600">{t("Connect eBay, Etsy, Shopify or WooCommerce on the Connections tab, then each one gets its own settings here.")} <a href="/app/connections" className="text-brand-700 hover:underline">{t("Connections")}</a></p>
           )}
         </Card>
       )}

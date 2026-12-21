@@ -3,13 +3,17 @@ import type { Queryable } from "../db";
 import type { ServerConfig } from "../config";
 import { decryptSecret, encryptSecret, redact } from "../crypto";
 import { parseEbayCreds } from "../connectors/ebay";
+import { parseShopifyCreds } from "../connectors/shopify";
+import { parseWooCreds } from "../connectors/woocommerce";
 import { fileLink } from "../studio/fileLink";
 import { downloadBytes } from "../studio/storage";
 import { assertPublicHost } from "../net/publicUrl";
 import type { CatalogProduct } from "../../lib/catalog";
-import { PUBLISH_CHANNELS, type ListingSettings, type PublishChannel } from "../../lib/publish";
+import { CHANNEL_LABEL, PUBLISH_CHANNELS, type ListingSettings, type PublishChannel } from "../../lib/publish";
 import { EbayPublisher } from "./ebay";
 import { EtsyPublisher } from "./etsy";
+import { ShopifyPublisher } from "./shopify";
+import { WooPublisher } from "./woocommerce";
 import { type Downloader, PublishError, type PublishAdapter } from "./types";
 
 // Publishing a catalog product to one marketplace connection. The connection is the one made in
@@ -91,6 +95,20 @@ export async function adapterFor(db: Queryable, cfg: ServerConfig, target: Publi
     const c = parseEbayCreds(plain);
     return new EbayPublisher({ app: cfg.commerce.ebay, refreshToken: c.refreshToken, marketplace: c.marketplace, scopes: target.scopes });
   }
+  if (target.channel === "shopify") {
+    try {
+      return new ShopifyPublisher({ creds: parseShopifyCreds(plain) });
+    } catch {
+      throw new PublishError("The stored Shopify keys cannot be read. Connect Shopify again.", true);
+    }
+  }
+  if (target.channel === "woocommerce") {
+    try {
+      return new WooPublisher({ creds: parseWooCreds(plain), scopes: target.scopes });
+    } catch {
+      throw new PublishError("The stored WooCommerce key cannot be read. Connect WooCommerce again.", true);
+    }
+  }
   if (!cfg.commerce?.etsy) throw new PublishError("Etsy is not set up on this platform yet (Platform setup → Etsy).");
   const shopId = (await db.query<{ external_account_id: string }>(`select external_account_id from public.company_connections where id = $1`, [target.connectionId])).rows[0]?.external_account_id ?? "";
   const key = cfg.tokenEncryptionKey;
@@ -158,7 +176,7 @@ export async function publishListing(
   await db.query(`update public.catalog_listings set status = 'publishing', attempts = attempts + 1, updated_at = now() where product_id = $1 and connection_id = $2`, [p.id, target.connectionId]);
   try {
     const adapter = await adapterFor(db, cfg, target);
-    if (adapter.needsReconnect()) throw new PublishError(`Reconnect ${target.channel === "ebay" ? "eBay" : "Etsy"} once to allow publishing (Connectors → the connector → Reconnect).`, true);
+    if (adapter.needsReconnect()) throw new PublishError(`Reconnect ${CHANNEL_LABEL[target.channel]} once to allow publishing (Connectors → the connector → Reconnect).`, true);
     const images = await productImages(db, cfg, ctx.companyId, p);
     const r = await adapter.publish(p, settings, images, state, downloader(db, cfg, ctx.companyId));
     await db.query(
