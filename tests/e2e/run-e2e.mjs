@@ -102,7 +102,7 @@ try {
   await page.click('[data-testid="company-row"] a');
   await page.waitForURL(/\/app$/);
   assert.equal(await page.locator('[data-testid="current-company"]').textContent(), "Sunrise Heating & Air (demo)");
-  await page.getByRole("heading", { name: "Connectors" }).waitFor();
+  await page.getByText("Connect your first source").waitFor();
   step("clicking a company opens its dashboard with its own menu");
 
   await page.goto(`${BASE}/app/connections`);
@@ -255,13 +255,17 @@ try {
   assert.equal(csvText.trim().split("\n").length - 1, parseInt(filtered.replace(/,/g, ""), 10), "export has the filtered rows");
   step("raw data: period, filters (value picked from a list), sort and CSV export of the view");
   await page.setViewportSize({ width: 480, height: 900 });
-  await page.getByTestId("scroll-top").waitFor();
-  await page.getByTestId("scroll-top").evaluate((el) => { el.scrollLeft = 200; el.dispatchEvent(new Event("scroll")); });
-  await page.waitForFunction(() => (document.querySelector('[data-testid="raw-table"]')?.parentElement?.scrollLeft ?? 0) > 100);
+  // Phones: the table scrolls sideways by itself, inside its card (globals.css).
+  await page.waitForFunction(() => {
+    const el = document.querySelector('[data-testid="raw-table"]');
+    if (!el || el.scrollWidth <= el.clientWidth) return false;
+    el.scrollLeft = 200;
+    return el.scrollLeft > 100;
+  });
   await page.getByTestId("raw-table").scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/12-scroll.png` });
   await page.setViewportSize({ width: 1360, height: 900 });
-  step("wide table: horizontal scrollbar above the table moves it");
+  step("phone: a wide table scrolls sideways inside its card");
   await page.click('[data-testid="toggle-fullscreen"]');
   await page.locator('[data-expanded="true"]').waitFor();
   await page.click('[data-testid="raw-table"] th a:has-text("impressions")');
@@ -337,11 +341,10 @@ try {
   }
 
   await page.goto(`${BASE}/app?days=90`);
-  await page.locator('[data-testid="connector-card"]').first().waitFor();
-  assert.ok((await page.locator('[data-testid="connector-card"]').count()) >= 2, "dashboard lists connectors");
-  await page.getByText("Last update").first().waitFor();
+  await page.getByTestId("connectors-summary").waitFor();
+  await page.getByTestId("dashboard-widget").first().waitFor();
   await page.screenshot({ path: `${OUT}/09-dashboard.png`, fullPage: true });
-  step("dashboard shows connectors with last update and charts");
+  step("dashboard shows the connectors line and widgets");
 
   await page.click('[data-testid="account-menu"] summary');
   await page.getByText("Signed in as").first().waitFor();
@@ -387,9 +390,11 @@ try {
 
   await page.goto(`${BASE}/app`);
   assert.equal(await page.locator('button:has-text("Delete company")').count(), 0, "no delete button in the company header");
+  await page.evaluate(() => { window.__sameDocument = true; });
   await page.click('nav[aria-label="Company"] a:has-text("Settings")');
   await page.waitForURL(/\/app\/settings$/);
   await page.click('button:has-text("Delete company")');
+  assert.equal(await page.evaluate(() => window.__sameDocument), true, "the menu opens pages without reloading the site");
   await page.locator("dialog[open]").getByText("will be permanently deleted from the database").waitFor();
   const confirmBtn = page.locator('dialog[open] button:has-text("Delete company and its data")');
   assert.ok(await confirmBtn.isDisabled(), "delete stays disabled until the name is typed");

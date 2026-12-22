@@ -14,9 +14,11 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  const { data } = await supabase.auth.getUser();
+  // Checks the signature of the session token right here (and refreshes an expired one), without a
+  // call to Supabase Auth on every request. Pages and API routes still verify the user with getUser().
+  const { data } = await supabase.auth.getClaims();
   const path = request.nextUrl.pathname;
-  if (!data.user && (path.startsWith("/app") || path.startsWith("/api/export") || path.startsWith("/api/oauth"))) {
+  if (!data?.claims && (path.startsWith("/app") || path.startsWith("/api/export") || path.startsWith("/api/oauth"))) {
     return NextResponse.redirect(new URL("/login", process.env.APP_URL ?? request.url));
   }
   return response;

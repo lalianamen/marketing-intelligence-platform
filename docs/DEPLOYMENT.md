@@ -26,6 +26,7 @@ consent screens. The platform owner sets the services up **once**.
 ## Step 1: Supabase project (platform owner)
 
 1. Create a new project (do not reuse an unrelated project). Region close to users, e.g. `us-west-1`.
+   Keep `regions` in `vercel.json` next to it (`us-west-1` → `sfo1`): each page makes several database calls.
 2. Apply `supabase/migrations/*` in order.
 3. Auth settings: Site URL = the Vercel URL; Redirect URLs = `<site>/**`; email confirmations on; minimum password
    length 10, letters + digits; email templates from `supabase/templates/*.html` (they use `token_hash`).

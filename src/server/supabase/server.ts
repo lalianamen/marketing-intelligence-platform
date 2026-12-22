@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
@@ -20,9 +21,12 @@ export async function supabaseServer(): Promise<SupabaseClient> {
   });
 }
 
-/** Verified user (validated against Supabase Auth, not just the cookie). */
-export async function getUser(): Promise<{ supabase: SupabaseClient; user: User | null }> {
+/**
+ * Verified user (validated against Supabase Auth, not just the cookie).
+ * Within one page render the layout, the page and its parts share a single check.
+ */
+export const getUser = cache(async (): Promise<{ supabase: SupabaseClient; user: User | null }> => {
   const supabase = await supabaseServer();
   const { data } = await supabase.auth.getUser();
   return { supabase, user: data.user ?? null };
-}
+});

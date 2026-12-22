@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { AppLink } from "./AppLink";
 import { useT } from "./I18nProvider";
 
 /** Header account menu: shows who is signed in, with account settings and log out. Closes on outside click or Escape. */
@@ -8,6 +9,9 @@ export function AccountMenu({ email, name, avatarUrl, workspace, platformAdmin =
   const initial = ((name ?? email)[0] ?? "?").toUpperCase();
   const ref = useRef<HTMLDetailsElement>(null);
   const t = useT();
+  const closeMenu = () => {
+    if (ref.current) ref.current.open = false;
+  };
   useEffect(() => {
     const close = (e: Event) => {
       const el = ref.current;
@@ -37,10 +41,10 @@ export function AccountMenu({ email, name, avatarUrl, workspace, platformAdmin =
           <p className={name ? "truncate text-xs text-gray-500" : "truncate text-sm font-medium text-gray-900"}>{email}</p>
           <p className="truncate text-xs text-gray-500">{t("Workspace:")} {workspace}</p>
         </div>
-        <a href="/app/account" className="mt-1 block rounded-lg px-3 py-2.5 text-[15px] text-gray-700 hover:bg-gray-100">{t("Account settings")}</a>
-        <a href="/app/account#users" className="block rounded-lg px-3 py-2.5 text-[15px] text-gray-700 hover:bg-gray-100">{t("Users and access")}</a>
-        <a href="/app/companies" className="block rounded-lg px-3 py-2.5 text-[15px] text-gray-700 hover:bg-gray-100">{t("All companies")}</a>
-        {platformAdmin && <a href="/app/platform" className="block rounded-lg px-3 py-2.5 text-[15px] text-gray-700 hover:bg-gray-100">{t("Platform setup")}</a>}
+        <AppLink href="/app/account" onClick={closeMenu} className="mt-1 block rounded-lg px-3 py-2.5 text-[15px] text-gray-700 hover:bg-gray-100">{t("Account settings")}</AppLink>
+        <AppLink href="/app/account#users" onClick={closeMenu} className="block rounded-lg px-3 py-2.5 text-[15px] text-gray-700 hover:bg-gray-100">{t("Users and access")}</AppLink>
+        <AppLink href="/app/companies" onClick={closeMenu} className="block rounded-lg px-3 py-2.5 text-[15px] text-gray-700 hover:bg-gray-100">{t("All companies")}</AppLink>
+        {platformAdmin && <AppLink href="/app/platform" onClick={closeMenu} className="block rounded-lg px-3 py-2.5 text-[15px] text-gray-700 hover:bg-gray-100">{t("Platform setup")}</AppLink>}
         <form action="/auth/signout" method="post">
           <button className="block w-full rounded-lg px-3 py-2.5 text-left text-[15px] text-gray-700 hover:bg-gray-100">{t("Log out")}</button>
         </form>

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AppLink } from "./AppLink";
 import { T } from "./I18nProvider";
 
 // Small, dependency-free UI primitives (server-component friendly).
@@ -62,11 +63,10 @@ export function Button({
 
 export function LinkButton({ href, children, variant = "primary" }: { href: string; children: ReactNode; variant?: "primary" | "secondary" }) {
   const styles = variant === "primary" ? "bg-brand-600 text-white hover:bg-brand-700" : "bg-white text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50";
-  return (
-    <a href={href} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-[15px] font-semibold shadow-sm transition ${styles}`}>
-      {children}
-    </a>
-  );
+  const className = `inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-[15px] font-semibold shadow-sm transition ${styles}`;
+  // Pages of the app open without a full reload; sign-in, downloads and other sites need a real request.
+  if (/^\/app(\/|\?|#|$)/.test(href) && !/\/(open|export)(\?|$)/.test(href)) return <AppLink href={href} className={className}>{children}</AppLink>;
+  return <a href={href} className={className}>{children}</a>;
 }
 
 export function Field({ label, name, type = "text", required, placeholder, defaultValue, hint, autoComplete }: {

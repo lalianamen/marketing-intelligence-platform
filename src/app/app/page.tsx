@@ -4,6 +4,7 @@ import { dataSpaceStatus, loadConnections, PROVIDER_LABEL, type SyncRunRow } fro
 import { loadAnalytics } from "@/server/analyticsLoader";
 import { sourceLabel } from "@/components/AnalyticsView";
 import { BlockView, fmtValue } from "@/components/BoardBlock";
+import { AppLink } from "@/components/AppLink";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { EmptyState, Notice, SimulatedBanner } from "@/components/ui";
 import { fmtDelta, fmtMoney, fmtNumber, fmtInt } from "@/lib/format";
@@ -184,16 +185,20 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const cfg = loadConfig();
   const period: Period = (PERIODS as readonly string[]).includes(sp.p ?? "") ? (sp.p as Period) : (PERIODS as readonly string[]).includes(sp.days ?? "") ? (sp.days as Period) : "28";
   const range = periodRange(period, company.timezone);
-  const space = (await dataSpaceStatus(supabase, [company.id]))[company.id]!;
-  const conns = await loadConnections(supabase, company.id);
-  const dash = await getDashboard(db, ctx.userId, company.id);
+  const [spaces, conns, dash, checks, wh] = await Promise.all([
+    dataSpaceStatus(supabase, [company.id]),
+    loadConnections(supabase, company.id),
+    getDashboard(db, ctx.userId, company.id),
+    loadChecks(db, company.id),
+    // Warehouse reads are remembered until the company's data changes.
+    cachedWarehouseFor(db, company.id, (p) => getWarehouse(p, cfg)),
+  ]);
+  const space = spaces[company.id]!;
   // "View as client" (ctx.access = read) hides editing even for the agency.
   const canEdit = dash.access === "manage" && ctx.access === "manage";
   const edit = canEdit && sp.edit === "1";
-  // Warehouse reads are remembered until the company's data changes, and the parts load side by side:
-  // each BigQuery query takes seconds, so one after another made every reload slow.
+  // The parts load side by side: each BigQuery query takes seconds, so one after another made every reload slow.
   const ready = space.status === "ready";
-  const wh = await cachedWarehouseFor(db, company.id, (p) => getWarehouse(p, cfg));
   const needsSources = dash.blocks.some((b) => b.type === "sources");
   const needsMap = dash.blocks.some((b) => b.type === "map" || b.type === "reach" || b.type === "zones");
   const needsJourney = dash.blocks.some((b) => b.type === "metric" && (b.chart === "journey" || b.chart === "channels"));
@@ -209,7 +214,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   // Connectors in one line (the details live on the Connectors tab).
   const lastRun = new Map<string, SyncRunRow>();
   for (const r of conns.runs) if (!lastRun.has(r.connection_id) && r.status !== "cancelled") lastRun.set(r.connection_id, r);
-  const checks = await loadChecks(db, company.id);
   const broken = conns.connections.filter((c) => (c.status !== "connected" && c.status !== "disconnected") || ["failed", "dead"].includes(lastRun.get(c.id)?.status ?? "") || checks.get(c.id)?.status === "problem");
   const needsSetup = conns.connections.filter((c) => c.mode !== "manual" && !c.activated_at);
   const seeConnectors = ctx.tabs.includes("connections");
@@ -251,7 +255,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       <nav aria-label={t("Period")} className="flex w-full gap-1 overflow-x-auto rounded-2xl bg-gray-200/70 p-1 sm:w-fit">
         {PERIODS.map((p) => (
-          <a key={p} href={`/app?p=${p}${edit ? "&edit=1" : ""}`} aria-current={p === period ? "page" : undefined} className={`flex min-h-10 shrink-0 items-center rounded-xl px-4 text-[15px] font-medium ${p === period ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"}`}>{t(PERIOD_LABEL[p])}</a>
+          <AppLink key={p} href={`/app?p=${p}${edit ? "&edit=1" : ""}`} aria-current={p === period ? "page" : undefined} className={`flex min-h-10 shrink-0 items-center rounded-xl px-4 text-[15px] font-medium ${p === period ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"}`}>{t(PERIOD_LABEL[p])}</AppLink>
         ))}
       </nav>
 

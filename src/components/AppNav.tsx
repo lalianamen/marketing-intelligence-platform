@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { TABS, TAB_GROUPS, type TabKey } from "@/lib/tabs";
+import { AppLink } from "./AppLink";
 import { useT } from "./I18nProvider";
 
 // Simple outline icons (24×24, stroke), one per tab.
@@ -52,7 +53,7 @@ export function AppNav({ company, tabs, products = false }: { company: { name: s
           <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
             <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{t("Company")}</p>
             <p className="mt-1 break-words text-lg font-semibold leading-snug text-gray-900" data-testid="current-company">{company.name}</p>
-            <a href="/app/companies" className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">{t("Switch company")}</a>
+            <AppLink href="/app/companies" className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">{t("Switch company")}</AppLink>
           </div>
           <nav aria-label={t("Company")} className="space-y-5">
             {TAB_GROUPS.map((g) => {
@@ -66,7 +67,7 @@ export function AppNav({ company, tabs, products = false }: { company: { name: s
                       const active = isActive(i.href);
                       return (
                         <li key={i.href}>
-                          <a
+                          <AppLink
                             href={i.href}
                             title={t(i.hint)}
                             aria-current={active ? "page" : undefined}
@@ -74,7 +75,7 @@ export function AppNav({ company, tabs, products = false }: { company: { name: s
                           >
                             <TabIcon tab={i.icon} />
                             {t(i.label)}
-                          </a>
+                          </AppLink>
                         </li>
                       );
                     })}
@@ -90,13 +91,13 @@ export function AppNav({ company, tabs, products = false }: { company: { name: s
       <div className="-mx-4 mb-4 border-b border-gray-200 bg-white px-4 pb-3 pt-1 lg:hidden">
         <div className="flex items-baseline justify-between gap-3">
           <p className="truncate text-lg font-semibold text-gray-900">{company.name}</p>
-          <a href="/app/companies" className="shrink-0 text-sm font-medium text-brand-700">{t("Switch company")}</a>
+          <AppLink href="/app/companies" className="shrink-0 text-sm font-medium text-brand-700">{t("Switch company")}</AppLink>
         </div>
         <nav aria-label={t("Company")} className="mt-2 flex gap-2 overflow-x-auto pb-1">
           {visible.map((i) => {
             const active = isActive(i.href);
             return (
-              <a
+              <AppLink
                 key={i.href}
                 href={i.href}
                 aria-current={active ? "page" : undefined}
@@ -104,7 +105,7 @@ export function AppNav({ company, tabs, products = false }: { company: { name: s
               >
                 <TabIcon tab={i.icon} className="h-[18px] w-[18px]" />
                 {t(i.label)}
-              </a>
+              </AppLink>
             );
           })}
         </nav>

@@ -53,4 +53,22 @@ describe("warehouse read cache", () => {
     await expect(a.queryDaily(ref, { from: "e", to: "e" })).resolves.toBeTruthy();
     expect(a.provider).toBe("bigquery");
   });
+
+  it("a fresh server instance takes the answer from the shared cache, per company and data version", async () => {
+    const f = fakeWarehouse();
+    const kept = new Map<string, string>();
+    const shared = async (key: string, load: () => Promise<unknown>) => {
+      if (!kept.has(key)) kept.set(key, JSON.stringify(await load()));
+      return JSON.parse(kept.get(key)!) as unknown;
+    };
+    const range = { from: "2026-12-01", to: "2026-12-10" };
+    const first = await withReadCache(f.wh, "c1|v1", shared).queryDaily(ref, range);
+    clearReadCache(); // new instance: empty memory
+    expect(await withReadCache(f.wh, "c1|v1", shared).queryDaily(ref, range)).toEqual(first);
+    expect(f.calls.queryDaily).toBe(1);
+    clearReadCache();
+    await withReadCache(f.wh, "c2|v1", shared).queryDaily(ref, range); // another company never shares
+    await withReadCache(f.wh, "c1|v2", shared).queryDaily(ref, range); // new data is read again
+    expect(f.calls.queryDaily).toBe(3);
+  });
 });
