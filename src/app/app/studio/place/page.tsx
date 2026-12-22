@@ -23,6 +23,8 @@ import { Card, Notice } from "@/components/ui";
 import { Rich } from "@/components/Rich";
 import { placeMediaAction } from "../actions";
 import { getT } from "@/server/i18n";
+import { PageHelp, ServiceInfo } from "@/components/ServiceInfo";
+import { Hint } from "@/components/Hint";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +66,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
   return (
     <div className="space-y-5">
       <StudioHeader title={t("Place: {name}", { name: file!.file_name })} back={{ href: "/app/studio", label: "Media library" }} />
+      <PageHelp id="place" t={t} />
       <AutoRefresh active={busy} everyMs={15000} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {sp.posted === "now" && <Notice tone="green">{t("Publishing has started. Each platform's result shows below in a minute or two (videos can take longer).")}</Notice>}
@@ -86,7 +89,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
           <form action={placeMediaAction} className="space-y-5" data-testid="place-form">
             <input type="hidden" name="media" value={file!.id} />
 
-            <Card title={t("Publish")}>
+            <Card title={<span className="flex items-center gap-2">{t("Publish")} <Hint text={t("A regular post on your page. Free. Mostly your followers see it.")} /></span>}>
               {publish.length === 0 ? (
                 <p className="text-sm text-gray-600">
                   <Rich text={t("No pages connected yet. [Connect Facebook, Instagram, TikTok or YouTube](/app/studio/channels).")} />
@@ -148,7 +151,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
               )}
             </Card>
 
-            <Card title={t("Advertise")}>
+            <Card title={<span className="flex items-center gap-2">{t("Advertise")} <Hint text={t("A paid ad that is shown to new people in the place you choose. You pay the ad platform from the card in your ad account.")} /></span>}>
               {ads.length === 0 ? (
                 <p className="text-sm text-gray-600">
                   <Rich text={t("No ad accounts connected yet. [Connect Meta, TikTok ads or Google Ads](/app/studio/channels).")} />
@@ -166,6 +169,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                           </span>
                         </label>
                         <div className="mt-3 hidden group-has-[.ad-pick:checked]/acc:block">
+                          <div className="mb-3"><ServiceInfo id={a.platform} t={t} /></div>
                           <AdVariants
                             account={a.id}
                             defaults={withPlace(adDefaultsFrom(a.defaults?.ad, packFor(ctx.company.business_type).adGoal?.[a.platform]), where)}

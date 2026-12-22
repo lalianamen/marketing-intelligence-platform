@@ -5,6 +5,8 @@ import { createCompanyAction } from "../../actions";
 import { BUSINESS_PROFILES } from "@/lib/businessTypes";
 import { PACKS } from "@/lib/packs";
 import { getT } from "@/server/i18n";
+import { PageHelp } from "@/components/ServiceInfo";
+import { SERVICES } from "@/lib/help";
 
 const TIMEZONES = ["America/Los_Angeles", "America/Denver", "America/Chicago", "America/New_York", "America/Phoenix", "Pacific/Honolulu", "America/Anchorage", "Europe/London", "Europe/Berlin", "Asia/Yerevan", "Asia/Tokyo", "Australia/Sydney", "UTC"];
 
@@ -17,6 +19,7 @@ export default async function NewCompanyPage({ searchParams }: { searchParams: P
     <div className="mx-auto max-w-xl space-y-4">
       <a href="/app/companies" className="text-sm text-brand-700 hover:underline">{t("← All companies")}</a>
       <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Add a company")}</h1>
+      <PageHelp id="company_new" t={t} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       <Card>
         {canCreate ? (
@@ -33,7 +36,7 @@ export default async function NewCompanyPage({ searchParams }: { searchParams: P
                   {pack.id !== "other" && <p className="text-xs text-gray-500">{t(pack.description)}</p>}
                   {pack.sources.length > 0 && (
                     <p className="mt-1 text-xs text-gray-600">
-                      <span className="font-medium">{t("You will connect:")}</span> {pack.sources.map((s) => t(s.label)).join(" · ")}
+                      <span className="font-medium">{t("You will connect:")}</span> {pack.sources.map((s) => (SERVICES[s.provider] ? `${t(s.label)} (${t(SERVICES[s.provider]!.price)})` : t(s.label))).join(" · ")}
                     </p>
                   )}
                   <div className="mt-2 space-y-1.5">

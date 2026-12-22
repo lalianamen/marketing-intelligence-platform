@@ -29,6 +29,9 @@ import { loadJourney } from "@/server/journey";
 import { JourneyView } from "@/components/JourneyView";
 import { UniversalBlockEditor } from "@/components/UniversalBlockEditor";
 import { DashboardArrange } from "@/components/DashboardArrange";
+import { PageHelp } from "@/components/ServiceInfo";
+import { Hint } from "@/components/Hint";
+import { blockHelp, metricHelp, WIDGET_HELP } from "@/lib/help";
 
 // The company's home: a dashboard the agency builds from widgets ("spent on ads → money back",
 // sales, leads, charts, a goal, a note), so the client sees the result of the work at a glance.
@@ -228,7 +231,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const btn = "rounded-lg bg-white px-2.5 py-1 text-xs text-gray-900 ring-1 ring-gray-300 hover:bg-gray-50 disabled:opacity-40";
   const catalog = data?.catalog ?? [];
   const catalogMap = new Map(catalog.map((m) => [m.id, m]));
-  const metricOptions = catalog.map((m) => ({ id: m.id, label: t(m.label), source: t(m.source) }));
+  const metricOptions = catalog.map((m) => ({ id: m.id, label: t(m.label), source: t(m.source), help: metricHelp(m, t) }));
   const shown = (data?.blocks ?? []).filter((r) => r.available || edit);
   const hasSimulated = overview?.data.current?.hasSimulated ?? false;
   const thisMonth = localDate(new Date(), company.timezone).slice(0, 7);
@@ -252,6 +255,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </a>
         )}
       </div>
+
+      <PageHelp id="dashboard" t={t} />
 
       <nav aria-label={t("Period")} className="flex w-full gap-1 overflow-x-auto rounded-2xl bg-gray-200/70 p-1 sm:w-fit">
         {PERIODS.map((p) => (
@@ -288,7 +293,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             const inner = (
               <>
                 <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-                  <h2 className={`text-base font-semibold ${dark ? "text-gray-100" : "text-gray-900"}`}>{t(b.title)}</h2>
+                  <h2 className={`text-base font-semibold ${dark ? "text-gray-100" : "text-gray-900"}`}>{t(b.title)} <span className="ml-1 inline-flex align-middle"><Hint dark={dark} text={blockHelp(b, catalogMap, t)} /></span></h2>
                   {edit && (
                     <form action={dashboardAction}>{hidden({ op: "remove", block_id: b.id })}<button className={`${btn} text-red-700`} data-testid="remove-widget">{t("Remove")}</button></form>
                   )}
@@ -382,11 +387,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </div>
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {WIDGET_GALLERY.map((w) => (
-              <li key={w.key}>
+              <li key={w.key} className="relative">
+                <span className="absolute right-2.5 top-2.5 z-10 inline-flex"><Hint text={t(WIDGET_HELP[w.key] ?? w.hint)} /></span>
                 <form action={dashboardAction} className="h-full">
                   {hidden({ op: "add_widget", widget: w.key })}
                   <button className={`flex h-full min-h-16 w-full flex-col items-start rounded-lg border p-3 text-left hover:shadow-sm ${w.key === "custom" ? "border-brand-400 bg-brand-50 hover:border-brand-600" : "border-gray-200 bg-white hover:border-brand-300"}`} data-testid={`add-widget-${w.key}`}>
-                    <span className="font-medium text-gray-900">+ {t(w.title)}</span>
+                    <span className="pr-7 font-medium text-gray-900">+ {t(w.title)}</span>
                     <span className="text-xs text-gray-500">{t(w.hint)}</span>
                   </button>
                 </form>
@@ -397,7 +403,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <div className="grid gap-4 lg:grid-cols-2">
             <form action={dashboardAction} className="space-y-2 rounded-lg border border-gray-200 bg-white p-3">
               {hidden({ op: "add_goal" })}
-              <p className="font-medium">{t("Goal with progress bar")}</p>
+              <p className="flex items-center gap-2 font-medium">{t("Goal with progress bar")} <Hint text={t("Choose a number and how much you want by the end of the period, for example 40 calls. The bar shows how close you are.")} /></p>
               <label className="block text-xs text-gray-600">{t("Number")}
                 <select name="metric" className="mt-1 block w-full rounded border border-gray-300 px-2 py-1 text-sm">
                   {catalog.filter((m) => m.unit !== "percent").map((m) => <option key={m.id} value={m.id}>{t(m.label)} · {t(m.source)}</option>)}

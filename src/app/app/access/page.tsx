@@ -7,18 +7,23 @@ import { DEFAULT_CLIENT_TABS, GRANTABLE_TABS, TABS, type TabKey } from "@/lib/ta
 import { getT } from "@/server/i18n";
 import type { TFunction } from "@/lib/i18n";
 import { inviteClientAction, revokeClientInvitationAction, setRoleAction, setTabsAction, startPreviewAction } from "./actions";
+import { PageHelp } from "@/components/ServiceInfo";
 
 // Agency mode: who sees this company, and which tabs. Owner / admin of the workspace only.
 
 const LABEL = new Map(TABS.map((t) => [t.key, t.label]));
+const HINT = new Map(TABS.map((t) => [t.key, t.hint]));
 
 function TabTicks({ name = "tab", checked, t, compact }: { name?: string; checked: TabKey[]; t: TFunction; compact?: boolean }) {
   return (
     <div className={`grid gap-2 ${compact ? "sm:grid-cols-4" : "sm:grid-cols-2"}`}>
       {GRANTABLE_TABS.map((k) => (
-        <label key={k} className="flex min-h-11 items-center gap-2 rounded-lg border border-gray-300 px-3 text-sm has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
+        <label key={k} className="flex min-h-11 items-center gap-2 rounded-lg border border-gray-300 px-3 py-1.5 text-sm has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
           <input type="checkbox" name={name} value={k} defaultChecked={checked.includes(k)} className="h-4 w-4" />
-          {t(LABEL.get(k)!)}
+          <span>
+            {t(LABEL.get(k)!)}
+            {!compact && <span className="block text-xs text-gray-500">{t(HINT.get(k)!)}</span>}
+          </span>
         </label>
       ))}
     </div>
@@ -41,6 +46,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Promi
         <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Access")}</h1>
         <p className="text-sm text-gray-600">{t("Invite your client or a teammate to {company} and choose which tabs they see. Your other companies stay hidden from them.", { company: company.name })}</p>
       </div>
+      <PageHelp id="access" t={t} />
       {sp.invited && <Notice tone="green">{t("Invitation saved for {email}. They get access when they sign in or sign up with this email.", { email: sp.invited })}</Notice>}
       {sp.saved && <Notice tone="green">{t("Saved.")}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}

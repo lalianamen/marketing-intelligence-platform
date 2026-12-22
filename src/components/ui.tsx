@@ -28,7 +28,7 @@ const BADGE: Record<string, string> = {
 
 export function Badge({ tone = "gray", children, title }: { tone?: keyof typeof BADGE; children: ReactNode; title?: string }) {
   return (
-    <span title={title} className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${BADGE[tone]}`}>
+    <span title={title} className={`inline-flex items-center rounded-full px-2 py-0.5 min-w-min! text-xs font-medium ring-1 ring-inset ${BADGE[tone]}`}>
       {children}
     </span>
   );

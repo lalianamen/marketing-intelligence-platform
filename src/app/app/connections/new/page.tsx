@@ -7,6 +7,8 @@ import { Badge, Button, Card, LinkButton, Notice } from "@/components/ui";
 import { enableSampleConnectionAction } from "../../actions";
 import { getT } from "@/server/i18n";
 import { packFor } from "@/lib/packs";
+import { ServiceInfo } from "@/components/ServiceInfo";
+import { Rich } from "@/components/Rich";
 
 export default async function AddConnectorPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const sp = await searchParams;
@@ -41,6 +43,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
   const store = (provider: string, title: string, text: string, href: string, button: string, hint: string) => (
     <Card key={provider} title={title} actions={state(provider)}>
       <p className="text-sm text-gray-600">{text}</p>
+      <ServiceInfo id={provider} t={t} />
       <div className="mt-4">
         <LinkButton href={href}>{button}</LinkButton>
         <p className="mt-2 text-xs text-gray-500">{hint}</p>
@@ -51,6 +54,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
   const button = (provider: string, title: string, text: string, href: string, label: string, hint: string, ready: boolean) => (
     <Card key={provider} title={title} actions={state(provider)}>
       <p className="text-sm text-gray-600">{text}</p>
+      <ServiceInfo id={provider} t={t} />
       <div className="mt-4">
         {ready ? <LinkButton href={href}>{label}</LinkButton> : <p className="text-sm text-amber-800">{t("Not switched on yet: the platform administrator sets it up once on the Platform setup page.")}</p>}
         <p className="mt-2 text-xs text-gray-500">{hint}</p>
@@ -89,6 +93,9 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Add a connector")}</h1>
         <p className="text-sm text-gray-600">{t("Choose where the data of {name} comes from. You sign in to each with your own account; we never ask for your passwords.", { name: company.name })}</p>
       </div>
+      <p className="text-sm text-gray-600">
+        <Rich text={t("The label on each card is the price of the service itself: you pay it directly, the platform adds nothing. [All services and prices on one page](/app/guide)")} />
+      </p>
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {space.status !== "ready" && <Notice tone="blue">{t("This company's data space is still being prepared ({status}). You can add data once it is ready.", { status: t(space.status) })}</Notice>}
       {productsFirst && stores}
@@ -96,6 +103,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Card title={t("Upload a spreadsheet (CSV)")} actions={<Badge tone="green">{t("Available")}</Badge>}>
           <p className="text-sm text-gray-600">{t("For any other platform (Meta, Stripe, your CRM…): export a report and upload it. Use our template so numbers are read correctly.")}</p>
+          <ServiceInfo id="csv" t={t} />
           <div className="mt-4 flex flex-wrap gap-2">
             <LinkButton href="/app/connections/csv">{t("Upload CSV")}</LinkButton>
             <LinkButton href="/sample-marketing-data.csv" variant="secondary">{t("Download template")}</LinkButton>
@@ -103,6 +111,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
         </Card>
         <Card title="Stripe" actions={state("stripe")}>
           <p className="text-sm text-gray-600">{t("Money actually received: payments, refunds, disputes, fees and payouts. Feeds billed revenue on the dashboard.")}</p>
+          <ServiceInfo id="stripe" t={t} />
           <div className="mt-4">
             <LinkButton href="/app/connections/stripe">{t("Connect with a read-only key")}</LinkButton>
             <p className="mt-2 text-xs text-gray-500">{t("You create the key in Stripe (Developers → API keys). Takes a minute.")}</p>
@@ -111,6 +120,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
         {metaReady && (
           <Card title={t("Meta Ads (Facebook + Instagram)")} actions={state("meta_ads")}>
             <p className="text-sm text-gray-600">{t("Spend, impressions, clicks, purchases and leads of your Facebook and Instagram ads, per campaign and day.")}</p>
+            <ServiceInfo id="meta_ads" t={t} />
             <div className="mt-4">
               <LinkButton href={`/api/oauth/meta/start?company=${company.id}`}>{t("Connect with Facebook")}</LinkButton>
               <p className="mt-2 text-xs text-gray-500">{t("Sign in with the Facebook account that runs your ads. Read only.")}</p>
@@ -119,6 +129,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
         )}
         <Card title="Supabase" actions={state("app_database")}>
           <p className="text-sm text-gray-600">{t("Sign-ups, trials and payments from your own app. Powers the Funnel: where people came from and who paid.")}</p>
+          <ServiceInfo id="app_database" t={t} />
           <div className="mt-4">
             {supabaseOAuthConfigured(cfg) ? (
               <LinkButton href={`/api/oauth/supabase/start?company=${company.id}`}>{t("Connect with Supabase")}</LinkButton>
@@ -130,6 +141,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
         </Card>
         <Card title="Bing Webmaster Tools" actions={state("bing_webmaster")}>
           <p className="text-sm text-gray-600">{t("Clicks and impressions of your site on Bing per day, with top search queries or pages. Adds to the dashboard's search totals.")}</p>
+          <ServiceInfo id="bing_webmaster" t={t} />
           <div className="mt-4">
             {bingReady ? (
               <LinkButton href={`/api/oauth/bing/start?company=${company.id}`}>{t("Connect with Bing")}</LinkButton>
@@ -144,6 +156,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
         {oauthReady && (
           <Card title="Google Business Profile" actions={state("google_business_profile")}>
             <p className="text-sm text-gray-600">{t("Your business on Google Maps and Search per day: views, calls, website clicks, direction requests, messages, bookings and new reviews with their stars.")}</p>
+          <ServiceInfo id="google_business_profile" t={t} />
             <div className="mt-4">
               <LinkButton href={`/api/oauth/google/start?provider=google_business_profile&company=${company.id}`}>{t("Connect with Google")}</LinkButton>
               <p className="mt-2 text-xs text-gray-500">{t("Sign in with the Google account that manages your business on Google Maps. We read numbers and review stars only, never reviewers' names or texts.")}</p>
@@ -152,6 +165,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
         )}
         <Card title="CallRail" actions={state("callrail")}>
           <p className="text-sm text-gray-600">{t("Every incoming call per day and source: answered, missed, voicemails, first-time callers, talk time. Calls count as leads on the dashboard.")}</p>
+          <ServiceInfo id="callrail" t={t} />
           <div className="mt-4">
             <LinkButton href="/app/connections/callrail">{t("Connect with a CallRail API key")}</LinkButton>
             <p className="mt-2 text-xs text-gray-500">{t("You create the key in CallRail (Profile → API keys). Takes a minute.")}</p>
@@ -159,6 +173,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
         </Card>
         <Card title="Yelp" actions={state("yelp_ads")}>
           <p className="text-sm text-gray-600">{t("Your Yelp page and Yelp Ads per day: views, calls, messages and quotes, leads, website clicks, rating and reviews, ad spend and clicks.")}</p>
+          <ServiceInfo id="yelp_ads" t={t} />
           <div className="mt-4">
             <LinkButton href="/app/connections/yelp">{t("Connect with a Yelp API key")}</LinkButton>
             <p className="mt-2 text-xs text-gray-500">{t("Yelp switches its reports on for your key on request; the page shows the steps.")}</p>
@@ -166,6 +181,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
         </Card>
         <Card title="Microsoft Clarity" actions={state("microsoft_clarity")}>
           <p className="text-sm text-gray-600">{t("How visitors behave on your site: sessions, scroll depth, engagement time, rage and dead clicks, script errors.")}</p>
+          <ServiceInfo id="microsoft_clarity" t={t} />
           <div className="mt-4">
             <LinkButton href="/app/connections/clarity">{t("Connect with an API token")}</LinkButton>
             <p className="mt-2 text-xs text-gray-500">{t("You create the token in Clarity (Settings → Data Export). Takes a minute.")}</p>
@@ -180,6 +196,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
                 ? t("How your site shows up in Google Search: clicks, impressions and position by search query, page, country and device.")
                 : t("Daily campaign numbers: cost, impressions, clicks and Google Ads conversions.")}
             </p>
+            <ServiceInfo id={p} t={t} />
             <div className="mt-4 space-y-2">
               {oauthReady ? (
                 <>

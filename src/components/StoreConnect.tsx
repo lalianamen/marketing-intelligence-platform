@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import { Card, Notice } from "@/components/ui";
 import { Rich } from "@/components/Rich";
+import { ServiceInfo } from "@/components/ServiceInfo";
 
 // Shared layout of the store and marketplace connect pages: what you get, the form, and the
 // steps to get the keys (each with a direct link). Texts arrive already translated.
-export function StoreConnectLayout({ title, intro, error, notice, children, steps, after, t }: {
+export function StoreConnectLayout({ provider, title, intro, error, notice, children, steps, after, t }: {
+  /** Connector id: its explanation and price are shown under the title. */
+  provider: string;
   title: string;
   intro: string;
   error?: string;
@@ -20,6 +23,7 @@ export function StoreConnectLayout({ title, intro, error, notice, children, step
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
         <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{title}</h1>
         <p className="text-sm text-gray-600">{intro}</p>
+        <ServiceInfo id={provider} t={t} />
         {error && <Notice tone="red">{error}</Notice>}
         {notice}
         {children}

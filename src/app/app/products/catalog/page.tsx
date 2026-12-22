@@ -11,6 +11,7 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { publishTargets } from "@/server/publish";
 import { CHANNEL_LABEL } from "@/lib/publish";
 import { bulkPublishAction } from "./publishActions";
+import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
 // Bulk publish runs from this page and may take up to a minute.
@@ -41,6 +42,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         <p className="text-sm text-gray-600">{t("Your products, kept once. Publish each one to the marketplaces you choose, with each marketplace's own settings.")}</p>
       </div>
       <ProductsTabs active="catalog" />
+      <PageHelp id="products_catalog" t={t} />
       {sp.ok && <Notice tone="green">{t(sp.ok)}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       <div className="flex flex-wrap items-center gap-2">

@@ -30,6 +30,8 @@ import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
 import { asNews, shortName } from "@/lib/appDbNews";
 import { dismissAppDbNewsAction } from "../../actions";
+import { ServiceInfo } from "@/components/ServiceInfo";
+import { Hint } from "@/components/Hint";
 
 const RUN_TONE: Record<string, "green" | "blue" | "red" | "gray"> = { succeeded: "green", running: "blue", queued: "blue", failed: "red", dead: "red", cancelled: "gray" };
 const PAGE_SIZE = 100;
@@ -96,6 +98,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
           <a href="/app/connections" className="text-sm text-brand-700 hover:underline">{t("← Connectors")}</a>
           <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">{name} <Badge tone={b.tone}>{t(b.text)}</Badge> {inSetup ? <Badge tone="amber">{t("Needs setup")}</Badge> : <LoadStatus run={current} position={position} tz={tz} />}</h1>
           {c.external_account_name && <p className="text-sm text-gray-600">{c.external_account_name}</p>}
+          <ServiceInfo id={c.provider_id} t={t} />
         </div>
         {canManage && (
           <div className="flex flex-wrap items-center gap-2" data-testid="connector-actions">
@@ -274,7 +277,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
       )}
 
       {inSetup && canManage && (
-        <Card title={t("Period and schedule")}>
+        <Card title={<span className="flex items-center gap-2">{t("Period and schedule")} <Hint text={t("How many past days to load now and when to update later. The filled-in choice suits most businesses: just press Start loading.")} /></span>}>
           <form action={startLoadingAction} className="space-y-4 text-sm" data-testid="start-loading-form">
             <input type="hidden" name="connection_id" value={c.id} />
             {isClarity ? (
@@ -343,7 +346,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
         </Card>
 
         <div id="schedule" className="lg:col-span-2">
-        <Card title={t("Automatic updates")}>
+        <Card title={<span className="flex items-center gap-2">{t("Automatic updates")} <Hint text={t("The platform picks up new numbers by itself at this time, so you do not have to press anything. Free. Early morning is best: the day before is complete by then.")} /></span>}>
           {c.mode === "manual" || !c.schedule ? (
             <p className="text-sm text-gray-600">{t("CSV files are uploaded by hand, so there is no schedule. Re-uploading replaces numbers for the same day, source and campaign.")}</p>
           ) : canManage ? (
@@ -370,7 +373,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
       </div>
 
       {canManage && c.mode !== "manual" && !isClarity && (
-        <Card title={t("Load history")}>
+        <Card title={<span className="flex items-center gap-2">{t("Load history")} <Hint text={t("Brings in numbers from before you connected the service, so you can compare with earlier months. Free. You need it once.")} /></span>}>
           <div id="history" />
           {sp.history && <div className="mb-3"><Notice tone="green">{t("History load queued in {n} part(s) of up to one month. Parts load one after another; progress shows in Update history.", { n: sp.history })}</Notice></div>}
           <p className="text-sm text-gray-600">
@@ -416,7 +419,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
       )}
 
       {!inSetup && (
-      <Card title={t("Raw data")}>
+      <Card title={<span className="flex items-center gap-2">{t("Raw data")} <Hint text={t("The rows exactly as the service sent them, for checking a number. For everyday work the dashboard is enough.")} /></span>}>
         <p id="raw" className="mb-3 text-xs text-gray-500">
           {t("Exactly what {name} returned, before any calculation. One row per day and value; repeated updates replace rows, never duplicate them.", { name })}
         </p>

@@ -12,6 +12,7 @@ export default async function ShopifyConnectPage({ searchParams }: { searchParam
   if (!ctx.company) return <EmptyState title={t("Add a company first")}>{t("Add a company first.")}</EmptyState>;
   return (
     <StoreConnectLayout
+      provider="shopify"
       t={t}
       title={t("Connect Shopify")}
       intro={t("Every order of your Shopify store per day: orders, net sales, refunds, and which products sold (units and money per product).")}

@@ -43,6 +43,7 @@ export function AccountMenu({ email, name, avatarUrl, workspace, platformAdmin =
         </div>
         <AppLink href="/app/account" onClick={closeMenu} className="mt-1 block rounded-lg px-3 py-2.5 text-[15px] text-gray-700 hover:bg-gray-100">{t("Account settings")}</AppLink>
         <AppLink href="/app/account#users" onClick={closeMenu} className="block rounded-lg px-3 py-2.5 text-[15px] text-gray-700 hover:bg-gray-100">{t("Users and access")}</AppLink>
+        <AppLink href="/app/guide" onClick={closeMenu} className="block rounded-lg px-3 py-2.5 text-[15px] text-gray-700 hover:bg-gray-100">{t("Guide and prices")}</AppLink>
         <AppLink href="/app/companies" onClick={closeMenu} className="block rounded-lg px-3 py-2.5 text-[15px] text-gray-700 hover:bg-gray-100">{t("All companies")}</AppLink>
         {platformAdmin && <AppLink href="/app/platform" onClick={closeMenu} className="block rounded-lg px-3 py-2.5 text-[15px] text-gray-700 hover:bg-gray-100">{t("Platform setup")}</AppLink>}
         <form action="/auth/signout" method="post">

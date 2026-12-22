@@ -19,6 +19,7 @@ import { bingOAuthConfigured, loadConfig } from "@/server/config";
 import { PackChecklist } from "@/components/PackChecklist";
 import { packFor } from "@/lib/packs";
 import { TransferHints, type TransferHint } from "@/components/TransferHints";
+import { PageHelp } from "@/components/ServiceInfo";
 
 
 export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ reload?: string; error?: string; imported?: string; sample?: string; queued?: string; oauth?: string; connected?: string; deleted?: string; transferred?: string }> }) {
@@ -52,6 +53,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         </div>
         {canManage ? <LinkButton href="/app/connections/new">{t("+ Add connector")}</LinkButton> : <span className="text-xs text-gray-500">{t("View-only access")}</span>}
       </div>
+      <PageHelp id="connections" t={t} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {sp.transferred && <Notice tone="green">{t("“{name}” is now yours. Everything stayed in place: numbers, dashboard, connections and settings.", { name: company.name })}</Notice>}
       {canManage && <TransferHints companyId={company.id} hints={transferHints} t={t} />}

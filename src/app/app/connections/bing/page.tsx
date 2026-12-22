@@ -4,6 +4,7 @@ import { Button, Card, EmptyState, LinkButton, Notice } from "@/components/ui";
 import { connectBingAction } from "../../actions";
 import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
+import { ServiceInfo } from "@/components/ServiceInfo";
 
 // Bing Webmaster Tools. Normally one button: t("Connect with Bing") (Bing's own
 // sign-in screen, nothing to copy). The API-key form is the fallback when the
@@ -18,6 +19,7 @@ export default async function BingConnectPage({ searchParams }: { searchParams: 
       <div className="max-w-xl space-y-4">
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
         <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Connect Bing")}</h1>
+        <ServiceInfo id="bing_webmaster" t={t} />
         {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
         <Card>
           <p className="text-sm text-gray-700">{t("Press the button and allow access on Bing's page. That's all.")}</p>
@@ -37,6 +39,7 @@ export default async function BingConnectPage({ searchParams }: { searchParams: 
       <div className="space-y-4 lg:col-span-2">
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
         <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Connect Bing Webmaster Tools")}</h1>
+        <ServiceInfo id="bing_webmaster" t={t} />
         {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
         <Card title={t("Paste your Bing Webmaster API key")}>
           <form action={connectBingAction} className="space-y-4 text-sm" data-testid="bing-form" autoComplete="off">

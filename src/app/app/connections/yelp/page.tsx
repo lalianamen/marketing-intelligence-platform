@@ -3,6 +3,7 @@ import { Button, Card, EmptyState, Notice } from "@/components/ui";
 import { connectYelpAction } from "../../actions";
 import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
+import { ServiceInfo } from "@/components/ServiceInfo";
 
 // Yelp has no "sign in with Yelp" for business numbers: its Reporting API works with the
 // business's own Yelp API key, which Yelp switches on for Reports on request (advertisers
@@ -18,6 +19,7 @@ export default async function YelpConnectPage({ searchParams }: { searchParams: 
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
         <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Connect Yelp")}</h1>
         <p className="text-sm text-gray-600">{t("Every number Yelp reports for your business, per day: page views, appearances in search, calls, messages and Request a Quote, leads, website clicks, directions, bookmarks, rating and review count, reply rate — and Yelp Ads spend, impressions, clicks and leads per campaign.")}</p>
+        <ServiceInfo id="yelp_ads" t={t} />
         {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
         <Card title={t("Your Yelp page and key")}>
           <form action={connectYelpAction} className="space-y-4 text-sm" data-testid="yelp-form" autoComplete="off">

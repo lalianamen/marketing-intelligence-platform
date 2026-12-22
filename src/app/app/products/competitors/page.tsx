@@ -10,6 +10,7 @@ import { ScrollX } from "@/components/ScrollX";
 import { ProductsTabs } from "@/components/ProductsTabs";
 import { SubmitButton } from "@/components/SubmitButton";
 import { addWatchAction, checkWatchAction, removeWatchAction } from "./actions";
+import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -41,6 +42,7 @@ export default async function CompetitorsPage({ searchParams }: { searchParams: 
         <p className="text-sm text-gray-600">{t("Where your product stands in eBay and Amazon search, and what competitors charge for the same search. Checked every day by itself.")}</p>
       </div>
       <ProductsTabs active="competitors" />
+      <PageHelp id="products_competitors" t={t} />
       {sp.ok && <Notice tone="green">{t(sp.ok)}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {manage && (

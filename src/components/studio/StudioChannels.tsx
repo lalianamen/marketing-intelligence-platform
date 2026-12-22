@@ -11,6 +11,7 @@ import { removeAccountAction, setAdsPageAction } from "@/app/app/studio/actions"
 import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
 import { tk } from "@/lib/i18n";
+import { ServiceInfo } from "@/components/ServiceInfo";
 
 const CONNECT: {
   provider: "meta" | "google" | "tiktok" | "tiktok_ads";
@@ -63,6 +64,8 @@ const PROVIDER_PLATFORMS: Record<string, StudioPlatform[]> = {
   tiktok: ["tiktok"],
   tiktok_ads: ["tiktok_ads"],
 };
+/** Explanation and price shown on each card (src/lib/help/services.ts). */
+const INFO = { meta: "facebook_instagram", google: "youtube", tiktok: "tiktok", tiktok_ads: "tiktok_ads" } as const;
 const ANOTHER: Record<string, string> = {
   meta: tk("+ Add another Page or ad account"),
   google: tk("+ Add another channel"),
@@ -111,6 +114,7 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
             <Card key={c.provider} title={t(c.title)}>
               <div className="space-y-3 text-sm">
                 <p className="text-gray-700">{t(c.brings)}</p>
+                <ServiceInfo id={INFO[c.provider]} t={t} />
                 {ready[c.key] ? (
                   <>
                     <div className="flex flex-wrap gap-2">

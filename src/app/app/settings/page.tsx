@@ -7,6 +7,7 @@ import { PACKS } from "@/lib/packs";
 import { getT } from "@/server/i18n";
 import { getUser } from "@/server/supabase/server";
 import { cancelTransferAction, offerTransferAction } from "../transfer-actions";
+import { PageHelp } from "@/components/ServiceInfo";
 
 export default async function CompanySettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; cleared?: string; transfer_sent?: string; transfer_error?: string; transfer_cancelled?: string }> }) {
   const sp = await searchParams;
@@ -24,6 +25,7 @@ export default async function CompanySettingsPage({ searchParams }: { searchPara
   return (
     <div className="max-w-2xl space-y-6">
       <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Company settings")}</h1>
+      <PageHelp id="settings" t={t} />
       {sp.saved && <Notice tone="green">{t("Saved.")}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {sp.cleared && <Notice tone="green">{t("All data of this company was cleared. You can connect sources and upload files again.")}</Notice>}

@@ -6,6 +6,7 @@ import { Card } from "@/components/ui";
 import { ScrollX } from "@/components/ScrollX";
 import { ProductsTabs } from "@/components/ProductsTabs";
 import { RulesList } from "@/components/MarketplaceRules";
+import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export default async function RulesPage() {
         <p className="text-sm text-gray-600">{t("What each marketplace accepts. The platform checks these before publishing and says what to fix.")}</p>
       </div>
       <ProductsTabs active="rules" />
+      <PageHelp id="products_rules" t={t} />
       <Card>
         <ScrollX>
           <table className="w-full text-sm" data-testid="rules-table">

@@ -28,6 +28,7 @@ export default async function WooConnectPage({ searchParams }: { searchParams: P
   }
   return (
     <StoreConnectLayout
+      provider="woocommerce"
       t={t}
       title={t("Connect WooCommerce")}
       intro={t("Every paid order of your WordPress shop per day: orders, net sales, refunds and which products sold.")}

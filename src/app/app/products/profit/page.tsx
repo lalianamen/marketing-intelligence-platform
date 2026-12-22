@@ -14,6 +14,7 @@ import { ScrollX } from "@/components/ScrollX";
 import { ProductsTabs } from "@/components/ProductsTabs";
 import { SubmitButton } from "@/components/SubmitButton";
 import { saveCostsAction, saveFeesAction } from "./actions";
+import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,7 @@ export default async function ProfitPage({ searchParams }: { searchParams: Promi
         <p className="text-sm text-gray-600">{t("What each product really earns: sales minus marketplace fees, what the units cost you, shipping and its share of ads.")}</p>
       </div>
       <ProductsTabs active="profit" />
+      <PageHelp id="products_profit" t={t} />
       {sp.ok && <Notice tone="green">{t(sp.ok)}</Notice>}
       <nav aria-label={t("Period")} className="flex w-full gap-1 overflow-x-auto rounded-2xl bg-gray-200/70 p-1 sm:w-fit">
         {PERIODS.map((p) => <a key={p} href={`/app/products/profit?p=${p}`} aria-current={p === period ? "page" : undefined} className={pill(p === period)}>{t("{n} days", { n: p })}</a>)}

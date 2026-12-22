@@ -9,6 +9,7 @@ import { Badge, Card, EmptyState, Notice } from "@/components/ui";
 import { ProductsTabs } from "@/components/ProductsTabs";
 import { SubmitButton } from "@/components/SubmitButton";
 import { draftReplyAction, markDoneAction, refreshInboxAction, replyAction } from "./actions";
+import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -43,6 +44,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         <p className="text-sm text-gray-600">{t("Buyer messages, feedback and reviews from all your stores in one list. The ones waiting for your answer come first. Checked every 3 hours by itself.")}</p>
       </div>
       <ProductsTabs active="inbox" />
+      <PageHelp id="products_inbox" t={t} />
       {sp.ok && <Notice tone="green">{t(sp.ok)}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
 

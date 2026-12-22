@@ -9,6 +9,7 @@ import { checkAppDbAction, connectSupabaseProjectAction, startAppDbAction } from
 import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
 import type { TFunction } from "@/lib/i18n";
+import { ServiceInfo } from "@/components/ServiceInfo";
 
 // Your app's database (Supabase). Step 1: paste the pooler connection string (it has no
 // password). Step 2: run the generated script in Supabase → SQL Editor; it creates a
@@ -54,6 +55,7 @@ export default async function AppDatabasePage({ searchParams }: { searchParams: 
       <p className="text-sm text-gray-600">
         <Rich text={t("For apps built on Supabase. The platform gets a login that can **only read** one folder (schema) in your database, `marketing_intel`, and nothing else. It powers the **Funnel**: where people came from, which steps they took and whether they paid.")} />
       </p>
+      <ServiceInfo id="app_database" t={t} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
 
       {grant ? (

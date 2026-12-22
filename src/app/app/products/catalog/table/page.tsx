@@ -10,6 +10,7 @@ import { ProductsTabs } from "@/components/ProductsTabs";
 import { ProductTable } from "@/components/ProductTable";
 import { SubmitButton } from "@/components/SubmitButton";
 import { importFromStoreAction, saveTableAction } from "../tableActions";
+import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -33,6 +34,7 @@ export default async function ProductTablePage({ searchParams }: { searchParams:
         <p className="text-sm text-gray-600">{t("All products and all their values in one table. Each marketplace takes the columns it needs: Color goes to eBay's and Etsy's Color, Brand / MPN / UPC to theirs.")}</p>
       </div>
       <ProductsTabs active="table" />
+      <PageHelp id="products_table" t={t} />
       {sp.ok && <Notice tone="green">{t(sp.ok)}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {manage && stores.length > 0 && (

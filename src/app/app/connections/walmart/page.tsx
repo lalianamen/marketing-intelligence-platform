@@ -12,6 +12,7 @@ export default async function WalmartConnectPage({ searchParams }: { searchParam
   if (!ctx.company) return <EmptyState title={t("Add a company first")}>{t("Add a company first.")}</EmptyState>;
   return (
     <StoreConnectLayout
+      provider="walmart_seller"
       t={t}
       title={t("Connect Walmart Marketplace")}
       intro={t("Your Walmart.com orders per day: orders, net sales, refunds and which products sold. Walmart keeps orders in its API for 180 days.")}

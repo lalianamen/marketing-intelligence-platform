@@ -65,8 +65,8 @@ describe("rank settings", () => {
     expect(parseCityLines("Glendale, CA\nBurbank")).toEqual([{ city: "Glendale", state: "CA" }, { city: "Burbank", state: "" }]);
   });
   it("estimates the monthly price", () => {
-    // 5 searches × 10 cities × 3 pages × $0.0006 × ~4.3 weeks
-    expect(monthlyCost(5, 10, 30, 7)).toBeCloseTo(0.39, 2);
+    // 5 searches × 10 cities × ($0.0012 first page + 2 × $0.0006) × ~4.3 weeks
+    expect(monthlyCost(5, 10, 30, 7)).toBeCloseTo(0.52, 2);
   });
 });
 
