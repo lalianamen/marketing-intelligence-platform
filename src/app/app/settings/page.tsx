@@ -24,7 +24,7 @@ export default async function CompanySettingsPage({ searchParams }: { searchPara
     : null;
   return (
     <div className="max-w-2xl space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Company settings")}</h1>
+      <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Company settings")}</h1>
       <PageHelp id="settings" t={t} />
       {sp.saved && <Notice tone="green">{t("Saved.")}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}

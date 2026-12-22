@@ -22,7 +22,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
     <div className="max-w-3xl space-y-6">
       <div>
         <a href="/app/assistant" className="text-sm text-brand-700 hover:underline">{t("← Back to Assistant")}</a>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("AI settings")}</h1>
+        <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("AI settings")}</h1>
         <p className="text-sm text-gray-600">
           {t("Your own settings, kept on this platform and used with whichever AI you connect. Nothing is uploaded to your AI account. Other people in your company have their own.")}
         </p>

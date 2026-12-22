@@ -26,7 +26,7 @@ export default async function RulesPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Marketplace rules")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Marketplace rules")}</h1>
         <p className="text-sm text-gray-600">{t("What each marketplace accepts. The platform checks these before publishing and says what to fix.")}</p>
       </div>
       <ProductsTabs active="rules" />

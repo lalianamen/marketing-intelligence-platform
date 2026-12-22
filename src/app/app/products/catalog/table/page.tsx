@@ -30,7 +30,7 @@ export default async function ProductTablePage({ searchParams }: { searchParams:
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Products")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Products")}</h1>
         <p className="text-sm text-gray-600">{t("All products and all their values in one table. Each marketplace takes the columns it needs: Color goes to eBay's and Etsy's Color, Brand / MPN / UPC to theirs.")}</p>
       </div>
       <ProductsTabs active="table" />

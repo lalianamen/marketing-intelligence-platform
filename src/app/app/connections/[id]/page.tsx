@@ -293,11 +293,11 @@ export default async function ConnectionPage({ params, searchParams }: { params:
                 <div className="flex flex-wrap items-end gap-3">
                   <label className="block">
                     <span className="text-gray-700">{t("From")}</span>
-                    <input type="date" name="from" required min={addDays(yesterday, -399)} max={yesterday} defaultValue={addDays(yesterday, -29)} className="mt-1 block rounded-lg border border-gray-300 px-2 py-1" />
+                    <input type="date" name="from" required min={addDays(yesterday, -399)} max={yesterday} defaultValue={addDays(yesterday, -29)} className="mt-1 block rounded-lg border border-gray-300 px-3 py-2" />
                   </label>
                   <label className="block">
                     <span className="text-gray-700">{t("To")}</span>
-                    <input type="date" name="to" required min={addDays(yesterday, -399)} max={yesterday} defaultValue={yesterday} className="mt-1 block rounded-lg border border-gray-300 px-2 py-1" />
+                    <input type="date" name="to" required min={addDays(yesterday, -399)} max={yesterday} defaultValue={yesterday} className="mt-1 block rounded-lg border border-gray-300 px-3 py-2" />
                   </label>
                   <span className="text-xs text-gray-500">{t("Default: the last 30 complete days. Up to 400 days back, loaded in parts of up to one month.")}</span>
                 </div>
@@ -307,7 +307,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
               <legend className="font-medium text-gray-800">{t("3. Automatic updates")}</legend>
               <div className="flex flex-wrap items-center gap-3">
                 <label className="flex items-center gap-2"><input type="radio" name="frequency" value="daily" defaultChecked /> {t("Every day at")}</label>
-                <input type="time" name="local_time" defaultValue={c.schedule?.local_time ?? "06:00"} required className="rounded-lg border border-gray-300 px-2 py-1" />
+                <input type="time" name="local_time" defaultValue={c.schedule?.local_time ?? "06:00"} required className="rounded-lg border border-gray-300 px-3 py-2" />
                 <span className="text-gray-500">{tz}</span>
               </div>
               <label className="flex items-center gap-2"><input type="radio" name="frequency" value="manual" /> {t("Only when I press “Update now”")}</label>
@@ -383,11 +383,11 @@ export default async function ConnectionPage({ params, searchParams }: { params:
             <input type="hidden" name="connection_id" value={c.id} />
             <label className="block">
               <span className="text-gray-700">{t("From")}</span>
-              <input type="date" name="from" required min={addDays(yesterday, -399)} max={yesterday} defaultValue={addDays(yesterday, -89)} className="mt-1 block rounded-lg border border-gray-300 px-2 py-1" />
+              <input type="date" name="from" required min={addDays(yesterday, -399)} max={yesterday} defaultValue={addDays(yesterday, -89)} className="mt-1 block rounded-lg border border-gray-300 px-3 py-2" />
             </label>
             <label className="block">
               <span className="text-gray-700">{t("To")}</span>
-              <input type="date" name="to" required min={addDays(yesterday, -399)} max={yesterday} defaultValue={yesterday} className="mt-1 block rounded-lg border border-gray-300 px-2 py-1" />
+              <input type="date" name="to" required min={addDays(yesterday, -399)} max={yesterday} defaultValue={yesterday} className="mt-1 block rounded-lg border border-gray-300 px-3 py-2" />
             </label>
             <SubmitButton pendingText={t("Queuing…")}>{historyRunning ? t("Loading…") : t("Load history")}</SubmitButton>
             <span className="text-xs text-gray-500">{t("Up to 400 days back. Days already loaded are replaced, never duplicated.")}</span>
@@ -448,7 +448,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
             />
           ))}
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button className="rounded-md bg-brand-600 px-3 py-1.5 font-medium text-white">{t("Apply")}</button>
+            <button className="rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white min-h-10">{t("Apply")}</button>
             <a href={`/app/connections/${c.id}?${new URLSearchParams(baseQ).toString()}#raw`} className="rounded-md px-3 py-1.5 text-gray-700 ring-1 ring-gray-300">{t("Reset")}</a>
             <span className="ml-auto flex flex-wrap gap-2">
               <a href={exportHref(false)} className="rounded-md bg-white px-3 py-1.5 font-medium text-gray-800 ring-1 ring-gray-300" data-testid="export-view">{t("Export this view (CSV)")}</a>

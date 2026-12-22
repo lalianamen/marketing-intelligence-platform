@@ -409,7 +409,7 @@ export function AdVariants({
                       <select
                         name={name("from_hour")}
                         defaultValue={tg.schedule?.fromHour ?? 8}
-                        className="rounded-lg border border-gray-300 px-2 py-1 text-sm"
+                        className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
                       >
                         {hours.slice(0, 24).map((h) => (
                           <option
@@ -422,7 +422,7 @@ export function AdVariants({
                       <select
                         name={name("to_hour")}
                         defaultValue={tg.schedule?.toHour ?? 20}
-                        className="rounded-lg border border-gray-300 px-2 py-1 text-sm"
+                        className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
                       >
                         {hours.slice(1).map((h) => (
                           <option

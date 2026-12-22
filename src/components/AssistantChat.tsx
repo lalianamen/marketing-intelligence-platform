@@ -359,14 +359,14 @@ export function AssistantChat({ companyId, companyName, providers, examples }: {
             onChange({ provider: p, model: window.localStorage.getItem(`${MODEL_STORE}:${p}`) ?? defaultFor(p) });
           }}
           disabled={busy}
-          className="rounded-lg border border-gray-300 px-2 py-1 text-sm"
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
           data-testid={`${testid}-provider`}
         >
           {providers.map((p) => (
             <option key={p.id} value={p.id}>{p.label}</option>
           ))}
         </select>
-        <select value={slot.model} onChange={(e) => onChange({ ...slot, model: e.target.value })} disabled={busy} className="max-w-[14rem] rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid={`${testid}-model`}>
+        <select value={slot.model} onChange={(e) => onChange({ ...slot, model: e.target.value })} disabled={busy} className="max-w-[14rem] rounded-lg border border-gray-300 px-3 py-2 text-sm" data-testid={`${testid}-model`}>
           {!models.some((m) => m.id === slot.model) && slot.model && <option value={slot.model}>{slot.model}</option>}
           {models.map((m) => (
             <option key={m.id} value={m.id}>{m.label}</option>
@@ -391,7 +391,7 @@ export function AssistantChat({ companyId, companyName, providers, examples }: {
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-sm">
             <span className="text-gray-600">{t("Depth")}</span>
-            <select value={depth} onChange={(e) => setDepth(e.target.value as "normal" | "deep" | "max")} className="rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="assistant-depth">
+            <select value={depth} onChange={(e) => setDepth(e.target.value as "normal" | "deep" | "max")} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" data-testid="assistant-depth">
               <option value="normal">{t("Normal")}</option>
               <option value="deep">{t("Deep analysis")}</option>
               <option value="max">{t("Maximum (slowest)")}</option>
@@ -421,7 +421,7 @@ export function AssistantChat({ companyId, companyName, providers, examples }: {
           <button type="button" disabled={busy} onClick={() => setPartners((ps) => [...ps, nextPartner()])} className="rounded-lg px-2 py-1 text-xs text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50" data-testid="add-partner">+ AI</button>
           <label className="ml-auto flex items-center gap-2">
             <span className="text-gray-600">{t("Rounds")}</span>
-            <select value={rounds} onChange={(e) => setRounds(Number(e.target.value))} disabled={busy} className="rounded-lg border border-gray-300 px-2 py-1 text-sm" data-testid="discussion-rounds">
+            <select value={rounds} onChange={(e) => setRounds(Number(e.target.value))} disabled={busy} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" data-testid="discussion-rounds">
               {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
                 <option key={n} value={n}>{n}</option>
               ))}

@@ -271,7 +271,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
               <input type="hidden" name="company_id" value={enable.companyId} />
               <input type="hidden" name="connection_id" value={data.ga4!.connectionId} />
               <input type="hidden" name="p" value={enable.period} />
-              <button className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700" data-testid="map-enable-button">{t("Switch on map data")}</button>
+              <button className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 min-h-10" data-testid="map-enable-button">{t("Switch on map data")}</button>
             </form>
           ) : (
             <p className="text-xs text-gray-600">{t("The agency can switch this on.")}</p>
@@ -385,7 +385,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
                         ? t("Open the settings, tick \"Checks switched on\" and press Save. Without chosen places the whole US and its big cities are checked.")
                         : t("Open the settings and press \"Check now\".")}
                 </p>
-                {!data.rank?.pending && <a href="/app/rank" className="mt-2 inline-block rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">{t("Open position settings")}</a>}
+                {!data.rank?.pending && <a href="/app/rank" className="mt-2 inline-block rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 min-h-10">{t("Open position settings")}</a>}
               </div>
             </div>
           )}
@@ -426,7 +426,7 @@ export function ReachMap({ kind = "activity", data, setupHref, enable = null, he
           {(f.city || f.region || f.country) && list[0] && (
             <a
               href={`/app/studio?where=${encodeURIComponent(adPlace(list.length === 1 ? list[0].place : { country: f.country ?? "", region: f.region ?? "", city: f.city ?? "" }))}`}
-              className="mt-2 inline-block rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
+              className="mt-2 inline-block rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 min-h-10"
               data-testid="map-advertise"
             >
               {t("Advertise here: {place}", { place: adPlace(list.length === 1 ? list[0].place : { country: f.country ?? "", region: f.region ?? "", city: f.city ?? "" }) })}

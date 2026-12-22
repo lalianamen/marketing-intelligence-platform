@@ -92,7 +92,7 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
                   </p>
                 );
               })()}
-              <a href={`/app/studio/place?media=${m.id}${where ? `&where=${encodeURIComponent(where)}` : ""}`} className="mt-1 block rounded-lg bg-brand-600 px-3 py-1.5 text-center text-sm font-medium text-white hover:bg-brand-700" data-testid="place-btn">
+              <a href={`/app/studio/place?media=${m.id}${where ? `&where=${encodeURIComponent(where)}` : ""}`} className="mt-1 block rounded-xl bg-brand-600 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-brand-700 min-h-10" data-testid="place-btn">
                 {manage ? t("Place") : t("Where it is placed")}
               </a>
               {manage && (

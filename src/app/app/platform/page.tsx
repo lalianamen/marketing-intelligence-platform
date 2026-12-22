@@ -152,7 +152,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
   return (
     <div className="max-w-3xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Platform setup")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Platform setup")}</h1>
         <p className="mt-1 text-sm text-gray-600">
           <Rich text={t("A one-time job for the platform owner. Each social network needs an “app” that belongs to this platform. Once its keys are saved here, every user only presses **Connect** in Ad Studio → Accounts and signs in to their own account. Nothing else is needed from them.")} />
         </p>

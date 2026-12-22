@@ -21,7 +21,7 @@ export function StoreConnectLayout({ provider, title, intro, error, notice, chil
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{title}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{title}</h1>
         <p className="text-sm text-gray-600">{intro}</p>
         <ServiceInfo id={provider} t={t} />
         {error && <Notice tone="red">{error}</Notice>}

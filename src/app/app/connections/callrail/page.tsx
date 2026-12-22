@@ -24,7 +24,7 @@ export default async function CallRailConnectPage({ searchParams }: { searchPara
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Connect CallRail")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Connect CallRail")}</h1>
         <p className="text-sm text-gray-600">{t("Every incoming call per day and source (Google Business Profile, Google Ads, website, Yelp…): answered, missed, voicemails, first-time callers and talk time. Names, phone numbers and recordings are never collected.")}</p>
         <ServiceInfo id="callrail" t={t} />
         {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}

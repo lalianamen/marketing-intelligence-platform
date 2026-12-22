@@ -35,7 +35,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Products")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Products")}</h1>
         <p className="text-sm text-gray-600">{t("One link with all your products for catalog ads: Facebook and Instagram, Google Shopping, TikTok and Pinterest. They read it every day, so prices, stock and photos stay current by themselves.")}</p>
       </div>
       <ProductsTabs active="feed" />

@@ -45,9 +45,9 @@ function NumberView({ s, compare, t }: { s: SeriesResult; compare: boolean; t: T
   const d = lowerIsBetter(s.expr) && (raw.tone === "up" || raw.tone === "down") ? { ...raw, tone: raw.tone === "up" ? ("down" as const) : ("up" as const) } : raw;
   return (
     <div>
-      <p className="text-2xl font-semibold text-gray-900" data-testid="block-number">{fmtValue(s.total, s.unit, s.currency)}</p>
+      <p className="text-4xl font-bold tracking-tight text-gray-900" data-testid="block-number">{fmtValue(s.total, s.unit, s.currency)}</p>
       {compare && (
-        <p className={`text-xs ${d.tone === "up" ? "text-green-700" : d.tone === "down" ? "text-red-700" : "text-gray-500"}`}>
+        <p className={`mt-1 text-sm ${d.tone === "up" ? "text-green-700" : d.tone === "down" ? "text-red-700" : "text-gray-500"}`}>
           {d.tone === "none" ? t("no comparison") : `${d.text} ${t("vs previous period")}`} {s.previousTotal !== null && <span className="text-gray-500">({fmtValue(s.previousTotal, s.unit, s.currency)})</span>}
         </p>
       )}
@@ -273,7 +273,7 @@ export async function BlockView({ r }: { r: BlockResult }) {
   return (
     <div data-testid="board-block" data-block-title={b.title}>
       {b.chart === "number" ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className={ok.length > 1 ? "grid gap-3 sm:grid-cols-2" : ""}>
           {ok.map((s, i) => (
             <div key={i}>
               {ok.length > 1 && <p className="text-xs text-gray-500">{s.label}</p>}

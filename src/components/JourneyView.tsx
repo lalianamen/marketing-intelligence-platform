@@ -89,7 +89,7 @@ export function JourneyView({ data, enable = null, mode = "path" }: { data: Jour
               <input type="hidden" name="company_id" value={enable.companyId} />
               <input type="hidden" name="connection_id" value={ga4!.connectionId} />
               <input type="hidden" name="p" value={enable.period} />
-              <button className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700" data-testid="journey-enable-button">{t("Switch on buyer journey data")}</button>
+              <button className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 min-h-10" data-testid="journey-enable-button">{t("Switch on buyer journey data")}</button>
             </form>
           ) : (
             <p className="text-xs text-gray-600">{t("The agency can switch this on.")}</p>

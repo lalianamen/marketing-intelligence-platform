@@ -11,7 +11,7 @@ export function TemporarySignIn({ until, reconnect, tz, t = makeT("en") }: { unt
         <span aria-hidden>⏳</span> {t("Google gave only a temporary sign-in: it stops on {date}. The platform administrator sets the Google app to “In production”; after that press Reconnect once.", { date: fmtDateTime(until, tz) })}
       </p>
       {reconnect && (
-        <a href={reconnect} className="relative z-10 inline-flex items-center rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">
+        <a href={reconnect} className="relative z-10 inline-flex items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 min-h-10">
           {t("Reconnect")}
         </a>
       )}

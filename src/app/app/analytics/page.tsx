@@ -67,7 +67,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Analytics")} — {ctx.company.name}</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Analytics")} — {ctx.company.name}</h1>
           <p className="text-sm text-gray-600">{range.from} → {range.to} ({ctx.company.timezone}), {t("compared with the previous period of the same length.")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -76,11 +76,11 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           ))}
           <form className="flex flex-wrap items-center gap-1 text-sm" action="/app/analytics">
             {board && <input type="hidden" name="board" value={board.id} />}
-            <input aria-label={t("From")} type="date" name="from" defaultValue={range.from} className="rounded border border-gray-300 px-2 py-1" />
-            <input aria-label={t("To")} type="date" name="to" defaultValue={range.to} className="rounded border border-gray-300 px-2 py-1" />
+            <input aria-label={t("From")} type="date" name="from" defaultValue={range.from} className="rounded-lg border border-gray-300 px-3 py-2" />
+            <input aria-label={t("To")} type="date" name="to" defaultValue={range.to} className="rounded-lg border border-gray-300 px-3 py-2" />
             <button className="rounded-lg bg-white px-3 py-1.5 ring-1 ring-gray-300">{t("Apply")}</button>
           </form>
-          {data?.status === "ready" && <a href={exportHref} className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white">{t("Export CSV")}</a>}
+          {data?.status === "ready" && <a href={exportHref} className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white min-h-10">{t("Export CSV")}</a>}
         </div>
       </div>
       <PageHelp id="analytics" t={t} />
@@ -107,7 +107,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 {hidden({ op: "rename" })}
                 <label className="block">
                   <span className="text-xs text-gray-600">{t("Board name")}</span>
-                  <input name="name" defaultValue={board.name} required maxLength={80} className="mt-1 block rounded border border-gray-300 px-2 py-1" />
+                  <input name="name" defaultValue={board.name} required maxLength={80} className="mt-1 block rounded-lg border border-gray-300 px-3 py-2" />
                 </label>
                 <button className={btn}>{t("Rename")}</button>
               </form>
@@ -126,7 +126,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               {hidden({ op: "create" })}
               <label className="block">
                 <span className="text-xs text-gray-600">{t("New board")}</span>
-                <input name="name" required maxLength={80} placeholder={t("e.g. SEO, Ads, Weekly report")} className="mt-1 block rounded border border-gray-300 px-2 py-1" />
+                <input name="name" required maxLength={80} placeholder={t("e.g. SEO, Ads, Weekly report")} className="mt-1 block rounded-lg border border-gray-300 px-3 py-2" />
               </label>
               <button className={btn}>{t("Create empty board")}</button>
             </form>
@@ -183,7 +183,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             {hidden({ op: "add_block" })}
             <label className="block">
               <span className="text-xs text-gray-600">{t("Title")}</span>
-              <input name="title" maxLength={80} placeholder={t("e.g. Revenue per visit")} className="mt-1 block w-full rounded border border-gray-300 px-2 py-1" />
+              <input name="title" maxLength={80} placeholder={t("e.g. Revenue per visit")} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2" />
             </label>
             <fieldset>
               <legend className="text-xs text-gray-600">{t("Numbers to show (tick one or several to compare)")}</legend>
@@ -207,17 +207,17 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <div className="grid gap-2 sm:grid-cols-[2fr_1fr]">
               <label className="block">
                 <span className="text-xs text-gray-600">{t("…or your own formula (metric names from the list above, + − × ÷ and brackets)")}</span>
-                <input name="formula" maxLength={300} placeholder="stripe.revenue / ga4.sessions" className="mt-1 block w-full rounded border border-gray-300 px-2 py-1 font-mono text-xs" data-testid="formula-input" />
+                <input name="formula" maxLength={300} placeholder="stripe.revenue / ga4.sessions" className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-xs" data-testid="formula-input" />
               </label>
               <label className="block">
                 <span className="text-xs text-gray-600">{t("Name of the formula")}</span>
-                <input name="formula_label" maxLength={60} placeholder={t("Revenue per visit")} className="mt-1 block w-full rounded border border-gray-300 px-2 py-1" />
+                <input name="formula_label" maxLength={60} placeholder={t("Revenue per visit")} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2" />
               </label>
             </div>
             <div className="flex flex-wrap items-end gap-3">
               <label className="block">
                 <span className="text-xs text-gray-600">{t("Show as")}</span>
-                <select name="chart" defaultValue="line" className="mt-1 block rounded border border-gray-300 px-2 py-1">
+                <select name="chart" defaultValue="line" className="mt-1 block rounded-lg border border-gray-300 px-3 py-2">
                   <option value="number">{t("Number (total)")}</option>
                   <option value="line">{t("Line over time")}</option>
                   <option value="bar">{t("Columns / side by side")}</option>
@@ -227,7 +227,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               </label>
               <label className="block">
                 <span className="text-xs text-gray-600">{t("Per")}</span>
-                <select name="grain" defaultValue="day" className="mt-1 block rounded border border-gray-300 px-2 py-1">
+                <select name="grain" defaultValue="day" className="mt-1 block rounded-lg border border-gray-300 px-3 py-2">
                   <option value="day">{t("Day")}</option>
                   <option value="week">{t("Week")}</option>
                   <option value="month">{t("Month")}</option>

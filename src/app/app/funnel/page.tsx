@@ -36,7 +36,7 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
   if (!conn || !cfg.tokenEncryptionKey) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Funnel")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Funnel")}</h1>
         <EmptyState title={t("See every step from first visit to payment")}>
           {t("Connect your Supabase project once. The platform then shows where people came from, which steps they took and who paid.")}
           {ctx.access === "manage" && <div className="mt-4"><LinkButton href="/app/connections/app-database">{t("Connect Supabase")}</LinkButton></div>}
@@ -82,7 +82,7 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Funnel")}</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Funnel")}</h1>
           <p className="text-sm text-gray-600">
             {t("People who first came in this period, by where they came from, and how far they got. Live from your Supabase project.")}
           </p>
@@ -225,8 +225,8 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
             {Array.from({ length: MAX_STAGES }, (_, i) => (
               <div key={i} className="grid grid-cols-[2rem_10rem_1fr] items-center gap-2">
                 <span className="text-xs text-gray-500">{i + 1}.</span>
-                <input name={`label_${i}`} defaultValue={stages[i]?.label ?? ""} placeholder={t("Step name")} maxLength={40} className="rounded-lg border border-gray-300 px-2 py-1" />
-                <input name={`events_${i}`} defaultValue={stages[i]?.events.join(", ") ?? ""} placeholder={t("event names")} className="rounded-lg border border-gray-300 px-2 py-1 font-mono text-xs" list="app-events" />
+                <input name={`label_${i}`} defaultValue={stages[i]?.label ?? ""} placeholder={t("Step name")} maxLength={40} className="rounded-lg border border-gray-300 px-3 py-2" />
+                <input name={`events_${i}`} defaultValue={stages[i]?.events.join(", ") ?? ""} placeholder={t("event names")} className="rounded-lg border border-gray-300 px-3 py-2 font-mono text-xs" list="app-events" />
               </div>
             ))}
             <datalist id="app-events">{[PAGE_VIEW, ...events].map((e) => <option key={e} value={e} />)}</datalist>
