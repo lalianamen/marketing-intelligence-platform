@@ -3,6 +3,7 @@ import { Button, Card, EmptyState, Notice } from "@/components/ui";
 import { connectStripeAction } from "../../actions";
 import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
+import { ServiceInfo } from "@/components/ServiceInfo";
 
 // Stripe: the user pastes a restricted key with read-only access to balance
 // transactions. Full secret keys are refused. Stored encrypted, never shown again.
@@ -16,6 +17,7 @@ export default async function StripeConnectPage({ searchParams }: { searchParams
       <div className="space-y-4 lg:col-span-2">
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
         <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Connect Stripe")}</h1>
+        <ServiceInfo id="stripe" t={t} />
         {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
         <Card title={t("Paste your Stripe read-only key")}>
           <form action={connectStripeAction} className="space-y-4 text-sm" data-testid="stripe-form" autoComplete="off">

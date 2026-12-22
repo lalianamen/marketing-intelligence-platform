@@ -26,6 +26,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           </AppLink>
           <div className="flex items-center gap-2 sm:gap-3">
             {platformAdmin && <AppLink href="/app/platform" className="hidden rounded-xl px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 sm:inline-flex">{t("Platform setup")}</AppLink>}
+            <AppLink href="/app/guide" className="hidden rounded-xl px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 sm:inline-flex">{t("Guide and prices")}</AppLink>
             <AppLink href="/app/companies" className="hidden rounded-xl px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 sm:inline-flex">{t("All companies")}</AppLink>
             <LanguageSwitcher />
             <AccountMenu email={ctx.email} name={ctx.profile.name} avatarUrl={ctx.profile.avatarUrl} workspace={ctx.workspace.name} platformAdmin={platformAdmin} />

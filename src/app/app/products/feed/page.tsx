@@ -10,6 +10,7 @@ import { ProductsTabs } from "@/components/ProductsTabs";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { makeFeedAction, rotateFeedAction } from "./actions";
+import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
         <p className="text-sm text-gray-600">{t("One link with all your products for catalog ads: Facebook and Instagram, Google Shopping, TikTok and Pinterest. They read it every day, so prices, stock and photos stay current by themselves.")}</p>
       </div>
       <ProductsTabs active="feed" />
+      <PageHelp id="products_feed" t={t} />
       {sp.ok && <Notice tone="green">{t(sp.ok)}</Notice>}
       <Card>
         <h2 className="font-semibold text-gray-900">{t("Your product feed link")}</h2>

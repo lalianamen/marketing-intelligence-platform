@@ -8,6 +8,9 @@ import { Button, Card, Notice } from "@/components/ui";
 import { deleteAiKeyAction, saveAiKeyAction } from "./actions";
 import { getT } from "@/server/i18n";
 import type { TFunction } from "@/lib/i18n";
+import { PageHelp } from "@/components/ServiceInfo";
+import { AiCost } from "@/components/AiCost";
+import { Hint } from "@/components/Hint";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +40,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
           </div>
         )}
       </div>
+      <PageHelp id="assistant" t={t} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {justConnected && <Notice tone="green">{t("{name} is connected. Pick it in the chat and ask your first question.", { name: PROVIDERS[justConnected].label })}</Notice>}
       {sp.removed && <Notice tone="blue">{t("The key was removed from the platform.")}</Notice>}
@@ -53,7 +57,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
             )}
           </p>
           <section className="space-y-3">
-            <h2 className="text-base font-semibold">{t("One key for many AIs")}</h2>
+            <h2 className="flex items-center gap-2 text-base font-semibold">{t("One key for many AIs")} <Hint text={t("A key is a long password for one service. You create it on the AI company's site and paste it here, and the AI starts working in this window.")} /></h2>
             <div className="grid gap-4 lg:grid-cols-2">
               {PROVIDER_IDS.filter((p) => PROVIDERS[p].kind === "aggregator").map((p) => (
                 <ProviderCard key={p} info={PROVIDERS[p]} hint={keys.find((k) => k.provider === p)?.hint} t={t} />
@@ -61,7 +65,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
             </div>
           </section>
           <section className="space-y-3">
-            <h2 className="text-base font-semibold">{t("Directly from one AI company")}</h2>
+            <h2 className="flex items-center gap-2 text-base font-semibold">{t("Directly from one AI company")} <Hint text={t("You sign up with one AI company and pay it directly. Pick the one you know. You can add others later.")} /></h2>
             <div className="grid gap-4 lg:grid-cols-3">
               {PROVIDER_IDS.filter((p) => PROVIDERS[p].kind === "direct").map((p) => (
                 <ProviderCard key={p} info={PROVIDERS[p]} hint={keys.find((k) => k.provider === p)?.hint} t={t} />
@@ -93,6 +97,7 @@ function ProviderCard({ info, hint, t }: { info: ProviderInfo; hint?: string; t:
       <div className="space-y-3 text-sm" data-testid={`provider-${info.id}`}>
         <p className="text-gray-700">{t(info.blurb)}</p>
         <p className="text-xs text-gray-500">{t(info.extras)}</p>
+        <AiCost info={info} t={t} />
         {hint && <p className="text-xs font-medium text-green-700">{t("Connected (key …{hint})", { hint })}</p>}
         <ol className="list-decimal space-y-1 pl-5 text-xs text-gray-600">
           <li>

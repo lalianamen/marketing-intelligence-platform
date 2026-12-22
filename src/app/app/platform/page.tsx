@@ -15,6 +15,7 @@ import { MERCHANT_SCOPE } from "@/server/connectors/merchantCenter";
 import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
 import type { TFunction } from "@/lib/i18n";
+import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
 
@@ -156,6 +157,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
           <Rich text={t("A one-time job for the platform owner. Each social network needs an “app” that belongs to this platform. Once its keys are saved here, every user only presses **Connect** in Ad Studio → Accounts and signs in to their own account. Nothing else is needed from them.")} />
         </p>
       </div>
+      <PageHelp id="platform" t={t} />
       {sp.ok && <Notice tone="green">{t(sp.ok)}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
 

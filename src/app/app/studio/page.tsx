@@ -11,6 +11,7 @@ import { EmptyState, Notice } from "@/components/ui";
 import { deleteMediaAction } from "./actions";
 import { getT } from "@/server/i18n";
 import { tk } from "@/lib/i18n";
+import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,7 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
   return (
     <div className="space-y-5">
       <StudioHeader section="content" title={`${t("Media library")} — ${ctx.company.name}`} subtitle={t("Upload pictures and videos. Under each file press Place: tick where to publish and where to advertise, set the budget, done.")} />
+      <PageHelp id="studio" t={t} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {where && <Notice tone="blue">{t("Ad for {place}: pick a picture or video and press Place. The place is already filled in.", { place: where })}</Notice>}
       {!ready && <Notice tone="amber">{t("File storage is not set up on this server yet (the administrator adds the Supabase service key).")}</Notice>}

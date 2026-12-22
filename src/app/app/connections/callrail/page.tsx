@@ -3,6 +3,7 @@ import { Button, Card, EmptyState, Notice } from "@/components/ui";
 import { connectCallRailAction } from "../../actions";
 import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
+import { ServiceInfo } from "@/components/ServiceInfo";
 
 // CallRail: connected with the account's API key (no sign-in button for its API). The key is
 // sent only to this server, stored encrypted, never shown again. Several CallRail companies:
@@ -25,6 +26,7 @@ export default async function CallRailConnectPage({ searchParams }: { searchPara
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
         <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Connect CallRail")}</h1>
         <p className="text-sm text-gray-600">{t("Every incoming call per day and source (Google Business Profile, Google Ads, website, Yelp…): answered, missed, voicemails, first-time callers and talk time. Names, phone numbers and recordings are never collected.")}</p>
+        <ServiceInfo id="callrail" t={t} />
         {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
         {choices.length > 0 && <Notice tone="blue">{t("This CallRail account has several companies. Choose the one that is {name} and paste the key again.", { name: ctx.company.name })}</Notice>}
         <Card title={t("Your CallRail key")}>

@@ -12,6 +12,7 @@ import { getT } from "@/server/i18n";
 import { Card, EmptyState, LinkButton, Notice } from "@/components/ui";
 import { ScrollX } from "@/components/ScrollX";
 import { ProductsTabs } from "@/components/ProductsTabs";
+import { PageHelp } from "@/components/ServiceInfo";
 
 // Products: which products sell, where, and which come back. One table over every store and
 // marketplace (Amazon, Shopify, Walmart, Home Depot / Lowe's via Mirakl, WooCommerce).
@@ -83,6 +84,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       </div>
 
       <ProductsTabs active="sales" />
+      <PageHelp id="products_sales" t={t} />
 
       <nav aria-label={t("Period")} className="flex w-full gap-1 overflow-x-auto rounded-2xl bg-gray-200/70 p-1 sm:w-fit">
         {PERIODS.map((p) => <a key={p} href={link({ p })} aria-current={p === period ? "page" : undefined} className={pill(p === period)}>{t(PERIOD_LABEL[p])}</a>)}

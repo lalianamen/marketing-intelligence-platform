@@ -15,6 +15,8 @@ export interface MetricOption {
   /** Already translated. */
   label: string;
   source: string;
+  /** What the number means, already translated. */
+  help: string;
 }
 
 type Row = { expr: string; label: string; formula: boolean };
@@ -234,6 +236,7 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
                 <input value={r.label} onChange={(e) => setRow(i, { label: e.target.value })} maxLength={60} placeholder={/^my\.d\d+$/.test(r.expr) ? ownName(r.expr) : ""} className={input} />
               </label>
               <button type="button" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} disabled={rows.length === 1} className={`${small} text-red-700`} aria-label={t("Remove")}>✕</button>
+              {!r.formula && known.has(r.expr) && <p className="basis-full text-xs text-gray-500" data-testid="series-help">{options.find((o) => o.id === r.expr)?.help}</p>}
             </div>
           ))}
           <div className="flex flex-wrap items-center gap-2">

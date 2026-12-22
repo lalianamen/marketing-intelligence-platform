@@ -3,6 +3,7 @@ import { Button, Card, EmptyState, Notice } from "@/components/ui";
 import { connectClarityAction } from "../../actions";
 import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
+import { ServiceInfo } from "@/components/ServiceInfo";
 
 // Microsoft Clarity has no "sign in with Microsoft" for its data: the user pastes a
 // project API token created in Clarity. It is sent only to this server, stored
@@ -17,6 +18,7 @@ export default async function ClarityConnectPage({ searchParams }: { searchParam
       <div className="space-y-4 lg:col-span-2">
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
         <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Connect Microsoft Clarity")}</h1>
+        <ServiceInfo id="microsoft_clarity" t={t} />
         {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
         <Card title={t("Paste your Clarity key")}>
           <form action={connectClarityAction} className="space-y-4 text-sm" data-testid="clarity-form" autoComplete="off">

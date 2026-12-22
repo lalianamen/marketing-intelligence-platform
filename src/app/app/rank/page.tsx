@@ -4,13 +4,15 @@ import { getT } from "@/server/i18n";
 import { Badge, Card, Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { getTracker, latestRanks } from "@/server/rank/tracker";
-import { DFS_PRICE_PER_PAGE, monthlyCost, RADIUS_MILES, US_BIG_CITIES, US_STATES } from "@/lib/rankPlaces";
+import { DFS_PRICE_FIRST_PAGE, DFS_PRICE_PER_PAGE, monthlyCost, RADIUS_MILES, US_BIG_CITIES, US_STATES } from "@/lib/rankPlaces";
 import { RankCost } from "@/components/RankCost";
 import { RankKeywords } from "@/components/RankKeywords";
 import { keywordLang, keywordText } from "@/lib/rankLang";
 import { localDate } from "@/lib/dates";
 import { checkRankNowAction, removeRankKeyAction, saveRankAction, saveRankKeyAction } from "./actions";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { PageHelp, ServiceInfo } from "@/components/ServiceInfo";
+import { Hint } from "@/components/Hint";
 
 // Google positions by city or ZIP: what to check (places, searches, site) and the latest results.
 // Checks run in the background (weekly by default); the dashboard map only reads stored results.
@@ -43,6 +45,7 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Google positions by city")}</h1>
         <p className="text-sm text-gray-600">{t("Where the site stands in Google for chosen searches, asked as if from each city or ZIP code. Results appear on the dashboard map under Data → Google positions.")}</p>
       </div>
+      <PageHelp id="rank" t={t} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {sp.saved && <Notice tone="green">{t("Saved. The first check starts within a few minutes; results arrive in about 5–45 minutes.")}</Notice>}
       {sp.unknown && <Notice tone="amber">{t("Not found, so not added: {list}. Write cities as \"Glendale, CA\" and ZIP codes as 5 digits.", { list: sp.unknown })}</Notice>}
@@ -58,9 +61,10 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
         }
       >
         <p className="text-sm text-gray-600">{t("Positions come from your own account with a data service, so you pay it directly; the platform does not charge for checks.")}</p>
+        <ServiceInfo id="dataforseo" t={t} />
         <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
           <label className="flex items-center gap-2 rounded-lg border border-brand-300 bg-brand-50 px-3 py-2">
-            <input type="radio" checked readOnly /> <span><b>DataForSEO</b> · {t("pay per check, from about $0.0018; minimum payment $50")}</span>
+            <input type="radio" checked readOnly /> <span><b>DataForSEO</b> · {t("pay per check, from about $0.0012; minimum payment $50")}</span>
           </label>
           <label className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-gray-500">
             <input type="radio" disabled /> <span><b>Semrush</b> · {t("later: needs Semrush API access (Business plan + API units)")}</span>
@@ -137,7 +141,7 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
             </div>
 
             <div className="space-y-2 text-sm">
-              <span className="font-medium text-gray-800">{t("Where to check from")}</span>
+              <span className="flex items-center gap-2 font-medium text-gray-800">{t("Where to check from")} <Hint text={t("Google shows different results in different places. Local business: choose ZIP codes around you. Selling across the country: choose cities or states. More places cost more.")} /></span>
               <div className="flex flex-wrap gap-4">
                 <label className="flex items-center gap-2"><input type="radio" name="mode" value="cities" defaultChecked={mode === "cities"} className="peer/cities" /> {t("Cities")}</label>
                 <label className="flex items-center gap-2"><input type="radio" name="mode" value="states" defaultChecked={mode === "states"} data-testid="rank-mode-states" /> {t("States")}</label>
@@ -195,7 +199,7 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
 
             <div className="grid gap-4 sm:grid-cols-3">
               <label className="block text-sm">
-                <span className="font-medium text-gray-800">{t("How often")}</span>
+                <span className="flex items-center gap-2 font-medium text-gray-800">{t("How often")} <Hint text={t("Once a week suits most businesses. Checking every month costs about four times less.")} /></span>
                 <select name="every_days" defaultValue={String(tracker?.everyDays ?? 7)} className={input}>
                   <option value="7">{t("Every week")}</option>
                   <option value="14">{t("Every 2 weeks")}</option>
@@ -203,7 +207,7 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
                 </select>
               </label>
               <label className="block text-sm">
-                <span className="font-medium text-gray-800">{t("How deep")}</span>
+                <span className="flex items-center gap-2 font-medium text-gray-800">{t("How deep")} <Hint text={t("How far down the Google results to look for you. People rarely go past the first 10. Choose 30 or 100 only if you are not in the first 10 yet. Deeper costs more.")} /></span>
                 <select name="depth" defaultValue={String(tracker?.depth ?? 30)} className={input}>
                   <option value="10">{t("First 10 results")}</option>
                   <option value="30">{t("First 30 results")}</option>
@@ -215,7 +219,7 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
               </label>
             </div>
             <p className="text-xs text-gray-500">
-              {t("Price: searches × places × pages of 10 results × ${p} per page, per check (DataForSEO standard queue).", { p: String(DFS_PRICE_PER_PAGE) })}
+              {t("Price of one check of one search in one place: ${first} for the first 10 results and ${next} for each next 10 (DataForSEO standard queue).", { first: String(DFS_PRICE_FIRST_PAGE), next: String(DFS_PRICE_PER_PAGE) })}
             </p>
             <RankCost />
             {manage && <SubmitButton pendingText={t("Saving…")}>{t("Save")}</SubmitButton>}

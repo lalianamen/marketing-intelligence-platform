@@ -10,6 +10,7 @@ import { saveFunnelStagesAction } from "../actions";
 import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
 import type { TFunction } from "@/lib/i18n";
+import { PageHelp, ServiceInfo } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,8 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
           {t("Connect your Supabase project once. The platform then shows where people came from, which steps they took and who paid.")}
           {ctx.access === "manage" && <div className="mt-4"><LinkButton href="/app/connections/app-database">{t("Connect Supabase")}</LinkButton></div>}
         </EmptyState>
+        <PageHelp id="funnel" t={t} />
+        <ServiceInfo id="app_database" t={t} />
       </div>
     );
   }
@@ -95,6 +98,7 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
           </label>
         </form>
       </div>
+      <PageHelp id="funnel" t={t} />
       {sp.connected && (
         <Notice tone="green">
           <Rich linkClassName="underline" text={t("Connected. This is your funnel — change the steps at the bottom of the page if they do not fit. To also see daily sign-ups and purchases on the dashboard, [turn on daily updates]({href}).", { href: `/app/connections/${conn.id}?setup=1` })} />

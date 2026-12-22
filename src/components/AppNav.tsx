@@ -34,7 +34,7 @@ export function TabIcon({ tab, className = "h-5 w-5" }: { tab: TabKey | "product
 export function AppNav({ company, tabs, products = false }: { company: { name: string } | null; tabs: TabKey[]; products?: boolean }) {
   const path = usePathname();
   const t = useT();
-  const onList = path.startsWith("/app/companies") || path.startsWith("/app/account") || path.startsWith("/app/platform");
+  const onList = path.startsWith("/app/companies") || path.startsWith("/app/guide") || path.startsWith("/app/account") || path.startsWith("/app/platform");
   if (onList || !company) return null;
   // Product companies get a "Products" item right after Analytics (same access as Analytics).
   const visible: { key: TabKey; icon: TabKey | "products"; href: string; label: string; group: string; hint: string }[] = [];

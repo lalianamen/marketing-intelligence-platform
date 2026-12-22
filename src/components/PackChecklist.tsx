@@ -1,6 +1,7 @@
 import type { TFunction } from "@/lib/i18n";
 import type { BusinessPack, PackSource } from "@/lib/packs";
 import { Badge } from "@/components/ui";
+import { ServiceInfo } from "@/components/ServiceInfo";
 
 type Conn = { provider_id: string; mode: string; status: string };
 
@@ -30,7 +31,8 @@ export function PackChecklist({ pack, connections, canManage, t }: { pack: Busin
         {pack.sources.map((s, i) => {
           const st = s.provider === "manual" ? "todo" : sourceState(s, connections);
           return (
-            <li key={s.provider} className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-white p-3 text-sm" data-testid="pack-step">
+            <li key={s.provider} className="rounded-lg bg-white p-3 text-sm" data-testid="pack-step">
+              <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-gray-900">{i + 1}. {t(s.label)}</p>
                 <p className="text-xs text-gray-500">{t(s.why)}</p>
@@ -46,6 +48,8 @@ export function PackChecklist({ pack, connections, canManage, t }: { pack: Busin
                   <a href={s.meanwhile.href} className="text-xs text-brand-700 underline">{t("Meanwhile: {action}", { action: t(s.meanwhile.label) })}</a>
                 )}
               </div>
+              </div>
+              {st !== "connected" && <ServiceInfo id={s.provider} t={t} />}
             </li>
           );
         })}

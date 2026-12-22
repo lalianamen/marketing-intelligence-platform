@@ -4,6 +4,7 @@ import { googleOAuthConfigured } from "@/server/config";
 import { loadConfigWithKeys } from "@/server/platformKeys";
 import { Button, Card, Notice } from "@/components/ui";
 import { getT } from "@/server/i18n";
+import { ServiceInfo } from "@/components/ServiceInfo";
 
 // "Create it for me": a new Google Analytics property or Search Console site for the company,
 // under the Google account the person picks (their own sign-in email by default).
@@ -28,6 +29,7 @@ export default async function CreateGoogleServicePage({ searchParams }: { search
             ? t("The platform creates the Analytics property and site stream, connects it here and gives you the code for the site.")
             : t("The platform adds the site to Search Console, confirms it's yours and connects it here.")}
         </p>
+        <ServiceInfo id={provider} t={t} />
       </div>
       {sp.none && <Notice tone="blue">{isGa4 ? t("This Google account has no Google Analytics yet. Create it here in one step.") : t("This Google account has no sites in Search Console yet. Add the site here in one step.")}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}

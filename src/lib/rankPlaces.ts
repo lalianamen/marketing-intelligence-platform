@@ -102,13 +102,17 @@ export function milesBetween(aLat: number, aLng: number, bLat: number, bLng: num
   return 3958.8 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** Price of one DataForSEO standard-queue SERP page (10 results), USD. https://dataforseo.com/pricing/serp/google-organic-serp-api */
+/**
+ * DataForSEO standard-queue prices, USD, read 2026-12-22 on https://dataforseo.com/pricing/google-serp/google-organic-serp-api
+ * The first page of 10 results includes their check for poisoned results (on by default); each next page is cheaper.
+ */
+export const DFS_PRICE_FIRST_PAGE = 0.0012;
 export const DFS_PRICE_PER_PAGE = 0.0006;
 
-/** Rough monthly cost of the checks: queries × places × pages × checks per month. */
+/** Rough monthly cost of the checks: queries × places × price of one check × checks per month. */
 export function monthlyCost(keywords: number, places: number, depth: number, everyDays: number): number {
   const pages = Math.ceil(depth / 10);
-  return keywords * places * pages * DFS_PRICE_PER_PAGE * (30.4 / Math.max(1, everyDays));
+  return keywords * places * (DFS_PRICE_FIRST_PAGE + (pages - 1) * DFS_PRICE_PER_PAGE) * (30.4 / Math.max(1, everyDays));
 }
 
 /** Search queries typed one per line (or comma-separated), cleaned and de-duplicated. "es: …" marks the language by hand (rankLang). */

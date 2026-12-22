@@ -21,6 +21,7 @@ export default async function AmazonConnectPage({ searchParams }: { searchParams
   }
   return (
     <StoreConnectLayout
+      provider="amazon_seller"
       t={t}
       title={t("Connect Amazon Seller Central")}
       intro={t("Your Amazon orders per day: orders, sales and which products sold (units and money per SKU). Amazon prepares the order report in the background, so the first numbers appear a few minutes after connecting.")}

@@ -15,6 +15,7 @@ export default async function MiraklConnectPage({ searchParams }: { searchParams
   const pre = MIRAKL_MARKETPLACES.find((m) => m.id === sp.m)?.id ?? "lowes";
   return (
     <StoreConnectLayout
+      provider="mirakl"
       t={t}
       title={t("Connect Home Depot, Lowe's, Best Buy and other marketplaces")}
       intro={t("Many big retailers run their online marketplace on Mirakl. One key from your seller portal gives orders, net sales, refunds and products per day. Connect each marketplace you sell on.")}

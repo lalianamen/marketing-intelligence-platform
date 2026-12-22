@@ -13,6 +13,9 @@ import { resolveRange } from "@/server/metrics/dashboard";
 import type { MetricDef } from "@/lib/metricCatalog";
 import { boardAction } from "./actions";
 import { getT } from "@/server/i18n";
+import { PageHelp } from "@/components/ServiceInfo";
+import { Hint } from "@/components/Hint";
+import { blockHelp, metricHelp } from "@/lib/help";
 
 const PRESETS = [7, 28, 90, 365];
 
@@ -80,6 +83,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           {data?.status === "ready" && <a href={exportHref} className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white">{t("Export CSV")}</a>}
         </div>
       </div>
+      <PageHelp id="analytics" t={t} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {sp.notice && <Notice tone="green">{t(sp.notice)}</Notice>}
 
@@ -141,7 +145,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             return (
               <section key={r.block.id} className={`rounded-xl border border-gray-200 bg-white p-4 ${r.block.width === "full" ? "lg:col-span-2" : ""} ${r.available ? "" : "opacity-60"}`}>
                 <div className="mb-2 flex items-start justify-between gap-2">
-                  <h2 className="text-sm font-medium text-gray-800">{t(r.block.title)}</h2>
+                  <h2 className="flex items-center gap-2 text-sm font-medium text-gray-800">{t(r.block.title)} <Hint text={blockHelp(r.block, new Map(catalog.map((m) => [m.id, m])), t)} /></h2>
                   {edit && (
                     <div className="flex flex-wrap gap-1">
                       <form action={boardAction}>{hidden({ op: "move_block", block_id: r.block.id, dir: "-1" })}<button className={btn} disabled={i === 0} title={t("Move up")}>↑</button></form>
@@ -188,10 +192,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                   <div key={source}>
                     <p className="mb-1 text-xs font-semibold text-gray-700">{source}</p>
                     {ms.map((m) => (
-                      <label key={m.id} className="flex items-start gap-1.5 py-0.5" title={t(m.description)}>
+                      <div key={m.id} className="flex items-start gap-1.5">
+                      <label className="flex items-start gap-1.5 py-0.5">
                         <input type="checkbox" name="metric" value={m.id} className="mt-0.5" />
                         <span>{t(m.label)} <span className="font-mono text-[11px] text-gray-400">{m.id}</span></span>
                       </label>
+                      <Hint text={metricHelp(m, t)} />
+                      </div>
                     ))}
                   </div>
                 ))}

@@ -5,6 +5,7 @@ import { MAX_CONNECTORS, MAX_INSTRUCTIONS_CHARS } from "@/lib/assistant/settings
 import { Badge, Button, Card, Field, Notice } from "@/components/ui";
 import { addConnectorAction, deleteConnectorAction, saveAiSettingsAction, setCompanyConnectorsAction, toggleConnectorAction } from "./actions";
 import { getT } from "@/server/i18n";
+import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
 
@@ -23,9 +24,10 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
         <a href="/app/assistant" className="text-sm text-brand-700 hover:underline">{t("← Back to Assistant")}</a>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("AI settings")}</h1>
         <p className="text-sm text-gray-600">
-          Your own settings, kept on this platform and used with whichever AI you connect. Nothing is uploaded to your AI account. Other people in your company have their own.
+          {t("Your own settings, kept on this platform and used with whichever AI you connect. Nothing is uploaded to your AI account. Other people in your company have their own.")}
         </p>
       </div>
+      <PageHelp id="ai_settings" t={t} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {sp.saved && <Notice tone="green">{t("Saved. It applies from your next question.")}</Notice>}
       {sp.added && <Notice tone="green">{t("Connector “{name}” added.", { name: sp.added })}</Notice>}
@@ -34,11 +36,11 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
       <form action={saveAiSettingsAction} className="space-y-6" data-testid="ai-settings-form">
         <Card title={t("Extra abilities")}>
           <div className="space-y-3 text-sm">
-            <Toggle name="web_search" checked={settings.webSearch} title={t("Search the internet")} hint={t("Prices, competitors, news, how-tos. Results come with links.")} />
-            <Toggle name="web_fetch" checked={settings.webFetch} title={t("Read web pages")} hint={t("Opens a page you mention, for example a competitor's site.")} />
-            <Toggle name="code_execution" checked={settings.codeExecution} title={t("Run code: calculations, charts and files")} hint={t("Forecasts, heavy math, charts and Excel/CSV files you can download.")} />
+            <Toggle name="web_search" checked={settings.webSearch} title={t("Search the internet")} hint={`${t("Prices, competitors, news, how-tos. Results come with links.")} ${t("With Claude: about 1¢ per search.")}`} />
+            <Toggle name="web_fetch" checked={settings.webFetch} title={t("Read web pages")} hint={`${t("Opens a page you mention, for example a competitor's site.")} ${t("No extra fee, only the usual price of a question.")}`} />
+            <Toggle name="code_execution" checked={settings.codeExecution} title={t("Run code: calculations, charts and files")} hint={`${t("Forecasts, heavy math, charts and Excel/CSV files you can download.")} ${t("With Claude: 1,550 hours a month are free, then 5¢ an hour.")}`} />
             <p className="text-xs text-gray-500">
-              These run at your AI provider and may cost a little extra there. Web search works with Claude and OpenRouter; code, files and connectors need a direct Claude key. If web search does not work with Claude, it may first need to be allowed in your Claude Console.
+              {t("These run at your AI provider and may cost a little extra there. Web search works with Claude and OpenRouter; code, files and connectors need a direct Claude key. If web search does not work with Claude, it may first need to be allowed in your Claude Console.")}
             </p>
           </div>
         </Card>

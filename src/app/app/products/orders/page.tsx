@@ -7,6 +7,7 @@ import { fmtInt, fmtMoney } from "@/lib/format";
 import { Badge, Card, EmptyState } from "@/components/ui";
 import { ScrollX } from "@/components/ScrollX";
 import { ProductsTabs } from "@/components/ProductsTabs";
+import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         <p className="text-sm text-gray-600">{t("Every order from every store and marketplace in one list: what was bought, where, its status and the tracking number.")}</p>
       </div>
       <ProductsTabs active="orders" />
+      <PageHelp id="products_orders" t={t} />
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {ORDER_GROUPS.map((g) => {
           const on = (group ?? "all") === g.id;
