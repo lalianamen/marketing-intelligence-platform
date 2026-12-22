@@ -18,7 +18,15 @@ export const metadata: Metadata = {
   // Installed app (phone home screen / computer): name and icon. The manifest is src/app/manifest.ts.
   applicationName: "Marketing Intelligence",
   appleWebApp: { capable: true, title: "Marketing", statusBarStyle: "default" },
-  icons: { apple: "/icons/apple-touch-icon.png" },
+  // Listed here in full: once "icons" is set, Next.js no longer adds src/app/icon.svg by itself.
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/icon.svg", type: "image/svg+xml", sizes: "any" },
+      { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" },
+    ],
+    apple: "/icons/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
