@@ -34,6 +34,14 @@ describe("start page", () => {
     });
   }
 
+  it("the browser tab has an icon", () => {
+    const layout = readFileSync("src/app/layout.tsx", "utf8");
+    for (const [url, file] of [["/favicon.ico", "public/favicon.ico"], ["/icon.svg", "src/app/icon.svg"], ["/icons/icon-192.png", "public/icons/icon-192.png"]] as const) {
+      expect(layout).toContain(`url: "${url}"`);
+      expect(existsSync(file)).toBe(true);
+    }
+  });
+
   it("search engines get the public pages only; the app stays hidden", () => {
     const urls = sitemap().map((e) => new URL(e.url).pathname);
     expect(urls).toEqual(["/", "/ru", "/privacy", "/terms"]);
