@@ -51,9 +51,11 @@ export function AppNav({ company, tabs, products = false }: { company: { name: s
       <aside className="hidden w-60 shrink-0 lg:block" data-testid="app-sidebar">
         <div className="sticky top-4 space-y-5">
           <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{t("Company")}</p>
-            <p className="mt-1 break-words text-lg font-semibold leading-snug text-gray-900" data-testid="current-company">{company.name}</p>
-            <AppLink href="/app/companies" className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">{t("Switch company")}</AppLink>
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sun text-lg font-bold text-ink" aria-hidden>{([...company.name.trim()][0] ?? "?").toUpperCase()}</span>
+              <p className="min-w-0 break-words text-[17px] font-bold leading-snug text-gray-900" data-testid="current-company">{company.name}</p>
+            </div>
+            <AppLink href="/app/companies" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">{t("Switch company")}</AppLink>
           </div>
           <nav aria-label={t("Company")} className="space-y-5">
             {TAB_GROUPS.map((g) => {
@@ -61,7 +63,7 @@ export function AppNav({ company, tabs, products = false }: { company: { name: s
               if (items.length === 0) return null;
               return (
                 <div key={g.key}>
-                  <p className="mb-1.5 px-3 text-xs font-semibold uppercase tracking-wide text-gray-400">{t(g.label)}</p>
+                  <p className="mb-1.5 px-3 text-sm font-semibold text-gray-500">{t(g.label)}</p>
                   <ul className="space-y-1">
                     {items.map((i) => {
                       const active = isActive(i.href);
@@ -71,7 +73,7 @@ export function AppNav({ company, tabs, products = false }: { company: { name: s
                             href={i.href}
                             title={t(i.hint)}
                             aria-current={active ? "page" : undefined}
-                            className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium transition ${active ? "bg-brand-600 text-white shadow-sm" : "text-gray-700 hover:bg-white hover:shadow-sm"}`}
+                            className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium transition ${active ? "bg-brand-600 text-white shadow-sm" : "text-gray-700 hover:bg-white hover:text-gray-900"}`}
                           >
                             <TabIcon tab={i.icon} />
                             {t(i.label)}

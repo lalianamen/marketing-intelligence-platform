@@ -1,12 +1,35 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-50: #eef6ff;
-  --color-brand-100: #d9eaff;
-  --color-brand-500: #2f6fde;
-  --color-brand-600: #2459bd;
-  --color-brand-700: #1d4796;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Cobalt: buttons, links, the active menu item. */
+  --color-brand-50: #eff3ff;
+  --color-brand-100: #dde6ff;
+  --color-brand-200: #c0cfff;
+  --color-brand-300: #95adff;
+  --color-brand-400: #6383fb;
+  --color-brand-500: #3f62f0;
+  --color-brand-600: #2746d8;
+  --color-brand-700: #1f37ad;
+  /* Greys with a drop of navy, so they belong with the cobalt. */
+  --color-gray-50: #f6f7fb;
+  --color-gray-100: #eceff6;
+  --color-gray-200: #dfe3ee;
+  --color-gray-300: #c6ccdc;
+  --color-gray-400: #8b93a9;
+  --color-gray-500: #5f6880;
+  --color-gray-600: #4a526a;
+  --color-gray-700: #363d55;
+  --color-gray-800: #232942;
+  --color-gray-900: #141a33;
+  --color-gray-950: #0b1024;
+  /* Ink: the dark "money" panels. Sun: money that came back, and the start page's main button. */
+  --color-ink: #14205c;
+  --color-on-ink: #ffffff; /* stays white in the dark theme, where --color-white turns dark */
+  --color-sun: #ffb81c;
+  --color-sun-dark: #f5a800;
+  --color-sun-soft: #ffe9b8;
+  --color-brand-mark: #2746d8;
+  --font-sans: var(--font-onest), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 html {
@@ -21,8 +44,8 @@ html {
 }
 
 body {
-  background: #f6f7f9;
-  color: #111827;
+  background: #f4f6fb;
+  color: #141a33;
 }
 
 /* A long label next to a checkbox or radio must not squash it (phones). */
@@ -51,7 +74,7 @@ body {
 /* Dark theme (Account settings → Appearance). The palette variables Tailwind
    utilities read are swapped, so every page follows without per-page classes.
    html.dark = always dark; html.theme-system = follow the device setting. */
-html.dark {
+html.dark:not(:has(.landing)) {
   --series-1: #338ced;
   --series-2: #e76624;
   --series-3: #00a888;
@@ -122,7 +145,7 @@ html.dark {
   & dialog { background-color: #151a21; color: #e6e9ee; }
 }
 @media (prefers-color-scheme: dark) {
-  html.theme-system {
+  html.theme-system:not(:has(.landing)) {
   --series-1: #338ced;
   --series-2: #e76624;
   --series-3: #00a888;
@@ -215,9 +238,19 @@ main .grid > *, main .flex > * { min-width: 0; }
   input, select, textarea { font-size: 16px !important; }
 }
 
+/* Start page: always light, and the money bands draw once, left to right. */
+html:has(.landing) { scroll-behavior: smooth; }
+.landing ::selection { background: var(--color-sun); color: var(--color-ink); }
+.flow-cover { transform-box: fill-box; transform-origin: 100% 0; transform: scaleX(0); animation: flow-cover 1.4s cubic-bezier(0.3, 0.7, 0.2, 1); }
+@keyframes flow-cover { from { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  html:has(.landing) { scroll-behavior: auto; }
+  .flow-cover { animation: none; }
+}
+
 /* The clicked link's page is on its way: a line runs along the top of the window.
    It waits a moment, so quick pages do not flash. */
 .nav-pending { position: fixed; inset: 0 0 auto 0; z-index: 50; height: 3px; overflow: hidden; pointer-events: none; opacity: 0; animation: nav-pending-in 0.1s linear 0.12s forwards; }
-.nav-pending::after { content: ""; position: absolute; inset: 0; width: 40%; background: #2459bd; animation: nav-pending-run 1s ease-in-out infinite; }
+.nav-pending::after { content: ""; position: absolute; inset: 0; width: 40%; background: var(--color-brand-600); animation: nav-pending-run 1s ease-in-out infinite; }
 @keyframes nav-pending-in { to { opacity: 1; } }
 @keyframes nav-pending-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }

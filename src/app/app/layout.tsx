@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { getAppContext } from "@/server/appContext";
 import { AppLink } from "@/components/AppLink";
+import { BrandMark } from "@/components/Brand";
 import { AppNav } from "@/components/AppNav";
 import { AccountMenu } from "@/components/AccountMenu";
 import { getPool } from "@/server/db";
@@ -21,8 +22,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       <header className="border-b border-gray-200 bg-white">
         <div className="mx-auto flex max-w-[90rem] items-center justify-between gap-3 px-4 py-3">
           <AppLink href="/app/companies" className="flex items-center gap-2.5" title={`${t("Workspace")}: ${ctx.workspace.name}`}>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-sm font-bold text-white" aria-hidden>MI</span>
-            <span className="hidden text-[15px] font-semibold text-gray-900 sm:inline">Marketing Intelligence</span>
+            <BrandMark />
+            <span className="hidden text-[17px] font-bold tracking-tight text-gray-900 sm:inline">Marketing Intelligence</span>
           </AppLink>
           <div className="flex items-center gap-2 sm:gap-3">
             {platformAdmin && <AppLink href="/app/platform" className="hidden rounded-xl px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 sm:inline-flex">{t("Platform setup")}</AppLink>}

@@ -15,7 +15,7 @@ export function PasswordField({ label, name = "password", autoComplete, hint, pa
   const t = useT();
   return (
     <div>
-      <label htmlFor={`f-${name}`} className="text-sm font-medium text-gray-800">{label}</label>
+      <label htmlFor={`f-${name}`} className="text-[15px] font-medium text-gray-800">{label}</label>
       <div className="relative mt-1">
         <input
           id={`f-${name}`}
@@ -28,7 +28,7 @@ export function PasswordField({ label, name = "password", autoComplete, hint, pa
           {...(passwordRules ? { passwordrules: passwordRules } : {})}
           autoCapitalize="none"
           spellCheck={false}
-          className="block w-full rounded-lg border border-gray-300 py-2 pl-3 pr-16 text-sm shadow-sm focus:border-brand-500"
+          className="block w-full min-h-11 rounded-xl border border-gray-300 py-2.5 pl-3.5 pr-20 text-[15px] shadow-sm focus:border-brand-500"
         />
         <button
           type="button"

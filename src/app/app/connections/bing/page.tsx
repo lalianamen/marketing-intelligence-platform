@@ -18,7 +18,7 @@ export default async function BingConnectPage({ searchParams }: { searchParams: 
     return (
       <div className="max-w-xl space-y-4">
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Connect Bing")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Connect Bing")}</h1>
         <ServiceInfo id="bing_webmaster" t={t} />
         {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
         <Card>
@@ -38,7 +38,7 @@ export default async function BingConnectPage({ searchParams }: { searchParams: 
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Connect Bing Webmaster Tools")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Connect Bing Webmaster Tools")}</h1>
         <ServiceInfo id="bing_webmaster" t={t} />
         {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
         <Card title={t("Paste your Bing Webmaster API key")}>

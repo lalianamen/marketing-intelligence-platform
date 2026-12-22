@@ -1,6 +1,6 @@
 import { LegalPage, supportEmail } from "@/components/LegalPage";
 
-export const metadata = { title: "Terms of service — Marketing Intelligence" };
+export const metadata = { title: "Terms of service | Marketing Intelligence", description: "Terms for using the Marketing Intelligence platform.", robots: { index: true, follow: true } };
 
 export default function TermsPage() {
   const email = supportEmail();

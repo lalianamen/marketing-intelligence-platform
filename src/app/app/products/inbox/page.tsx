@@ -40,7 +40,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Products")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Products")}</h1>
         <p className="text-sm text-gray-600">{t("Buyer messages, feedback and reviews from all your stores in one list. The ones waiting for your answer come first. Checked every 3 hours by itself.")}</p>
       </div>
       <ProductsTabs active="inbox" />

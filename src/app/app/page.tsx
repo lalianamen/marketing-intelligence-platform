@@ -94,19 +94,19 @@ function Hero({ r, t, catalog }: { r: BlockResult; t: TFunction; catalog: Map<st
   return (
     <div className="grid gap-5 sm:grid-cols-3" data-testid="hero-widget">
       <div className="space-y-1">
-        <p className="text-sm text-gray-300">{t("Spent on ads")}</p>
-        <p className="text-3xl font-semibold">{fmtValue(spent.total, spent.unit, spent.currency)}</p>
-        <p className="text-xs text-gray-400">{partsOf(spent.expr, catalog, t)}</p>
+        <p className="text-sm text-on-ink/80">{t("Spent on ads")}</p>
+        <p className="text-4xl font-bold tracking-tight">{fmtValue(spent.total, spent.unit, spent.currency)}</p>
+        <p className="text-sm text-on-ink/70">{partsOf(spent.expr, catalog, t)}</p>
       </div>
       <div className="space-y-1">
-        <p className="text-sm text-gray-300">{t("Money back")}</p>
-        <p className="text-3xl font-semibold text-green-300">{fmtValue(back.total, back.unit, back.currency)}</p>
-        <p className="text-xs text-gray-400">{partsOf(back.expr, catalog, t)}</p>
+        <p className="text-sm text-on-ink/80">{t("Money back")}</p>
+        <p className="text-4xl font-bold tracking-tight text-sun">{fmtValue(back.total, back.unit, back.currency)}</p>
+        <p className="text-sm text-on-ink/70">{partsOf(back.expr, catalog, t)}</p>
       </div>
       <div className="space-y-1">
-        <p className="text-sm text-gray-300">{t("Each $1 of ads returned")}</p>
-        <p className="text-3xl font-semibold text-amber-200" data-testid="hero-roas">{roas === null ? "—" : fmtMoney(roas, back.currency ?? spent.currency ?? "USD")}</p>
-        <p className="text-xs text-gray-400">
+        <p className="text-sm text-on-ink/80">{t("Each $1 of ads returned")}</p>
+        <p className="text-4xl font-bold tracking-tight" data-testid="hero-roas">{roas === null ? "—" : fmtMoney(roas, back.currency ?? spent.currency ?? "USD")}</p>
+        <p className="text-sm text-on-ink/70">
           {roi === null ? t("Needs both ad spend and money back in this period.") : t("ROI {roi}%", { roi: fmtNumber(roi, 0) })}
           {roasPrev !== null && roas !== null && <> · {t("before: {v}", { v: fmtMoney(roasPrev, back.currency ?? spent.currency ?? "USD") })}</>}
         </p>
@@ -246,7 +246,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Dashboard")}</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Dashboard")}</h1>
           <p className="mt-1 text-[15px] text-gray-600">{range.from} → {range.to} · {company.timezone} · {t("compared with the previous period of the same length.")}</p>
         </div>
         {canEdit && (
@@ -289,11 +289,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           const cards = shown.map((r) => {
             const b = r.block;
             const dark = b.type === "hero";
-            const boxClass = `rounded-2xl p-5 shadow-sm ${dark ? "bg-gray-900 text-white" : b.type === "note" ? "border border-amber-200 bg-amber-50" : "border border-gray-200 bg-white"} ${r.available ? "" : "opacity-60"}`;
+            const boxClass = `rounded-2xl p-5 shadow-sm ${dark ? "bg-ink text-on-ink" : b.type === "note" ? "border border-amber-200 bg-amber-50" : "border border-gray-200 bg-white"} ${r.available ? "" : "opacity-60"}`;
             const inner = (
               <>
                 <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-                  <h2 className={`text-base font-semibold ${dark ? "text-gray-100" : "text-gray-900"}`}>{t(b.title)} <span className="ml-1 inline-flex align-middle"><Hint dark={dark} text={blockHelp(b, catalogMap, t)} /></span></h2>
+                  <h2 className={`text-base font-semibold ${dark ? "text-on-ink" : "text-gray-900"}`}>{t(b.title)} <span className="ml-1 inline-flex align-middle"><Hint dark={dark} text={blockHelp(b, catalogMap, t)} /></span></h2>
                   {edit && (
                     <form action={dashboardAction}>{hidden({ op: "remove", block_id: b.id })}<button className={`${btn} text-red-700`} data-testid="remove-widget">{t("Remove")}</button></form>
                   )}
@@ -334,16 +334,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                   <form action={dashboardAction} className="mt-3 space-y-2 border-t border-gray-200 pt-3 text-gray-900">
                     {hidden({ op: "edit", block_id: b.id })}
                     <label className="block text-xs text-gray-600">{t("Title")}
-                      <input name="title" defaultValue={b.title} maxLength={80} className="mt-1 block w-full rounded border border-gray-300 bg-white px-2 py-1 text-sm" />
+                      <input name="title" defaultValue={b.title} maxLength={80} className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" />
                     </label>
                     {b.type === "note" && (
                       <label className="block text-xs text-gray-600">{t("Text the client sees")}
-                        <textarea name="text" defaultValue={b.text ?? ""} maxLength={2000} rows={5} className="mt-1 block w-full rounded border border-gray-300 bg-white px-2 py-1 text-sm" data-testid="note-text" />
+                        <textarea name="text" defaultValue={b.text ?? ""} maxLength={2000} rows={5} className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" data-testid="note-text" />
                       </label>
                     )}
                     {b.type === "goal" && (
                       <label className="block text-xs text-gray-600">{t("Goal for the period")}
-                        <input name="target" type="number" min="0" step="any" defaultValue={b.target ?? ""} required className="mt-1 block w-40 rounded border border-gray-300 bg-white px-2 py-1 text-sm" />
+                        <input name="target" type="number" min="0" step="any" defaultValue={b.target ?? ""} required className="mt-1 block w-40 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" />
                       </label>
                     )}
                     <button className={btn}>{t("Save")}</button>
@@ -382,7 +382,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <div className="flex flex-wrap items-center gap-2">
               <form action={dashboardAction}>{hidden({ op: "reset" })}<button className={btn}>{t("Back to standard widgets")}</button></form>
               {/* Every change is saved at once; "Done" only leaves the editing view (also here, not only at the top). */}
-              <a href={`/app?p=${period}`} className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700" data-testid="customize-done">{t("Done")}</a>
+              <a href={`/app?p=${period}`} className="rounded-xl bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-700 min-h-10" data-testid="customize-done">{t("Done")}</a>
             </div>
           </div>
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -405,19 +405,19 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               {hidden({ op: "add_goal" })}
               <p className="flex items-center gap-2 font-medium">{t("Goal with progress bar")} <Hint text={t("Choose a number and how much you want by the end of the period, for example 40 calls. The bar shows how close you are.")} /></p>
               <label className="block text-xs text-gray-600">{t("Number")}
-                <select name="metric" className="mt-1 block w-full rounded border border-gray-300 px-2 py-1 text-sm">
+                <select name="metric" className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
                   {catalog.filter((m) => m.unit !== "percent").map((m) => <option key={m.id} value={m.id}>{t(m.label)} · {t(m.source)}</option>)}
                 </select>
               </label>
               <div className="flex flex-wrap gap-2">
                 <label className="block text-xs text-gray-600">{t("Goal for the period")}
-                  <input name="target" type="number" min="0" step="any" required className="mt-1 block w-32 rounded border border-gray-300 px-2 py-1 text-sm" />
+                  <input name="target" type="number" min="0" step="any" required className="mt-1 block w-32 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
                 </label>
                 <label className="block flex-1 text-xs text-gray-600">{t("Title")}
-                  <input name="title" maxLength={80} placeholder={t("e.g. Sales goal this month")} className="mt-1 block w-full rounded border border-gray-300 px-2 py-1 text-sm" />
+                  <input name="title" maxLength={80} placeholder={t("e.g. Sales goal this month")} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
                 </label>
               </div>
-              <button className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">{t("Add goal")}</button>
+              <button className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 min-h-10">{t("Add goal")}</button>
             </form>
 
           </div>
@@ -433,21 +433,21 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <form action={saveResultsAction} className="flex flex-wrap items-end gap-2">
             {hidden()}
             <label className="block text-xs text-gray-600">{t("Month")}
-              <input type="month" name="month" required defaultValue={thisMonth} className="mt-1 block rounded border border-gray-300 px-2 py-1 text-sm" />
+              <input type="month" name="month" required defaultValue={thisMonth} className="mt-1 block rounded-lg border border-gray-300 px-3 py-2 text-sm" />
             </label>
             <label className="block text-xs text-gray-600">{t("Leads and calls")}
-              <input name="leads" inputMode="numeric" className="mt-1 block w-28 rounded border border-gray-300 px-2 py-1 text-sm" />
+              <input name="leads" inputMode="numeric" className="mt-1 block w-28 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
             </label>
             <label className="block text-xs text-gray-600">{t("Sales")}
-              <input name="sales" inputMode="numeric" className="mt-1 block w-28 rounded border border-gray-300 px-2 py-1 text-sm" />
+              <input name="sales" inputMode="numeric" className="mt-1 block w-28 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
             </label>
             <label className="block text-xs text-gray-600">{t("Money received")}
-              <input name="revenue" inputMode="decimal" className="mt-1 block w-32 rounded border border-gray-300 px-2 py-1 text-sm" />
+              <input name="revenue" inputMode="decimal" className="mt-1 block w-32 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
             </label>
             <label className="block text-xs text-gray-600">{t("Currency")}
-              <input name="currency" defaultValue={results[0]?.currency ?? "USD"} maxLength={3} pattern="[A-Z]{3}" className="mt-1 block w-20 rounded border border-gray-300 px-2 py-1 text-sm uppercase" />
+              <input name="currency" defaultValue={results[0]?.currency ?? "USD"} maxLength={3} pattern="[A-Z]{3}" className="mt-1 block w-20 rounded-lg border border-gray-300 px-3 py-2 text-sm uppercase" />
             </label>
-            <button className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700" data-testid="save-results">{t("Save month")}</button>
+            <button className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 min-h-10" data-testid="save-results">{t("Save month")}</button>
           </form>
           {results.length > 0 && (
             <div className="overflow-x-auto">

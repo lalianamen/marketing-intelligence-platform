@@ -358,7 +358,7 @@ try {
   await page.getByTestId("appearance").getByLabel("Dark").check();
   await page.getByTestId("appearance").getByRole("button", { name: "Save" }).click();
   await page.waitForURL(/saved=1/);
-  assert.equal(await page.evaluate(() => document.documentElement.className), "dark");
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), true);
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   assert.equal(bg, "rgb(14, 17, 22)", "dark page background");
   await page.screenshot({ path: `${OUT}/12-dark-account.png`, fullPage: true });
@@ -368,7 +368,7 @@ try {
   await page.getByTestId("appearance").getByLabel("Light").check();
   await page.getByTestId("appearance").getByRole("button", { name: "Save" }).click();
   await page.waitForURL(/saved=1/);
-  assert.equal(await page.evaluate(() => document.documentElement.className), "");
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), false);
   step("account settings: dark theme on and off");
   await page.click("summary:has-text('Advanced')");
   await page.getByText("Resource registry").waitFor();

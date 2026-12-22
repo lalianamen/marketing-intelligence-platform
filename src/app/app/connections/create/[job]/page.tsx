@@ -24,7 +24,7 @@ export default async function CreateJobPage({ params }: { params: Promise<{ job:
     <div className="max-w-2xl space-y-4">
       <div>
         <a href="/app/connections" className="text-sm text-brand-700 hover:underline">{t("← Connectors")}</a>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{what} · {ctx.company.name}</h1>
+        <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{what} · {ctx.company.name}</h1>
         <p className="text-sm text-gray-600">{job.site}</p>
       </div>
       {job.error && <Notice tone={job.status === "failed" ? "red" : "amber"}>{t(job.error)}</Notice>}

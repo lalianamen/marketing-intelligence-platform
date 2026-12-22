@@ -155,7 +155,7 @@ export default async function YouTubePage({ searchParams }: { searchParams: Prom
       {channels.length > 1 && (
         <form className="flex items-center gap-2 text-sm">
           <span className="text-gray-600">{t("Channel")}</span>
-          <select name="ch" defaultValue={account.id} className="rounded-lg border border-gray-300 px-2 py-1 text-sm">
+          <select name="ch" defaultValue={account.id} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
             {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <input type="hidden" name="view" value={view} />

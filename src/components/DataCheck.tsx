@@ -47,7 +47,7 @@ export function DataCheck({
         {check.auto_reload_at && check.problem_from ? ` · ${t("reloaded automatically once")}` : ""}
       </p>
       {canManage && reconnect && (
-        <a href={reconnect} className="relative z-10 inline-flex items-center rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">
+        <a href={reconnect} className="relative z-10 inline-flex items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 min-h-10">
           {t("Reconnect")}
         </a>
       )}

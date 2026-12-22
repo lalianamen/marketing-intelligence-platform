@@ -42,7 +42,7 @@ export function PackChecklist({ pack, connections, canManage, t }: { pack: Busin
                 {st === "problem" && <Badge tone="red">{t("Needs attention")}</Badge>}
                 {st === "soon" && <Badge tone="gray">{t("Coming soon")}</Badge>}
                 {canManage && st === "todo" && (
-                  <a href={s.href} className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700">{t("Connect")}</a>
+                  <a href={s.href} className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 min-h-10">{t("Connect")}</a>
                 )}
                 {canManage && st === "soon" && s.meanwhile && (
                   <a href={s.meanwhile.href} className="text-xs text-brand-700 underline">{t("Meanwhile: {action}", { action: t(s.meanwhile.label) })}</a>

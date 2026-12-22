@@ -48,7 +48,7 @@ export function ScheduleForm({
             setFrequency("daily");
           }}
           required
-          className="rounded-lg border border-gray-300 px-2 py-1 text-sm"
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
         />
         <span className="text-gray-500">{timezone}</span>
       </fieldset>

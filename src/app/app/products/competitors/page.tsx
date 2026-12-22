@@ -38,7 +38,7 @@ export default async function CompetitorsPage({ searchParams }: { searchParams: 
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Products")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Products")}</h1>
         <p className="text-sm text-gray-600">{t("Where your product stands in eBay and Amazon search, and what competitors charge for the same search. Checked every day by itself.")}</p>
       </div>
       <ProductsTabs active="competitors" />

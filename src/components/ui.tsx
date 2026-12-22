@@ -9,7 +9,7 @@ export function Card({ title, children, actions, className = "" }: { title?: Rea
     <section className={`rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6 ${className}`}>
       {(title || actions) && (
         <div className="mb-4 flex items-start justify-between gap-3">
-          {title && <h2 className="text-lg font-semibold text-gray-900">{title}</h2>}
+          {title && <h2 className="text-lg font-bold tracking-tight text-gray-900">{title}</h2>}
           {actions}
         </div>
       )}
@@ -28,7 +28,7 @@ const BADGE: Record<string, string> = {
 
 export function Badge({ tone = "gray", children, title }: { tone?: keyof typeof BADGE; children: ReactNode; title?: string }) {
   return (
-    <span title={title} className={`inline-flex items-center rounded-full px-2 py-0.5 min-w-min! text-xs font-medium ring-1 ring-inset ${BADGE[tone]}`}>
+    <span title={title} className={`inline-flex max-w-full shrink-0 items-center rounded-full px-2 py-0.5 min-w-min! text-xs font-medium ring-1 ring-inset ${BADGE[tone]}`}>
       {children}
     </span>
   );
@@ -130,7 +130,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{title}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{title}</h1>
         {subtitle && <p className="mt-1 text-[15px] text-gray-600">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

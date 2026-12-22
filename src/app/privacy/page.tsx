@@ -1,6 +1,6 @@
 import { LegalPage, supportEmail } from "@/components/LegalPage";
 
-export const metadata = { title: "Privacy policy — Marketing Intelligence" };
+export const metadata = { title: "Privacy policy | Marketing Intelligence", description: "What data Marketing Intelligence collects, how it is used and stored, and how to delete it.", robots: { index: true, follow: true } };
 
 export default function PrivacyPage() {
   const email = supportEmail();

@@ -79,7 +79,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Products")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Products")}</h1>
         <p className="text-sm text-gray-600">{t("Which products sell, on which store or marketplace, and which ones come back. From every connected store.")}</p>
       </div>
 

@@ -141,7 +141,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                         <label className="flex items-center gap-2"><input type="radio" name="when" value="now" defaultChecked /> {t("Now")}</label>
                         <label className="flex items-center gap-2">
                           <input type="radio" name="when" value="at" /> {t("At")}
-                          <input type="datetime-local" name="at" className="rounded-lg border border-gray-300 px-2 py-1 text-sm" />
+                          <input type="datetime-local" name="at" className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
                         </label>
                         <p className="text-xs text-gray-500">{t("Time zone:")} {ctx.company.timezone}</p>
                       </fieldset>

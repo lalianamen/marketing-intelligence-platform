@@ -23,7 +23,7 @@ export default async function CreateGoogleServicePage({ searchParams }: { search
     <div className="max-w-2xl space-y-4">
       <div>
         <a href="/app/connections/new" className="text-sm text-brand-700 hover:underline">{t("← Add a connector")}</a>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Create {what} for {name}", { what, name: company.name })}</h1>
+        <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Create {what} for {name}", { what, name: company.name })}</h1>
         <p className="text-sm text-gray-600">
           {isGa4
             ? t("The platform creates the Analytics property and site stream, connects it here and gives you the code for the site.")

@@ -58,7 +58,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                         <span className="mt-1 block text-xs text-gray-500">{t("Stock and price kept in step automatically (last sent {when}).", { when: new Date(l.syncedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone: ctx.company.timezone }) })}</span>
                       ) : null)}
                     </div>
-                    <a href={`/app/products/catalog/${product.id}/publish/${x.connectionId}`} className="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-700">{l ? t("Settings") : t("Set up and publish")}</a>
+                    <a href={`/app/products/catalog/${product.id}/publish/${x.connectionId}`} className="rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700 min-h-10">{l ? t("Settings") : t("Set up and publish")}</a>
                   </li>
                 );
               })}

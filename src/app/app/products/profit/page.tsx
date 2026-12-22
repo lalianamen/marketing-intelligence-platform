@@ -52,7 +52,7 @@ export default async function ProfitPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Products")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Products")}</h1>
         <p className="text-sm text-gray-600">{t("What each product really earns: sales minus marketplace fees, what the units cost you, shipping and its share of ads.")}</p>
       </div>
       <ProductsTabs active="profit" />

@@ -37,7 +37,7 @@ export function Hint({ text, dark = false }: { text: string; dark?: boolean }) {
           const button = e.currentTarget;
           requestAnimationFrame(() => place(button));
         }}
-        className={`relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold leading-none ring-1 after:absolute after:-inset-2.5 after:content-[''] ${dark ? "text-gray-300 ring-gray-500 hover:bg-gray-800" : "bg-white text-gray-500 ring-gray-300 hover:text-brand-700 hover:ring-brand-400"}`}
+        className={`relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold leading-none ring-1 after:absolute after:-inset-2.5 after:content-[''] ${dark ? "text-on-ink/80 ring-on-ink/40 hover:bg-on-ink/10" : "bg-white text-gray-500 ring-gray-300 hover:text-brand-700 hover:ring-brand-400"}`}
         data-testid="hint"
       >
         ?

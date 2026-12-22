@@ -47,7 +47,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     <div className="space-y-6">
       <div>
         <a href="/app/companies" className="text-sm text-brand-700 hover:underline">{t("← All companies")}</a>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Account settings")}</h1>
+        <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Account settings")}</h1>
       </div>
       {sp.saved && <Notice tone="green">{t("Saved.")}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
@@ -160,12 +160,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                         <form action={setMemberAccessAction} className="flex items-center gap-2">
                           <input type="hidden" name="user_id" value={m.userId} />
                           <input type="hidden" name="company_id" value={c.id} />
-                          <select name="role" defaultValue={c.role} className="rounded-lg border border-gray-300 px-2 py-1 text-xs" aria-label={t("Role in {name}", { name: c.name })}>
+                          <select name="role" defaultValue={c.role} className="rounded-lg border border-gray-300 px-3 py-2 text-xs" aria-label={t("Role in {name}", { name: c.name })}>
                             <option value="company_viewer">{t("Viewer")}</option>
                             <option value="company_admin">{t("Editor")}</option>
                             <option value="remove">{t("No access")}</option>
                           </select>
-                          <button className="rounded-lg border border-gray-300 px-2 py-1 text-xs hover:bg-gray-50">{t("Save")}</button>
+                          <button className="rounded-lg border border-gray-300 px-3 py-2 text-xs hover:bg-gray-50">{t("Save")}</button>
                         </form>
                       </li>
                     ))}

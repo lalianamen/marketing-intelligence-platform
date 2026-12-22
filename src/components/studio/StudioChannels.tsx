@@ -197,7 +197,7 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
                 <form action={setAdsPageAction} className="flex items-center gap-2 text-xs">
                   <input type="hidden" name="account" value={a.id} />
                   <span className="text-gray-500">{t("Ads show as")}</span>
-                  <select name="page" defaultValue={pages.find((p) => p.external_id === a.details.page_id)?.id} className="rounded-lg border border-gray-300 px-2 py-1 text-xs">
+                  <select name="page" defaultValue={pages.find((p) => p.external_id === a.details.page_id)?.id} className="rounded-lg border border-gray-300 px-3 py-2 text-xs">
                     {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
                   <Button variant="secondary">{t("Save")}</Button>

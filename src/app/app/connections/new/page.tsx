@@ -90,7 +90,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
     <div className="space-y-6">
       <div>
         <a href="/app/connections" className="text-sm text-brand-700 hover:underline">{t("← Connectors")}</a>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{t("Add a connector")}</h1>
+        <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Add a connector")}</h1>
         <p className="text-sm text-gray-600">{t("Choose where the data of {name} comes from. You sign in to each with your own account; we never ask for your passwords.", { name: company.name })}</p>
       </div>
       <p className="text-sm text-gray-600">
@@ -218,7 +218,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
                       <input type="hidden" name="company" value={company.id} />
                       <label className="block">
                         {p === "ga4" ? t("GA4 property ID (Admin → Property details)") : t("Google Ads customer ID (123-456-7890)")}
-                        <input name="account" required pattern={p === "ga4" ? "[0-9]{1,20}" : "[0-9]{3}-?[0-9]{3}-?[0-9]{4}"} className="mt-1 block w-full rounded border border-gray-300 px-2 py-1 text-sm" />
+                        <input name="account" required pattern={p === "ga4" ? "[0-9]{1,20}" : "[0-9]{3}-?[0-9]{3}-?[0-9]{4}"} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
                       </label>
                       <Button variant="secondary" disabled={space.status !== "ready"}>{t("Connect this ID")}</Button>
                     </form>
