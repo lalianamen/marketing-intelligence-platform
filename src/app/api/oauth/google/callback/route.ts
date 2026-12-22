@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
   if (!st) return back("This connection attempt expired. Please try again.");
   if ((await getCompanyAccess(db, user.id, st.company_id)) !== "manage") return back("Not found, or you do not have access.");
 
-  let tokens: { refreshToken: string | null; accessToken: string | null; scopes: string[] };
+  let tokens: Awaited<ReturnType<typeof exchangeCode>>;
   try {
     tokens = await exchangeCode(
       { clientId: cfg.google.clientId!, clientSecret: cfg.google.clientSecret!, redirectUri: cfg.google.redirectUri },
@@ -180,6 +180,9 @@ export async function GET(request: NextRequest) {
       ? "This Google account has no verified sites in Search Console. Sign in with the Google account that has access to your site in Search Console."
       : "This Google account has no Google Ads accounts. Sign in with the Google account that has access to your Google Ads.");
   }
+
+  // Carried with the account, so the choose page keeps it too.
+  accounts = accounts.map((a) => ({ ...a, signInExpiresAt: tokens.signInExpiresAt }));
 
   if (accounts.length === 1) {
     const connectionId = await withTransaction((c) =>

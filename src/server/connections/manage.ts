@@ -25,7 +25,7 @@ export interface ConnectionDetail {
   data_as_of: string | null;
   last_error: string | null;
   created_at: string;
-  settings: { ga4_reports?: string[]; columns?: string[] };
+  settings: { ga4_reports?: string[]; columns?: string[]; sign_in_expires_at?: string };
   /** null while the connector is in setup (nothing loads yet). */
   activated_at: string | null;
   schedule: { frequency: "daily" | "manual"; local_time: string; timezone: string; enabled: boolean; next_run_at: string | null } | null;

@@ -1,7 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
-import { listAdsCustomers, listGa4Properties } from "@/server/connectors/google";
+import { exchangeCode, listAdsCustomers, listGa4Properties } from "@/server/connectors/google";
 
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+
+describe("how long a Google sign-in lasts", () => {
+  const cfg = { clientId: "c", clientSecret: "s", redirectUri: "https://x/cb" };
+  it("remembers when a temporary sign-in ends (app in Testing: 7 days)", async () => {
+    const f = vi.fn().mockResolvedValue(ok({ refresh_token: "1//r", access_token: "a", scope: "s", refresh_token_expires_in: 604799 }));
+    const r = await exchangeCode({ ...cfg, fetch: f }, "code", "v");
+    const days = (new Date(r.signInExpiresAt!).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(6.9);
+    expect(days).toBeLessThan(7.1);
+  });
+  it("a lasting sign-in has no end date", async () => {
+    const f = vi.fn().mockResolvedValue(ok({ refresh_token: "1//r", access_token: "a", scope: "s" }));
+    expect((await exchangeCode({ ...cfg, fetch: f }, "code", "v")).signInExpiresAt).toBeNull();
+  });
+});
 
 describe("account discovery after Google consent", () => {
   it("lists GA4 properties across accounts and pages", async () => {

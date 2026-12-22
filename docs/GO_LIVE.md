@@ -20,7 +20,7 @@
 Почему: в режиме Testing Google отзывает вход каждые 7 дней (так GA4 и Search Console
 остановились 2 декабря). Регистрировать компанию **не нужно**.
 
-1. https://console.cloud.google.com/auth/branding?project=mkt-platform-prod → заполнить:
+1. https://console.cloud.google.com/auth/branding?project=mkt-platform-prod-2 → заполнить:
    - App name: `Marketing Intelligence`
    - User support email: ваш email (выбирается из списка)
    - App home page: `https://marketing-intelligence-platform-phi.vercel.app`
@@ -28,7 +28,7 @@
    - Terms of service: `https://marketing-intelligence-platform-phi.vercel.app/terms`
    - Authorized domains: `marketing-intelligence-platform-phi.vercel.app`
    - Developer contact: ваш email → **Save**
-2. https://console.cloud.google.com/auth/audience?project=mkt-platform-prod → **Publish app** → Confirm.
+2. https://console.cloud.google.com/auth/audience?project=mkt-platform-prod-2 → **Publish app** → Confirm.
 3. В платформе: Data Connections → **Google Analytics 4 → Reconnect**, затем **Google Search Console → Reconnect**.
    При входе Google может показать «Google hasn't verified this app» → **Advanced → Go to Marketing Intelligence** → разрешить.
 4. На следующий день проверить: у обоих коннекторов «Up to date», пропущенные дни догружены.

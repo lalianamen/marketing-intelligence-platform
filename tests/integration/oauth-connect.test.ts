@@ -55,6 +55,17 @@ describe("connecting accounts found after Google sign-in", () => {
     expect((await pool.query(`select activated_at from public.company_connections where id = $1`, [id])).rows[0].activated_at).toBeNull();
   });
 
+  it("a temporary sign-in is remembered, and a lasting one clears it without touching other settings", async () => {
+    const connect = (signInExpiresAt: string | null) =>
+      withTransaction((c) => createLiveConnection(c, { workspaceId: U.workspaceId, companyId: company, userId: U.id, provider: "ga4", account: { id: "333", name: "Temp", group: null, signInExpiresAt }, refreshToken: "1//t", scopes: ["s"], encryptionKey: cfg.tokenEncryptionKey! }), pool);
+    const settings = async (id: string) => (await pool.query(`select settings from public.company_connections where id = $1`, [id])).rows[0].settings;
+    const id = await connect("2026-12-29T12:00:00.000Z");
+    expect(await settings(id)).toEqual({ sign_in_expires_at: "2026-12-29T12:00:00.000Z" });
+    await pool.query(`update public.company_connections set settings = settings || '{"ga4_reports":["country"]}'::jsonb where id = $1`, [id]);
+    await connect(null);
+    expect(await settings(id)).toEqual({ ga4_reports: ["country"] });
+  });
+
   it("pending grants are invisible to signed-in users (server only)", async () => {
     await pool.query(
       `insert into public.oauth_pending_grants (user_id, workspace_id, company_id, provider_id, ciphertext, accounts) values ($1, $2, $3, 'ga4', 'x', '[]')`,
