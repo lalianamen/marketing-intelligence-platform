@@ -50,7 +50,7 @@ export async function exchangeCode(
   cfg: GoogleClientConfig & { redirectUri: string },
   code: string,
   codeVerifier: string,
-): Promise<{ refreshToken: string | null; accessToken: string | null; scopes: string[] }> {
+): Promise<{ refreshToken: string | null; accessToken: string | null; scopes: string[]; signInExpiresAt: string | null }> {
   const f = cfg.fetch ?? fetch;
   const res = await f(GOOGLE_TOKEN_URL, {
     method: "POST",
@@ -67,8 +67,16 @@ export async function exchangeCode(
   });
   const body = await res.text();
   if (!res.ok) throw connectorErrorFromHttp(res.status, body, "google oauth");
-  const json = JSON.parse(body) as { refresh_token?: string; access_token?: string; scope?: string };
-  return { refreshToken: json.refresh_token ?? null, accessToken: json.access_token ?? null, scopes: (json.scope ?? "").split(" ").filter(Boolean) };
+  const json = JSON.parse(body) as { refresh_token?: string; access_token?: string; scope?: string; refresh_token_expires_in?: number };
+  // Google sends refresh_token_expires_in only for a temporary sign-in: 7 days while the OAuth app
+  // is in "Testing", or the time the person chose. A lasting sign-in has no such field.
+  const ttl = Number(json.refresh_token_expires_in);
+  return {
+    refreshToken: json.refresh_token ?? null,
+    accessToken: json.access_token ?? null,
+    scopes: (json.scope ?? "").split(" ").filter(Boolean),
+    signInExpiresAt: ttl > 0 ? new Date(Date.now() + ttl * 1000).toISOString() : null,
+  };
 }
 
 /** POST JSON with bounded retries for 429/5xx (exponential backoff). */
@@ -120,6 +128,8 @@ export interface DiscoveredAccount {
   name: string;
   /** Parent account name (GA4 account) when known. */
   group: string | null;
+  /** Set when Google gave only a temporary sign-in: the moment it stops working. */
+  signInExpiresAt?: string | null;
 }
 
 async function getJson(f: FetchLike, url: string, headers: Record<string, string>, provider: string): Promise<unknown> {

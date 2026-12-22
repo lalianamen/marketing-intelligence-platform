@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/app/app/actions", () => ({ reloadProblemDaysAction: async () => undefined }));
 import { renderToStaticMarkup } from "react-dom/server";
 import { DataCheck } from "@/components/DataCheck";
+import { TemporarySignIn } from "@/components/TemporarySignIn";
 import type { CheckView } from "@/server/checks/view";
 
 const problem: CheckView = {
@@ -16,6 +17,15 @@ const problem: CheckView = {
   source_checked_at: "2026-11-10T12:05:00Z",
 };
 const props = { connectionId: "c1", providerId: "ga4", companyId: "co", tz: "UTC", back: "/app" };
+
+describe("temporary Google sign-in on the connector card", () => {
+  it("says when it stops and offers Reconnect; nothing for a lasting sign-in", () => {
+    const html = renderToStaticMarkup(<TemporarySignIn until="2026-12-29T12:00:00Z" reconnect="/api/oauth/google/start?provider=ga4" tz="UTC" />);
+    expect(html).toContain("Dec 29, 2026");
+    expect(html).toContain("Reconnect</a>");
+    expect(renderToStaticMarkup(<TemporarySignIn until={null} reconnect="/x" tz="UTC" />)).toBe("");
+  });
+});
 
 describe("data check on the connector card", () => {
   it("green 'Data verified' with the date of the last check", () => {

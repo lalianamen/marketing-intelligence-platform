@@ -17,6 +17,8 @@ export interface ConnectionRow {
   activated_at: string | null;
   /** App database only: "New in your app's data" items not yet dismissed. */
   schema_news?: unknown;
+  /** Google gave only a temporary sign-in: when it stops. */
+  sign_in_expires_at?: string | null;
 }
 
 export interface SyncRunRow {
@@ -62,7 +64,7 @@ export async function loadConnections(supabase: SupabaseClient, companyId: strin
   const [{ data: connections }, { data: runs }, { data: issues }] = await Promise.all([
     supabase
       .from("company_connections")
-      .select("id,provider_id,mode,status,external_account_name,last_synced_at,data_as_of,last_error,activated_at,schema_news:settings->schema_news")
+      .select("id,provider_id,mode,status,external_account_name,last_synced_at,data_as_of,last_error,activated_at,schema_news:settings->schema_news,sign_in_expires_at:settings->>sign_in_expires_at")
       .eq("company_id", companyId)
       .neq("status", "disconnected")
       .order("created_at"),

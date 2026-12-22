@@ -1333,6 +1333,8 @@ export const ru: Dictionary = {
   "One of the chosen companies was not found.": "Одна из выбранных компаний не найдена.",
   "That is your own email: you already have full access.": "Это ваш собственный email: у вас уже есть полный доступ.",
   "This person is already a member of the whole workspace.": "Этот человек уже участник всего рабочего пространства.",
+  "Google gave only a temporary sign-in: it stops on {date}. The platform administrator sets the Google app to “In production”; after that press Reconnect once.":
+    "Google дал только временный вход: он перестанет работать {date}. Администратор платформы переводит приложение Google в «In production», после этого один раз нажмите «Переподключить».",
   "Sign-in expired — reconnect to keep data updating": "Вход устарел — переподключите, чтобы данные обновлялись",
   "Result too large. Ask for a shorter period, fewer metrics or a coarser grain.": "Результат слишком большой. Попросите более короткий период, меньше метрик или более крупный шаг.",
   "The tool input was not valid JSON. Try again.": "Входные данные инструмента — некорректный JSON. Попробуйте ещё раз.",

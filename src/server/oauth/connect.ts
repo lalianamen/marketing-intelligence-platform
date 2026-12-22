@@ -34,15 +34,17 @@ export async function createLiveConnection(
 ): Promise<string> {
   const name = (args.account.group ? `${args.account.name} · ${args.account.group}` : args.account.name).slice(0, 200);
   const conn = await c.query<{ id: string }>(
-    `insert into public.company_connections (workspace_id, company_id, provider_id, mode, status, external_account_id, external_account_name, scopes, created_by, activated_at)
-     values ($1, $2, $3, 'live', 'connected', $4, $5, $6, $7, null)
+    `insert into public.company_connections (workspace_id, company_id, provider_id, mode, status, external_account_id, external_account_name, scopes, created_by, activated_at, settings)
+     values ($1, $2, $3, 'live', 'connected', $4, $5, $6, $7, null, $8::jsonb)
      on conflict (company_id, provider_id, mode, coalesce(external_account_id, ''))
      do update set status = 'connected', external_account_name = excluded.external_account_name, scopes = excluded.scopes,
                    -- a connector the user had disconnected goes through setup again
                    activated_at = case when public.company_connections.status = 'disconnected' then null else public.company_connections.activated_at end,
+                   -- a temporary sign-in is remembered; a lasting one clears the old warning
+                   settings = (coalesce(public.company_connections.settings, '{}'::jsonb) - 'sign_in_expires_at') || excluded.settings,
                    last_error = null, consecutive_failures = 0, updated_at = now()
      returning id`,
-    [args.workspaceId, args.companyId, args.provider, args.account.id, name, args.scopes, args.userId],
+    [args.workspaceId, args.companyId, args.provider, args.account.id, name, args.scopes, args.userId, JSON.stringify(args.account.signInExpiresAt ? { sign_in_expires_at: args.account.signInExpiresAt } : {})],
   );
   const id = conn.rows[0]!.id;
   await c.query(
