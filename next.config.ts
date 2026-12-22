@@ -15,10 +15,12 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],
       },
-      // Voice input in the Assistant: the microphone is allowed on this page only (same site).
+      // Voice input in the Assistant. The menu opens pages without a reload, so the browser keeps the
+      // rules of the page that was loaded first: the microphone is allowed on all signed-in pages
+      // (this site only; the browser still asks the person first).
       // Next.js: a later rule for the same header key overrides the earlier one.
       {
-        source: "/app/assistant",
+        source: "/app/:path*",
         headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" }],
       },
       // Installed app: the browser always checks for a new service worker instead of a cached copy.

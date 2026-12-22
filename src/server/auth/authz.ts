@@ -17,10 +17,10 @@ export class AccessDeniedError extends Error {
   }
 }
 
-export async function getCompanyAccess(db: Queryable, userId: string, companyId: string): Promise<CompanyAccess> {
+async function lookupAccess(db: Queryable, userId: string, companyId: string): Promise<{ access: CompanyAccess; workspaceId: string } | null> {
   if (!UUID_RE.test(userId) || !UUID_RE.test(companyId)) return null;
-  const r = await db.query<{ ws_role: string | null; c_role: string | null; status: string }>(
-    `select c.status,
+  const r = await db.query<{ ws_role: string | null; c_role: string | null; workspace_id: string }>(
+    `select c.workspace_id,
             (select wm.role from public.workspace_members wm where wm.workspace_id = c.workspace_id and wm.user_id = $1) as ws_role,
             (select cm.role from public.company_members cm where cm.company_id = c.id and cm.user_id = $1) as c_role
        from public.companies c where c.id = $2`,
@@ -28,10 +28,15 @@ export async function getCompanyAccess(db: Queryable, userId: string, companyId:
   );
   const row = r.rows[0];
   if (!row) return null;
-  if (row.ws_role && ["owner", "admin", "member"].includes(row.ws_role)) return "manage";
-  if (row.c_role === "company_admin") return "manage";
-  if (row.c_role === "company_viewer") return "read";
-  return null;
+  let access: CompanyAccess = null;
+  if (row.ws_role && ["owner", "admin", "member"].includes(row.ws_role)) access = "manage";
+  else if (row.c_role === "company_admin") access = "manage";
+  else if (row.c_role === "company_viewer") access = "read";
+  return { access, workspaceId: row.workspace_id };
+}
+
+export async function getCompanyAccess(db: Queryable, userId: string, companyId: string): Promise<CompanyAccess> {
+  return (await lookupAccess(db, userId, companyId))?.access ?? null;
 }
 
 export async function requireCompanyAccess(
@@ -40,10 +45,9 @@ export async function requireCompanyAccess(
   companyId: string,
   needed: "read" | "manage",
 ): Promise<{ access: "read" | "manage"; workspaceId: string }> {
-  const access = await getCompanyAccess(db, userId, companyId);
-  if (!access || (needed === "manage" && access !== "manage")) throw new AccessDeniedError();
-  const ws = await db.query<{ workspace_id: string }>(`select workspace_id from public.companies where id = $1`, [companyId]);
-  return { access, workspaceId: ws.rows[0]!.workspace_id };
+  const found = await lookupAccess(db, userId, companyId);
+  if (!found?.access || (needed === "manage" && found.access !== "manage")) throw new AccessDeniedError();
+  return { access: found.access, workspaceId: found.workspaceId };
 }
 
 export async function requireWorkspaceRole(

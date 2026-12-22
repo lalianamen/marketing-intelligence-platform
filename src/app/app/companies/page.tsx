@@ -22,11 +22,11 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
   const t = await getT();
   const ctx = await getAppContext();
   const { supabase } = await getUser();
-  const statuses = await dataSpaceStatus(supabase, ctx.companies.map((c) => c.id));
+  const [statuses, transfers] = await Promise.all([dataSpaceStatus(supabase, ctx.companies.map((c) => c.id)), supabase.rpc("my_company_transfers", {})]);
   const pending = Object.values(statuses).some((s) => s.status === "pending" || s.status === "preparing");
   const canCreate = ["owner", "admin", "member"].includes(ctx.workspace.role);
   // Companies someone is handing over to this person (matched by their verified email).
-  const offers = ((await supabase.rpc("my_company_transfers", {})).data ?? []) as { id: string; company_name: string; from_email: string | null; keep_sender_access: boolean }[];
+  const offers = (transfers.data ?? []) as { id: string; company_name: string; from_email: string | null; keep_sender_access: boolean }[];
 
   return (
     <div className="space-y-4">

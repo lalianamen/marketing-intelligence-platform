@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import type { Queryable } from "../db";
 import type { Warehouse, WarehouseProvider } from "./types";
 
@@ -6,12 +7,22 @@ import type { Warehouse, WarehouseProvider } from "./types";
 // (a job is created, then polled). The numbers only change when new data is loaded, so reads are
 // remembered per company under a "data version": the time of the company's last finished load and
 // the state of its connections. A new load, a disconnect or a data delete changes the version, and
-// the next page view reads fresh numbers. Kept in the server instance's memory (a warm instance
-// answers repeat views at once), small, and dropped after a while as a safety net.
+// the next page view reads fresh numbers. Kept in two places: the server instance's memory (a warm
+// instance answers at once) and Next's data cache, shared by all instances and kept between
+// deployments. The second one matters most: with few visitors nearly every visit meets a fresh
+// instance with an empty memory. Both are dropped after a while as a safety net.
 
 const READS = new Set(["queryDaily", "queryCampaigns", "rawValues", "rawDailySum", "rawGroupSums", "queryRawPage"]);
 const MAX_ENTRIES = 400;
 const TTL_MS = 30 * 60 * 1000;
+const SHARED_TTL_S = 24 * 60 * 60;
+
+/** Keeps an answer outside this server instance. The key names the company and its data version. */
+export type SharedCache = (key: string, load: () => Promise<unknown>) => Promise<unknown>;
+
+// JSON turns a missing answer into nothing at all, so the value travels in a wrapper.
+const nextDataCache: SharedCache = async (key, load) =>
+  (await unstable_cache(async () => ({ value: await load() }), ["warehouse-read", key], { revalidate: SHARED_TTL_S })()).value;
 
 const store = new Map<string, { at: number; value: Promise<unknown> }>();
 
@@ -46,12 +57,16 @@ export async function companyDataVersion(db: Queryable, companyId: string): Prom
 }
 
 /** The same warehouse, with its read methods remembered under the given company data version. */
-export function withReadCache(wh: Warehouse, scope: string): Warehouse {
+export function withReadCache(wh: Warehouse, scope: string, shared?: SharedCache): Warehouse {
   return new Proxy(wh, {
     get(target, prop, receiver) {
       const orig = Reflect.get(target, prop, receiver);
       if (typeof prop !== "string" || !READS.has(prop) || typeof orig !== "function") return orig;
-      return (...args: unknown[]) => remember(`${scope}\u001f${prop}\u001f${JSON.stringify(args)}`, () => (orig as (...a: unknown[]) => Promise<unknown>).apply(target, args));
+      return (...args: unknown[]) => {
+        const key = `${scope}\u001f${prop}\u001f${JSON.stringify(args)}`;
+        const read = () => (orig as (...a: unknown[]) => Promise<unknown>).apply(target, args);
+        return remember(key, () => (shared ? shared(key, read) : read()));
+      };
     },
   });
 }
@@ -64,7 +79,7 @@ export async function cachedWarehouseFor(
 ): Promise<(p: WarehouseProvider) => Promise<Warehouse>> {
   const version = await companyDataVersion(db, companyId);
   const scope = `${companyId}\u001f${version}`;
-  return async (p) => withReadCache(await getWarehouse(p), scope);
+  return async (p) => withReadCache(await getWarehouse(p), scope, nextDataCache);
 }
 
 export function clearReadCache(): void {

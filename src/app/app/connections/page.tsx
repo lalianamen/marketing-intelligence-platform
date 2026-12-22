@@ -26,16 +26,20 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const canManage = ctx.access === "manage";
   const { supabase } = await getUser();
   const company = ctx.company;
-  const space = (await dataSpaceStatus(supabase, [company.id]))[company.id]!;
-  const { connections, runs, issues } = await loadConnections(supabase, company.id);
+  const [spaces, { connections, runs, issues }, checks, hints] = await Promise.all([
+    dataSpaceStatus(supabase, [company.id]),
+    loadConnections(supabase, company.id),
+    loadChecks(getPool(), company.id),
+    // Only the owner/admin of the company's workspace gets rows here (checked in the database).
+    supabase.rpc("company_transfer_hints", { p_company_id: company.id }),
+  ]);
+  const space = spaces[company.id]!;
   const running = runs.some((r) => r.status === "queued" || r.status === "running");
   const lastRun = new Map<string, SyncRunRow>();
   for (const r of runs) if (!lastRun.has(r.connection_id) && r.status !== "cancelled") lastRun.set(r.connection_id, r);
   const positions = await queuePositions(getPool(), [...lastRun.values()].filter((r) => r.status === "queued").map((r) => r.id));
-  const checks = await loadChecks(getPool(), company.id);
   const bingOAuth = bingOAuthConfigured(loadConfig());
-  // Only the owner/admin of the company's workspace gets rows here (checked in the database).
-  const transferHints = ((await supabase.rpc("company_transfer_hints", { p_company_id: company.id })).data ?? []) as TransferHint[];
+  const transferHints = (hints.data ?? []) as TransferHint[];
 
   return (
     <div className="space-y-6">

@@ -1,4 +1,5 @@
 import { tk } from "@/lib/i18n";
+import { AppLink } from "@/components/AppLink";
 import { getT } from "@/server/i18n";
 
 // Page header for the Media library. section: shows the two inner tabs Content · Connectors.
@@ -25,7 +26,7 @@ export async function StudioHeader({
       {section && (
         <nav className="flex gap-1 border-b border-gray-200" aria-label={t("Media library")}>
           {SECTIONS.map((s) => (
-            <a
+            <AppLink
               key={s.key}
               href={s.href}
               data-testid={`studio-section-${s.key}`}
@@ -33,15 +34,15 @@ export async function StudioHeader({
               className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${s.key === section ? "border-brand-600 text-brand-700" : "border-transparent text-gray-600 hover:text-gray-900"}`}
             >
               {t(s.label)}
-            </a>
+            </AppLink>
           ))}
         </nav>
       )}
       <div className="space-y-1">
       {back && (
-        <a href={back.href} className="text-sm text-brand-700 hover:underline">
+        <AppLink href={back.href} className="text-sm text-brand-700 hover:underline">
           ← {t(back.label)}
-        </a>
+        </AppLink>
       )}
       <h1 className="text-2xl font-semibold">{title}</h1>
       {subtitle && <p className="text-sm text-gray-600">{subtitle}</p>}

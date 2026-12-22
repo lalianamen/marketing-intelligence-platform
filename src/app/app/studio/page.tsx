@@ -27,8 +27,13 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
   const where = (sp.where ?? "").trim().slice(0, 120);
   const kind = sp.kind === "image" || sp.kind === "video" ? sp.kind : null;
   const media = kind ? all.filter((m) => m.kind === kind) : all;
-  const urls = ready ? await signedDownloadUrls(media.map((m) => m.storage_path)).catch(() => new Map<string, string>()) : new Map<string, string>();
-  const [posts, campaigns] = ready ? await Promise.all([listPosts(getPool(), ctx.company.id), listCampaigns(getPool(), ctx.company.id)]) : [[], []];
+  const [urls, posts, campaigns] = ready
+    ? await Promise.all([
+        signedDownloadUrls(media.map((m) => m.storage_path)).catch(() => new Map<string, string>()),
+        listPosts(getPool(), ctx.company.id),
+        listCampaigns(getPool(), ctx.company.id),
+      ])
+    : [new Map<string, string>(), [], []];
   // Where each file already is: platforms it was posted to, and its ads (running or not).
   const placed = (id: string) => {
     const where = new Set<string>();

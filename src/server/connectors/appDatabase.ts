@@ -429,7 +429,10 @@ export async function loadFunnel(
   args: { from: string; to: string; timezone: string; stages: FunnelStage[]; excludeTesters: boolean; ownHost?: string | null },
   factory?: ClientFactory,
 ): Promise<FunnelResult> {
-  const stageMap = args.stages.flatMap((s, i) => s.events.map((event) => ({ ord: i, event })));
+  // One pass over the visits, no joins between per-person results: Postgres cannot guess how many
+  // people the period has, picked nested loops and compared every person with every visit
+  // (20 s on 33,000 visits, over the reader's 20 s limit). First time each stage was reached:
+  const stageHits = args.stages.map((_, i) => `'${i}', min(at) filter (where event = any($${i + 5}::text[]))`).join(", ");
   const from = zonedTimeToUtc(args.from, "00:00", args.timezone).toISOString();
   const to = zonedTimeToUtc(addDays(args.to, 1), "00:00", args.timezone).toISOString();
   const own = (args.ownHost ?? "").toLowerCase().replace(/^www\./, "");
@@ -452,36 +455,23 @@ export async function loadFunnel(
                from ${SCHEMA}.page_views p left join idmap i on i.device_id = p.device_id
               where p.person_id is not null or p.device_id is not null
            ),
-           testers as (select person_id::text as pid from ${SCHEMA}.people where $4 and is_tester),
-           cohort as (
-             select who, min(at) as first_at from touch group by who
+           testers as (select person_id::text as pid from ${SCHEMA}.people where $3 and is_tester),
+           person as (
+             select who, min(at) as first_at, max(at) as last_at,
+                    jsonb_build_object(${stageHits}) as hits,
+                    sum(amount) as revenue, max(currency) filter (where amount is not null) as currency,
+                    array_agg(array[ref_host, src] order by at) filter (
+                      where (ref_host is not null and ref_host not in ('direct', 'checkout.stripe.com', 'billing.stripe.com', $4)) or src is not null
+                    ) as came,
+                    array_agg(path order by at) filter (where event = '${PAGE_VIEW}' and path is not null) as pages,
+                    array_agg(array[event, path] order by at desc) as recent
+               from touch group by who
              having min(at) >= $1 and min(at) < $2 and who not in (select pid from testers)
-           ),
-           stage_map as (select (x->>'ord')::int as ord, x->>'event' as event from jsonb_array_elements($3::jsonb) x),
-           hits as (
-             select h.who, jsonb_object_agg(h.ord::text, h.at) as hits
-               from (select t.who, m.ord, min(t.at) as at from touch t join stage_map m on m.event = t.event join cohort using (who) group by 1, 2) h
-              group by h.who
-           ),
-           money as (select t.who, sum(t.amount) as revenue, max(t.currency) as currency from touch t join cohort using (who) where t.amount is not null group by t.who),
-           src as (
-             select distinct on (t.who) t.who, t.ref_host, t.src from touch t join cohort using (who)
-              where (t.ref_host is not null and t.ref_host not in ('direct', 'checkout.stripe.com', 'billing.stripe.com', $5)) or t.src is not null
-              order by t.who, t.at
-           ),
-           land as (
-             select distinct on (t.who) t.who, t.path as landing from touch t join cohort using (who)
-              where t.event = '${PAGE_VIEW}' and t.path is not null order by t.who, t.at
-           ),
-           last as (
-             select distinct on (t.who) t.who, t.at as last_at, t.event as last_event, t.path as last_path from touch t join cohort using (who)
-              order by t.who, t.at desc
            )
-           select c.who, c.first_at, s.ref_host, s.src, h.hits, m.revenue::text as revenue, m.currency,
-                  l.landing, x.last_at, x.last_event, x.last_path
-             from cohort c left join src s using (who) left join hits h using (who) left join money m using (who)
-             left join land l using (who) left join last x using (who)`,
-          [from, to, JSON.stringify(stageMap), args.excludeTesters, own || "-"],
+           select who, first_at, came[1][1] as ref_host, came[1][2] as src, hits, revenue::text as revenue, currency,
+                  pages[1] as landing, last_at, recent[1][1] as last_event, recent[1][2] as last_path
+             from person`,
+          [from, to, args.excludeTesters, own || "-", ...args.stages.map((x) => x.events)],
         )
       ).rows,
     factory,

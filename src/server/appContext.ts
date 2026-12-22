@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { profileOf } from "@/server/userPrefs";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -48,19 +49,36 @@ export function parsePreview(raw: string | undefined, companyId: string): TabKey
  * Resolves the signed-in user's workspace and selected company. All reads go
  * through the RLS-scoped client: a forged company id in the cookie or URL is
  * simply not found among the user's companies.
+ *
+ * Remembered for one page render: the layout and the page ask for the same thing.
  */
-export async function getAppContext(companyParam?: string | null): Promise<AppContext> {
+export const getAppContext = cache(async (): Promise<AppContext> => {
   const { supabase, user } = await getUser();
   if (!user) redirect("/login");
   if (!user.email_confirmed_at) redirect("/check-email");
 
   // Idempotent onboarding: creates the workspace on first verified visit.
-  const boot = await supabase.rpc("bootstrap_workspace", {});
-  if (boot.error) throw new Error("Could not prepare your workspace. Please try again.");
   // People invited to companies of another workspace get that access once their email is verified.
-  await supabase.rpc("accept_my_invitations", {});
-
-  const { data: memberships } = await supabase.from("workspace_members").select("role, workspaces(id, name)");
+  // All four go out together (each is a trip to the database); the lists are read again only in the
+  // rare case that the first two changed something.
+  // Each read carries its own abort signal: without one, React answers a repeated GET of the same
+  // render with the first response, and the second reading would not see the new workspace.
+  const readLists = () => {
+    const { signal } = new AbortController();
+    return Promise.all([
+      supabase.from("workspace_members").select("role, workspaces(id, name)").abortSignal(signal),
+      supabase
+        .from("companies")
+        .select("id, name, timezone, workspace_id, website, industry, country, business_type")
+        .eq("status", "active")
+        .order("created_at")
+        .abortSignal(signal),
+    ]);
+  };
+  const [boot, accepted, firstLists] = await Promise.all([supabase.rpc("bootstrap_workspace", {}), supabase.rpc("accept_my_invitations", {}), readLists()]);
+  if (boot.error) throw new Error("Could not prepare your workspace. Please try again.");
+  const hasOwn = (firstLists[0].data ?? []).some((m) => (m.workspaces as unknown as { id: string } | null)?.id === boot.data);
+  const [{ data: memberships }, { data: companies }] = hasOwn && !accepted.data ? firstLists : await readLists();
   const workspaces = (memberships ?? [])
     .map((m) => {
       const w = m.workspaces as unknown as { id: string; name: string } | null;
@@ -70,14 +88,9 @@ export async function getAppContext(companyParam?: string | null): Promise<AppCo
   const workspace = workspaces.find((w) => w.id === boot.data) ?? workspaces[0];
   if (!workspace) throw new Error("No workspace available");
 
-  const { data: companies } = await supabase
-    .from("companies")
-    .select("id, name, timezone, workspace_id, website, industry, country, business_type")
-    .eq("status", "active")
-    .order("created_at");
   const list = (companies ?? []) as CompanySummary[];
   const store = await cookies();
-  const wanted = companyParam ?? store.get(COMPANY_COOKIE)?.value ?? null;
+  const wanted = store.get(COMPANY_COOKIE)?.value ?? null;
   // No silent fallback: the user picks a company on the Companies page and works inside it.
   const company = list.find((c) => c.id === wanted) ?? null;
   let access: AppContext["access"] = null;
@@ -103,7 +116,7 @@ export async function getAppContext(companyParam?: string | null): Promise<AppCo
     }
   }
   return { userId: user.id, email: user.email ?? "", profile: profileOf(user), workspaces, workspace, companies: list, company, access, tabs, preview };
-}
+});
 
 /**
  * For pages inside a company: without one, go to the Companies list; a tab this person may not
