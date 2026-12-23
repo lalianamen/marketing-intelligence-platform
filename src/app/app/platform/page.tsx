@@ -191,27 +191,35 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
         <Steps
           steps={[
             { text: <Rich text={t("Open Meta for Developers and press **Create app**. Name it, for example, after this platform.")} />, link: { href: "https://developers.facebook.com/apps/creation/", label: t("Create a Meta app") } },
-            { text: <Rich text={t("When asked what the app should do, choose **Other**, press Next, then choose the app type **Business**. (This type can post to Pages, Instagram and run ads with one sign-in.)")} /> },
+            { text: <Rich text={t("On the **Use cases** step tick three: **Measure ad performance data with Marketing API**, **Manage everything on your Page** and **Manage messaging and content on Instagram**.")} /> },
             { text: <Rich text={t("Pick your **business portfolio** (the one that owns your Page and ad account) and finish with **Create app**.")} /> },
             {
-              text: <Rich text={t("In the app’s left menu: **Add product** → **Facebook Login for Business** → **Settings**. Paste both addresses into **Valid OAuth Redirect URIs** and press Save changes.")} />,
+              text: <Rich text={t("In the app’s left menu: **Use cases** → **Customize** next to each one → **Permissions and features**. Press **Add** next to these:")} />,
               copy: [
-                { label: t("Ad Studio return address"), value: `${site}/api/studio/oauth/meta/callback` },
-                { label: t("Connectors return address (reports)"), value: `${site}/api/oauth/meta/callback` },
+                { label: t("Page: for reports"), value: "read_insights" },
+                { label: t("Page: for posting"), value: "pages_manage_posts" },
+                { label: t("Instagram: for reports"), value: "instagram_manage_insights" },
+                { label: t("Instagram: for posting"), value: "instagram_content_publish" },
               ],
             },
-            { text: <Rich text={t("Again **Add product** → **Marketing API** → Set up.")} /> },
             {
-              text: <Rich text={t("Open **App settings → Basic**. Fill in the fields below and press Save changes.")} />,
+              text: <Rich text={t("In the left menu: **Facebook Login for Business** → **Settings**. Paste this address into **Valid OAuth Redirect URIs** and press **Save changes**. It is the same one for reports and for posting.")} />,
+              copy: [{ label: t("Return address"), value: cfg.meta.redirectUri }],
+            },
+            {
+              text: <Rich text={t("Open **App settings → Basic**. Fill in the fields below, choose any **Category**, upload the icon and press Save changes.")} />,
               copy: [
                 { label: t("App domains"), value: domain },
                 { label: t("Privacy Policy URL"), value: `${site}/privacy` },
                 { label: t("Terms of Service URL"), value: `${site}/terms` },
+                { label: t("User data deletion (Data deletion instructions URL)"), value: `${site}/privacy` },
               ],
+              link: { href: "/icons/icon-512.png", label: t("Open the icon to save it") },
             },
             { text: <Rich text={t("On the same page copy **App ID** and **App Secret** (press Show) into the form below and press **Save and check**.")} /> },
+            { text: <Rich text={t("In the left menu open **Publish** and press **Publish**. Important: while the app is **Unpublished**, only you see the posts made from here; other people do not.")} /> },
             {
-              text: <Rich text={t("Done. While the app is in **Development** mode only people with a role in the app (you) can connect, which is enough for your own Pages. To let other businesses connect, switch the app to **Live** after Meta’s Business Verification and App Review of the permissions. For reports: ads_read, read_insights, pages_show_list, pages_read_engagement, instagram_basic, instagram_manage_insights, business_management. For posting and ads also: pages_manage_posts, instagram_content_publish, ads_management.")} />,
+              text: <Rich text={t("Done for your own Pages. To let other businesses connect, Meta must check your company (Business Verification) and the permissions (App Review): ads_read, read_insights, pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_manage_insights, instagram_content_publish, business_management, and ads_management for running ads.")} />,
               link: { href: "https://developers.facebook.com/docs/resp-plat-initiatives/individual-processes/app-review", label: t("About App Review") },
             },
           ]}

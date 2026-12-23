@@ -106,7 +106,7 @@ export function MediaUploader({ maxMb }: { maxMb: number }) {
         className={`rounded-xl border-2 border-dashed p-6 text-center ${over ? "border-brand-500 bg-brand-50" : "border-gray-300 bg-white"}`}
       >
         <p className="text-sm text-gray-700">{t("Drop pictures and videos here")}</p>
-        <p className="mt-1 text-xs text-gray-500">{t("JPG, PNG, MP4, MOV · up to {n} MB each. Instagram takes JPG pictures only.", { n: maxMb })}</p>
+        <p className="mt-1 text-xs text-gray-500">{t("JPG, PNG, MP4, MOV · up to {n} MB each. Pictures are prepared for Instagram by themselves.", { n: maxMb })}</p>
         <button
           type="button"
           disabled={busy}

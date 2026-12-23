@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { packFor } from "@/lib/packs";
 import { getCompanyContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
-import { loadConfig, studioStorageConfigured } from "@/server/config";
+import { studioProviders, studioStorageConfigured } from "@/server/config";
+import { loadConfigWithKeys } from "@/server/platformKeys";
 import { listCampaigns, listMedia, listPosts } from "@/server/studio/data";
 import { listStudioAccounts } from "@/server/studio/accounts";
 import { signedDownloadUrls } from "@/server/studio/storage";
@@ -34,12 +35,12 @@ const pick = "flex items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1";
 
 // Media library → one file → Place: tick the pages to post on and the ad accounts to advertise on,
 // set the budget and dates, press one button. Below: everywhere this file is already placed.
-export default async function PlaceMediaPage({ searchParams }: { searchParams: Promise<{ media?: string; error?: string; posted?: string; ads?: string; switched?: string; where?: string }> }) {
+export default async function PlaceMediaPage({ searchParams }: { searchParams: Promise<{ media?: string; error?: string; posted?: string; ads?: string; switched?: string; where?: string; connected?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("studio");
   const db = getPool();
-  const cfg = loadConfig();
+  const cfg = await loadConfigWithKeys();
   if (!studioStorageConfigured(cfg) || !sp.media || !UUID.test(sp.media)) redirect("/app/studio");
   const [media, accounts, posts, campaigns] = await Promise.all([listMedia(db, ctx.company.id), listStudioAccounts(db, ctx.company.id), listPosts(db, ctx.company.id), listCampaigns(db, ctx.company.id)]);
   const file = media.find((m) => m.id === sp.media);
@@ -56,6 +57,8 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
   const today = localDate(new Date(), ctx.company.timezone);
   const hasYouTube = publish.some((a) => a.platform === "youtube");
   const hasGoogleAds = ads.some((a) => a.platform === "google_ads");
+  // Facebook/Instagram not connected for posting yet: offer it right here and come back to this file.
+  const offerMeta = studioProviders(cfg).meta && !publish.some((a) => a.platform === "facebook_page" || a.platform === "instagram");
   const adPlatforms = [...new Set(ads.map((a) => a.platform))] as ("meta_ads" | "tiktok_ads" | "google_ads")[];
   const notes = [...new Set(accounts.map((a) => a.platform))].filter((p) => PLATFORMS[p].note);
   const playlists = await youtubePlaylists(db, ctx.company.id, publish.filter((a) => a.platform === "youtube" && a.status === "connected").map((a) => a.id));
@@ -69,6 +72,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
       <PageHelp id="place" t={t} />
       <AutoRefresh active={busy} everyMs={15000} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
+      {sp.connected && <Notice tone="green">{t("Connected. Tick where to publish and press the button below.")}</Notice>}
       {sp.posted === "now" && <Notice tone="green">{t("Publishing has started. Each platform's result shows below in a minute or two (videos can take longer).")}</Notice>}
       {sp.posted === "later" && <Notice tone="green">{t("Scheduled. It will be published at the chosen time; you can cancel it until then.")}</Notice>}
       {sp.ads && <Notice tone="green">{t("Ad campaigns are being built, switched off: {n}. When one shows \"Ready, switched off\", check it and press Switch on.", { n: sp.ads })}</Notice>}
@@ -90,6 +94,15 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
             <input type="hidden" name="media" value={file!.id} />
 
             <Card title={<span className="flex items-center gap-2">{t("Publish")} <Hint text={t("A regular post on your page. Free. Mostly your followers see it.")} /></span>}>
+              {offerMeta && (
+                <a
+                  href={`/api/studio/oauth/meta/start?company=${ctx.company.id}&media=${file!.id}`}
+                  className="mb-4 inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+                  data-testid="place-connect-meta"
+                >
+                  {t("Connect Facebook and Instagram")}
+                </a>
+              )}
               {publish.length === 0 ? (
                 <p className="text-sm text-gray-600">
                   <Rich text={t("No pages connected yet. [Connect Facebook, Instagram, TikTok or YouTube](/app/studio/channels).")} />

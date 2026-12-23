@@ -85,6 +85,8 @@ export interface DiscoveredStudioAccount {
   details: Record<string, unknown>;
   /** The token stored for this account (page token, user token or refresh token). */
   token: string;
+  /** When the sign-in stops by itself (null or absent: Meta/Google gave no end date). */
+  signInExpiresAt?: string | null;
 }
 
 /** Turning a built campaign on or off on the platform. */

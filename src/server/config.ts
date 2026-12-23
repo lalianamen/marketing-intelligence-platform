@@ -58,9 +58,8 @@ export interface ServerConfig {
     clientSecret: string | undefined;
     redirectUri: string;
   };
-  /** Ad Studio: publishing accounts and ad accounts (own sign-in addresses, so data connections stay as they are). */
+  /** Ad Studio: publishing accounts and ad accounts. Facebook uses the same return address as the reports (`meta.redirectUri`). */
   studio: {
-    metaRedirectUri: string;
     googleRedirectUri: string;
     /** TikTok Login Kit + Content Posting API (developers.tiktok.com app). */
     tiktok: { clientKey: string | undefined; clientSecret: string | undefined; redirectUri: string; audited: boolean };
@@ -140,7 +139,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       redirectUri: env.SUPABASE_OAUTH_REDIRECT_URI ?? `${appUrl}/api/oauth/supabase/callback`,
     },
     studio: {
-      metaRedirectUri: env.STUDIO_META_REDIRECT_URI ?? `${appUrl}/api/studio/oauth/meta/callback`,
       googleRedirectUri: env.STUDIO_GOOGLE_REDIRECT_URI ?? `${appUrl}/api/studio/oauth/google/callback`,
       tiktok: {
         clientKey: env.TIKTOK_CLIENT_KEY || undefined,

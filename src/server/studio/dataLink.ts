@@ -4,19 +4,21 @@ import { withTransaction, type Queryable } from "../db";
 import { createLiveConnection, type LiveProvider } from "../oauth/connect";
 import { updateSchedule } from "../connections/manage";
 import { redact } from "../crypto";
-import { META_SCOPE } from "../connectors/meta";
+import { META_REPORT_SCOPES } from "../connectors/meta";
 import { GOOGLE_ADS_SCOPE } from "../connectors/google";
 import { historyWindow } from "@/lib/studio/history";
 import type { DiscoveredStudioAccount } from "./types";
 
-// One sign-in, two uses: an ad account connected for publishing/ads in the Media library also
-// becomes a data connector (spend, impressions, clicks, results → Analytics and the Dashboard),
+// One sign-in, two uses: an ad account, Facebook Page or Instagram connected in the Media library also
+// becomes a data connector (spend, clicks, results, followers → Analytics and the Dashboard),
 // with the same sign-in. New ones start loading at once: daily updates on, last 90 days.
 
 /** Which studio accounts also feed Analytics, and as which data connector. */
-export const DATA_PROVIDER: Partial<Record<DiscoveredStudioAccount["platform"], { provider: LiveProvider; scope: string }>> = {
-  meta_ads: { provider: "meta_ads", scope: META_SCOPE },
-  google_ads: { provider: "google_ads", scope: GOOGLE_ADS_SCOPE },
+export const DATA_PROVIDER: Partial<Record<DiscoveredStudioAccount["platform"], { provider: LiveProvider; scopes: string[] }>> = {
+  meta_ads: { provider: "meta_ads", scopes: META_REPORT_SCOPES },
+  facebook_page: { provider: "facebook_page", scopes: META_REPORT_SCOPES },
+  instagram: { provider: "instagram", scopes: META_REPORT_SCOPES },
+  google_ads: { provider: "google_ads", scopes: [GOOGLE_ADS_SCOPE] },
 };
 
 /** A connector that needs no choices: daily updates on, last 90 days loading. Already loading: nothing to do. */
@@ -53,9 +55,9 @@ export async function linkStudioDataSources(args: {
           companyId: args.companyId,
           userId: args.userId,
           provider: map.provider,
-          account: { id: a.external_id, name: a.name, group: null },
+          account: { id: a.external_id, name: a.name, group: null, ...(a.signInExpiresAt ? { signInExpiresAt: a.signInExpiresAt } : {}) },
           refreshToken: a.token,
-          scopes: [map.scope],
+          scopes: map.scopes,
           encryptionKey: args.encryptionKey,
         }),
       );

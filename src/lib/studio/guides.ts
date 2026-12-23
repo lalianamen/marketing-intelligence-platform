@@ -1,5 +1,9 @@
 // Ad Studio setup guides: what is still missing after a sign-in, so the person lands on the right step.
 
+/** The library file a sign-in was started from (its id), so the person returns to it. */
+export const BACK_COOKIE = "mip_studio_back";
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export type MetaMissing = "page" | "instagram" | null;
 
 /** After a Facebook sign-in: no Page at all → "page"; Pages but no linked Instagram → "instagram". */

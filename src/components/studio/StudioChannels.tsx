@@ -28,8 +28,8 @@ const CONNECT: {
 }[] = [
   {
     provider: "meta", key: "meta", anchor: "meta", title: tk("Facebook and Instagram"),
-    brings: tk("Post to your Facebook Pages and Instagram, and run Meta ads."),
-    how: tk("Have a Facebook Page? Press Connect, sign in and tick the Page, Instagram and ad account. Starting from zero? Press Create new: a step-by-step guide shows the account, business portfolio, Page and Instagram, with a button for each."),
+    brings: tk("Post pictures and videos to your Facebook Page and Instagram. The same sign-in also fills the reports."),
+    how: tk("Have a Facebook Page? Press Connect, sign in, tick the Page and Instagram and leave every switch on. Starting from zero? Press Create new: a step-by-step guide shows the account, business portfolio, Page and Instagram, with a button for each."),
     need: tk("Instagram must be a Business or Creator account linked to your Facebook Page (Instagram app → Settings → Account type)."),
     have: tk("I have a Page: Connect"),
     create: { href: "/app/studio/channels/meta", label: tk("Create new: step by step") },
@@ -134,6 +134,11 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
                       </a>
                     )}
                     </div>
+                    {c.provider === "meta" && connectedOf("meta").length > 0 && !accounts.some((a) => a.platform === "meta_ads") && (
+                      <a href={`/api/studio/oauth/meta/start?company=${ctx.company.id}&ads=1`} className="inline-block text-xs font-medium text-brand-700 underline" data-testid="meta-allow-ads">
+                        {t("Also allow running Meta ads from here")}
+                      </a>
+                    )}
                     {connectedOf(c.provider).length > 0 && (
                       <p className="text-xs text-green-800" data-testid={`connected-${c.provider}`}>
                         <b>{t("Connected:")}</b> {connectedOf(c.provider).map((a) => a.name).join(", ")}.{" "}
