@@ -8,9 +8,9 @@ import { decryptSecret, redact, sha256Hex } from "@/server/crypto";
 import { exchangeCode, listAdsCustomers } from "@/server/connectors/google";
 import { saveDiscoveredAccounts } from "@/server/studio/accounts";
 import { startYouTubeWait } from "@/server/studio/youtubeWait";
-import { metaMissing } from "@/lib/studio/guides";
+import { BACK_COOKIE, metaMissing, UUID } from "@/lib/studio/guides";
 import { linkStudioDataSources } from "@/server/studio/dataLink";
-import { discoverMetaAccounts, exchangeMetaStudioCode } from "@/server/studio/meta";
+import { discoverMetaAccounts, exchangeMetaStudioCode, grantedMetaPermissions, splitByPermission } from "@/server/studio/meta";
 import { discoverTikTokAccount, exchangeTikTokCode } from "@/server/studio/tiktok";
 import { discoverTikTokAdAccounts, exchangeTikTokAdsCode } from "@/server/studio/tiktokAds";
 import { ADS_SCOPE, discoverYouTubeChannels } from "@/server/studio/google";
@@ -50,10 +50,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if ((await getCompanyAccess(db, user.id, st.company_id)) !== "manage") return back({ error: "Not found, or you do not have access." });
 
   let found: DiscoveredStudioAccount[] = [];
+  // Facebook: what can be read may be more than what can be posted to (the person can untick permissions).
+  let data: DiscoveredStudioAccount[] | null = null;
+  let refused: "facebook_page" | "instagram" | null = null;
+  let shared: DiscoveredStudioAccount[] = [];
   try {
     if (provider === "meta" && ready.meta) {
-      const app = { appId: cfg.meta.appId!, appSecret: cfg.meta.appSecret!, apiVersion: cfg.meta.apiVersion, redirectUri: cfg.studio.metaRedirectUri };
-      found = await discoverMetaAccounts(fetch, app, await exchangeMetaStudioCode(fetch, app, code));
+      const app = { appId: cfg.meta.appId!, appSecret: cfg.meta.appSecret!, apiVersion: cfg.meta.apiVersion, redirectUri: cfg.meta.redirectUri };
+      const signIn = await exchangeMetaStudioCode(fetch, app, code);
+      const [all, granted] = await Promise.all([discoverMetaAccounts(fetch, app, signIn.token, signIn.expiresAt), grantedMetaPermissions(fetch, app, signIn.token)]);
+      shared = all;
+      ({ publish: found, data, refused } = splitByPermission(all, granted));
     } else if (provider === "tiktok" && ready.tiktok) {
       const t = cfg.studio.tiktok;
       const app = { clientKey: t.clientKey!, clientSecret: t.clientSecret!, redirectUri: t.redirectUri, audited: t.audited };
@@ -91,24 +98,37 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return back({ error: `The platform did not accept the sign-in${e.message ? `: ${redact(String(e.message)).slice(0, 200)}` : ""}. Please try again.` });
   }
   // Facebook: no Page shared → open the step-by-step guide at the Page step.
-  if (provider === "meta" && found.length === 0) return NextResponse.redirect(new URL("/app/studio/channels/meta?missing=page", cfg.appUrl));
-  if (found.length === 0) {
+  if (provider === "meta" && shared.length === 0) return NextResponse.redirect(new URL("/app/studio/channels/meta?missing=page", cfg.appUrl));
+  if (provider !== "meta" && found.length === 0) {
     const hint = {
-      meta: "No Facebook Page or ad account was shared. Connect again and tick your Page, Instagram account and ad account.",
       google: "This Google account has no YouTube channel. Create one on youtube.com, or sign in with the account that owns the channel.",
       tiktok: "TikTok did not return the account.",
       tiktok_ads: "No TikTok ad account was shared. Connect again and choose your ad account.",
-    }[provider as "meta"];
+    }[provider as "google"];
     return back({ error: hint });
   }
   const n = await saveDiscoveredAccounts(db, cfg.tokenEncryptionKey!, { workspaceId: st.workspace_id, companyId: st.company_id, userId: user.id }, found);
   // The same sign-in also feeds the ad numbers into Analytics (no second connect).
-  await linkStudioDataSources({ db, supabase, encryptionKey: cfg.tokenEncryptionKey!, userId: user.id, workspaceId: st.workspace_id, companyId: st.company_id, found });
+  await linkStudioDataSources({ db, supabase, encryptionKey: cfg.tokenEncryptionKey!, userId: user.id, workspaceId: st.workspace_id, companyId: st.company_id, found: data ?? found });
   if (provider === "meta") {
     // Ad accounts alone, or Pages without Instagram: save them, then point at the missing step.
-    const missing = metaMissing(found);
+    const missing = metaMissing(shared);
+    if (refused) {
+      return back({
+        ...(found.length ? { connected: String(n) } : {}),
+        error: refused === "facebook_page"
+          ? "Facebook did not give permission to post to your Page. Press Connect again and leave every switch on."
+          : "Facebook did not give permission to post to Instagram. Press Connect again and leave every switch on.",
+      });
+    }
     if (missing === "page") return NextResponse.redirect(new URL("/app/studio/channels/meta?missing=page", cfg.appUrl));
     if (missing === "instagram") return back({ connected: String(n), missing: "instagram" });
+  }
+  const media = request.cookies.get(BACK_COOKIE)?.value ?? "";
+  if (UUID.test(media)) {
+    const res = NextResponse.redirect(new URL(`/app/studio/place?media=${media}&connected=${n}`, cfg.appUrl));
+    res.cookies.delete({ name: BACK_COOKIE, path: "/api/studio/oauth" });
+    return res;
   }
   return back({ connected: String(n) });
 }

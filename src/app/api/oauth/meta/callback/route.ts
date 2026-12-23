@@ -20,8 +20,13 @@ export async function GET(request: NextRequest) {
   if (!metaOAuthConfigured(cfg)) return back("Facebook connections are not configured.");
   const { user } = await getUser();
   if (!user) return NextResponse.redirect(new URL("/login", cfg.appUrl));
-  if (url.searchParams.get("error")) return back("Facebook sign-in was cancelled or denied.");
   const state = url.searchParams.get("state") ?? "";
+  // The Media library's sign-in returns to this same address (one address in the Meta app for both).
+  if (state) {
+    const studio = await getPool().query("select 1 from public.studio_oauth_states where state_hash = $1 and provider = 'meta' and user_id = $2", [sha256Hex(state), user.id]);
+    if (studio.rowCount) return NextResponse.redirect(new URL(`/api/studio/oauth/meta/callback${url.search}`, cfg.appUrl));
+  }
+  if (url.searchParams.get("error")) return back("Facebook sign-in was cancelled or denied.");
   const code = url.searchParams.get("code") ?? "";
   if (!state || !code) return back("Invalid response from Facebook.");
 

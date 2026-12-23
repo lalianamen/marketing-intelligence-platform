@@ -3,14 +3,16 @@ import { DEFAULT_TARGETING } from "@/lib/studio/targeting";
 import { describe, expect, it, vi } from "vitest";
 import { mediaProblem } from "@/lib/studio/platforms";
 import { fileLink, fileLinkToken, verifyFileLinkToken } from "@/server/studio/fileLink";
-import { buildMetaCampaign, discoverMetaAccounts, metaStudioDialogUrl, minorUnits, publishFacebookPage, publishInstagram, switchMetaCampaign } from "@/server/studio/meta";
+import { buildMetaCampaign, discoverMetaAccounts, exchangeMetaStudioCode, grantedMetaPermissions, metaStudioDialogUrl, minorUnits, publishFacebookPage, publishInstagram, splitByPermission, switchMetaCampaign } from "@/server/studio/meta";
 import { choosePrivacy, publishTikTok, tiktokChunks, tiktokDialogUrl } from "@/server/studio/tiktok";
+import sharp from "sharp";
+import { forInstagram } from "@/server/studio/pictures";
 import { buildTikTokCampaign, tiktokTime } from "@/server/studio/tiktokAds";
 import { buildGoogleCampaign, demandGenOperations, imageSlot, publishYouTube } from "@/server/studio/google";
 import type { CampaignJob, PublishJob, StudioMedia } from "@/server/studio/types";
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers });
-const APP = { appId: "123", appSecret: "app-secret", apiVersion: "v27.0", redirectUri: "https://app.example/api/studio/oauth/meta/callback" };
+const APP = { appId: "123", appSecret: "app-secret", apiVersion: "v27.0", redirectUri: "https://app.example/api/oauth/meta/callback" };
 const KEY = Buffer.alloc(32, 7).toString("base64");
 const img = (id = "11111111-1111-4111-8111-111111111111", over: Partial<StudioMedia> = {}): StudioMedia => ({
   id, kind: "image", mime: "image/jpeg", size_bytes: 1000, file_name: "a.jpg", storage_path: `c/${id}/a.jpg`, width: 1080, height: 1080, url: `https://app.example/f/${id}`, ...over,
@@ -50,12 +52,33 @@ describe("Ad Studio: public file links", () => {
 });
 
 describe("Ad Studio: Meta", () => {
-  it("asks for Page, Instagram and ads permissions", () => {
-    const u = new URL(metaStudioDialogUrl(APP, "st"));
-    expect(u.searchParams.get("scope")).toContain("pages_manage_posts");
-    expect(u.searchParams.get("scope")).toContain("instagram_content_publish");
-    expect(u.searchParams.get("scope")).toContain("ads_management");
-    expect(u.searchParams.get("redirect_uri")).toBe(APP.redirectUri);
+  it("asks to post and to read reports in one sign-in; ads only when asked", () => {
+    const scope = (ads?: boolean) => new URL(metaStudioDialogUrl(APP, "st", ads)).searchParams.get("scope")!.split(",");
+    expect(scope()).toEqual(expect.arrayContaining(["pages_manage_posts", "instagram_content_publish", "read_insights", "instagram_manage_insights", "ads_read"]));
+    expect(scope()).not.toContain("ads_management");
+    expect(scope(true)).toContain("ads_management");
+    expect(new URL(metaStudioDialogUrl(APP, "st")).searchParams.get("redirect_uri")).toBe(APP.redirectUri);
+  });
+
+  it("remembers when the sign-in ends", async () => {
+    const f = vi.fn().mockResolvedValueOnce(json({ access_token: "short" })).mockResolvedValueOnce(json({ access_token: "long", expires_in: 86400 }));
+    const r = await exchangeMetaStudioCode(f, APP, "code");
+    expect(r.token).toBe("long");
+    expect(new Date(r.expiresAt!).getTime()).toBeGreaterThan(Date.now() + 86000_000);
+  });
+
+  it("keeps for posting only what the person allowed posting to; the rest still feeds reports", async () => {
+    const f = vi.fn().mockResolvedValueOnce(json({ data: [
+      { permission: "pages_manage_posts", status: "granted" }, { permission: "instagram_content_publish", status: "declined" },
+      ...["instagram_basic", "instagram_manage_insights", "pages_read_engagement", "read_insights", "ads_read"].map((permission) => ({ permission, status: "granted" })),
+    ] }));
+    const granted = await grantedMetaPermissions(f, APP, "t");
+    const found = (["facebook_page", "instagram", "meta_ads"] as const).map((platform) => ({ platform, external_id: "1", name: "x", details: {}, token: "t" }));
+    const r = splitByPermission(found, granted);
+    expect(r.publish.map((a) => a.platform)).toEqual(["facebook_page"]);
+    expect(r.data.map((a) => a.platform)).toEqual(["facebook_page", "instagram", "meta_ads"]);
+    expect(r.refused).toBe("instagram");
+    expect(splitByPermission(found.slice(2), granted).refused).toBeNull();
   });
 
   it("finds Pages (with their own tokens), linked Instagram accounts and active ad accounts", async () => {
@@ -100,9 +123,32 @@ describe("Ad Studio: Meta", () => {
     expect(second).toMatchObject({ done: true, externalId: "m1", url: "https://instagram.com/p/x" });
   });
 
-  it("Instagram: says so when a picture is not JPEG", async () => {
+  it("Instagram: a picture of any format goes through our JPEG version", async () => {
     const ig = { id: "a", platform: "instagram" as const, external_id: "777", name: "@x", details: {}, token: "t" };
-    await expect(publishInstagram(APP, pub({ account: ig, media: [img(undefined, { mime: "image/png" })], fetch: vi.fn() }))).rejects.toThrow(/JPEG/);
+    const f = vi.fn().mockResolvedValueOnce(json({ id: "c1" })).mockResolvedValueOnce(json({ status_code: "IN_PROGRESS" }));
+    await publishInstagram(APP, pub({ account: ig, media: [img(undefined, { mime: "image/png" })], fetch: f }));
+    expect(body(f, 0).image_url).toBe(`${img().url}?for=instagram`);
+  });
+
+  it("Instagram pictures: JPEG, allowed shape, at most 1440 px wide; a good JPEG is left as it is", async () => {
+    const make = (width: number, height: number, png = true) => {
+      const s = sharp({ create: { width, height, channels: 4, background: { r: 200, g: 10, b: 10, alpha: 0.5 } } });
+      return (png ? s.png() : s.flatten().jpeg()).toBuffer();
+    };
+    for (const [w, h] of [[1080, 1920], [3000, 1000], [2000, 2000], [100, 100], [1001, 777]] as const) {
+      const m = await sharp(await forInstagram(await make(w, h))).metadata();
+      expect(m.format).toBe("jpeg");
+      expect(m.width! / m.height!).toBeGreaterThanOrEqual(0.8);
+      expect(m.width! / m.height!).toBeLessThanOrEqual(1.91);
+      expect(m.width).toBeGreaterThanOrEqual(320);
+      expect(m.width).toBeLessThanOrEqual(1440);
+    }
+    const good = await make(1080, 1080, false);
+    expect(await forInstagram(good)).toBe(good);
+    // A tall phone photo stored on its side is turned upright.
+    const side = await sharp(await make(1200, 1000, false)).withMetadata({ orientation: 6 }).toBuffer();
+    const m = await sharp(await forInstagram(side)).metadata();
+    expect([m.width, m.height]).toEqual([1000, 1200]);
   });
 
   const campaign = (over: Partial<CampaignJob["campaign"]> = {}): CampaignJob["campaign"] => ({

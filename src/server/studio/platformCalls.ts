@@ -11,7 +11,7 @@ import type { CampaignJob, CampaignSwitch, PublishJob, StepResult } from "./type
 
 function metaApp(cfg: ServerConfig): MetaApp {
   if (!cfg.meta.appId || !cfg.meta.appSecret) throw new StudioError("not_configured", "Meta is not set up on this server");
-  return { appId: cfg.meta.appId, appSecret: cfg.meta.appSecret, apiVersion: cfg.meta.apiVersion, redirectUri: cfg.studio.metaRedirectUri };
+  return { appId: cfg.meta.appId, appSecret: cfg.meta.appSecret, apiVersion: cfg.meta.apiVersion, redirectUri: cfg.meta.redirectUri };
 }
 
 function adsCfg(cfg: ServerConfig): GoogleAdsCfg {

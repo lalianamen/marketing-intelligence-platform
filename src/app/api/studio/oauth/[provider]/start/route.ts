@@ -11,6 +11,7 @@ import { metaStudioDialogUrl } from "@/server/studio/meta";
 import { tiktokDialogUrl } from "@/server/studio/tiktok";
 import { tiktokAdsDialogUrl } from "@/server/studio/tiktokAds";
 import { ADS_SCOPE, YOUTUBE_SCOPES } from "@/server/studio/google";
+import { BACK_COOKIE, UUID } from "@/lib/studio/guides";
 
 // Ad Studio sign-in: the platform's own screen (state bound to this person and company, 10 minutes).
 // Nobody types a password or key into the platform.
@@ -28,7 +29,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!on) return back("This platform is not set up on the server yet.");
   const { user } = await getUser();
   if (!user) return NextResponse.redirect(new URL("/login", cfg.appUrl));
-  const companyId = new URL(request.url).searchParams.get("company") ?? "";
+  const q = new URL(request.url).searchParams;
+  const companyId = q.get("company") ?? "";
   const db = getPool();
   let workspaceId: string;
   try {
@@ -49,7 +51,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   let target: string;
   if (provider === "meta") {
-    target = metaStudioDialogUrl({ appId: cfg.meta.appId!, appSecret: cfg.meta.appSecret!, apiVersion: cfg.meta.apiVersion, redirectUri: cfg.studio.metaRedirectUri }, state);
+    target = metaStudioDialogUrl({ appId: cfg.meta.appId!, appSecret: cfg.meta.appSecret!, apiVersion: cfg.meta.apiVersion, redirectUri: cfg.meta.redirectUri }, state, q.get("ads") === "1");
   } else if (provider === "tiktok") {
     const t = cfg.studio.tiktok;
     target = tiktokDialogUrl({ clientKey: t.clientKey!, clientSecret: t.clientSecret!, redirectUri: t.redirectUri, audited: t.audited }, state);
@@ -72,5 +74,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }).toString();
     target = u.toString();
   }
-  return NextResponse.redirect(target);
+  const res = NextResponse.redirect(target);
+  // Came from placing a file: after the sign-in the person returns to that file.
+  const media = q.get("media") ?? "";
+  if (UUID.test(media)) res.cookies.set(BACK_COOKIE, media, { httpOnly: true, secure: cfg.appUrl.startsWith("https:"), sameSite: "lax", maxAge: 600, path: "/api/studio/oauth" });
+  else res.cookies.delete({ name: BACK_COOKIE, path: "/api/studio/oauth" });
+  return res;
 }

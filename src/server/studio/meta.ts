@@ -1,26 +1,23 @@
 import { createHmac } from "node:crypto";
+import { META_REPORT_SCOPES } from "../connectors/meta";
 import { AREAS } from "../../lib/studio/platforms";
 import { LANGUAGES, metaPlacementFields, metaSchedule, type Targeting } from "../../lib/studio/targeting";
 import { errorMessage, requestJson, StudioError, type FetchLike } from "./http";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, StepResult, StudioMedia } from "./types";
 
 // Meta for Ad Studio: Facebook Pages and Instagram (posting) and ad accounts (campaigns).
-// Sign-in: Facebook Login with the permissions below (each one is shown to the person).
+// Sign-in: Facebook Login with the permissions below (each one is shown to the person). It returns to
+// the same address as the reports (/api/oauth/meta/callback), so the Meta app needs only one address.
 // Posting: Pages API (/photos, /videos, /feed) and Instagram Content Publishing (container →
 // wait until FINISHED → media_publish). Files are fetched by Meta from short-lived links.
 // Campaigns: campaign (budget, PAUSED) → ad set (place, dates, PAUSED) → creative → ad (PAUSED).
 // The person switches the campaign on in Ad Studio. Every call carries appsecret_proof.
 
-export const STUDIO_META_SCOPES = [
-  "pages_show_list",
-  "pages_read_engagement",
-  "pages_manage_posts",
-  "instagram_basic",
-  "instagram_content_publish",
-  "business_management",
-  "ads_management",
-  "ads_read",
-];
+/** Posting to Pages and Instagram, plus the reports: one sign-in covers both. */
+export const STUDIO_META_SCOPES = [...META_REPORT_SCOPES, "pages_manage_posts", "instagram_content_publish"];
+
+/** Asked separately ("allow ads too"): Facebook refuses the whole sign-in if the app lacks one asked permission. */
+export const STUDIO_META_ADS_SCOPE = "ads_management";
 
 export interface MetaApp {
   appId: string;
@@ -34,9 +31,17 @@ const host = (app: MetaApp) => {
   return `https://graph.facebook.com/${app.apiVersion}`;
 };
 
-export function metaStudioDialogUrl(app: MetaApp, state: string): string {
+export function metaStudioDialogUrl(app: MetaApp, state: string, ads = false): string {
   const u = new URL(`https://www.facebook.com/${app.apiVersion}/dialog/oauth`);
-  u.search = new URLSearchParams({ client_id: app.appId, redirect_uri: app.redirectUri, state, response_type: "code", scope: STUDIO_META_SCOPES.join(",") }).toString();
+  // rerequest: a permission the person unticked last time is offered again.
+  u.search = new URLSearchParams({
+    client_id: app.appId,
+    redirect_uri: app.redirectUri,
+    state,
+    response_type: "code",
+    auth_type: "rerequest",
+    scope: [...STUDIO_META_SCOPES, ...(ads ? [STUDIO_META_ADS_SCOPE] : [])].join(","),
+  }).toString();
   return u.toString();
 }
 
@@ -75,8 +80,8 @@ const post = (f: FetchLike, app: MetaApp, path: string, token: string, json: Rec
 
 const str = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
 
-/** Authorization code → long-lived user token. */
-export async function exchangeMetaStudioCode(f: FetchLike, app: MetaApp, code: string): Promise<string> {
+/** Authorization code → long-lived user token, and when it stops (null: Meta gave no end date). */
+export async function exchangeMetaStudioCode(f: FetchLike, app: MetaApp, code: string): Promise<{ token: string; expiresAt: string | null }> {
   const a = await requestJson(f, `${host(app)}/oauth/access_token?${new URLSearchParams({ client_id: app.appId, client_secret: app.appSecret, redirect_uri: app.redirectUri, code })}`, {}, metaStudioError);
   const short = str(a.access_token);
   if (!short) throw new StudioError("invalid", "meta: no access token in the answer");
@@ -86,14 +91,49 @@ export async function exchangeMetaStudioCode(f: FetchLike, app: MetaApp, code: s
     {},
     metaStudioError,
   );
-  return str(b.access_token) || short;
+  const got = str(b.access_token) ? b : a;
+  const ttl = Number(got.expires_in);
+  return { token: str(got.access_token), expiresAt: ttl > 0 ? new Date(Date.now() + ttl * 1000).toISOString() : null };
+}
+
+/** Permissions the person really allowed (Facebook lets them untick some). */
+export async function grantedMetaPermissions(f: FetchLike, app: MetaApp, userToken: string): Promise<Set<string>> {
+  const json = await get(f, app, "/me/permissions", userToken);
+  const list = (json.data as { permission?: string; status?: string }[] | undefined) ?? [];
+  return new Set(list.filter((p) => p.status === "granted" && p.permission).map((p) => p.permission!));
+}
+
+export interface MetaSplit {
+  /** Kept in the Media library: can really be posted to / advertised with. */
+  publish: DiscoveredStudioAccount[];
+  /** Feeds Analytics: can be read. */
+  data: DiscoveredStudioAccount[];
+  /** Pages or Instagram were shared, but posting to them was not allowed. */
+  refused: "facebook_page" | "instagram" | null;
+}
+
+/** Sorts what the sign-in found by what the person allowed doing with it. */
+export function splitByPermission(found: DiscoveredStudioAccount[], granted: Set<string>): MetaSplit {
+  const all = (...names: string[]) => names.every((n) => granted.has(n));
+  const canPublish: Partial<Record<DiscoveredStudioAccount["platform"], boolean>> = {
+    facebook_page: all("pages_manage_posts"),
+    instagram: all("instagram_basic", "instagram_content_publish"),
+    meta_ads: all(STUDIO_META_ADS_SCOPE),
+  };
+  const canRead: Partial<Record<DiscoveredStudioAccount["platform"], boolean>> = {
+    facebook_page: all("read_insights", "pages_read_engagement"),
+    instagram: all("instagram_basic", "instagram_manage_insights", "pages_read_engagement"),
+    meta_ads: all("ads_read"),
+  };
+  const refused = (["facebook_page", "instagram"] as const).find((p) => !canPublish[p] && found.some((a) => a.platform === p)) ?? null;
+  return { publish: found.filter((a) => canPublish[a.platform]), data: found.filter((a) => canRead[a.platform]), refused };
 }
 
 /**
  * Everything the person allowed: Pages (with their own Page tokens, which do not expire when made
  * from a long-lived user token), the Instagram accounts linked to them, and active ad accounts.
  */
-export async function discoverMetaAccounts(f: FetchLike, app: MetaApp, userToken: string): Promise<DiscoveredStudioAccount[]> {
+export async function discoverMetaAccounts(f: FetchLike, app: MetaApp, userToken: string, signInExpiresAt: string | null = null): Promise<DiscoveredStudioAccount[]> {
   const out: DiscoveredStudioAccount[] = [];
   let next: string | null = url(app, "/me/accounts", userToken, { fields: "id,name,access_token,instagram_business_account{id,username,name}", limit: "100" });
   const pages: { id: string; name: string }[] = [];
@@ -129,6 +169,7 @@ export async function discoverMetaAccounts(f: FetchLike, app: MetaApp, userToken
         // Ads show as a Facebook Page (and its Instagram, if linked): the first Page by default.
         details: { currency: str(a.currency) || null, timezone: str(a.timezone_name) || null, page_id: pages[0]?.id ?? null, page_name: pages[0]?.name ?? null, instagram_id: igForPage?.external_id ?? null },
         token: userToken,
+        signInExpiresAt,
       });
     }
     next = str((json.paging as Record<string, unknown> | undefined)?.next) || null;
@@ -178,10 +219,11 @@ async function igStatus(f: FetchLike, app: MetaApp, token: string, container: st
   return "IN_PROGRESS";
 }
 
+// Pictures go through "?for=instagram": Instagram takes only JPEG within certain shapes (see pictures.ts).
 const igItem = (m: StudioMedia, carousel: boolean): Record<string, unknown> =>
   m.kind === "video"
     ? { media_type: carousel ? "VIDEO" : "REELS", video_url: m.url, ...(carousel ? { is_carousel_item: true } : {}) }
-    : { image_url: m.url, ...(carousel ? { is_carousel_item: true } : {}) };
+    : { image_url: `${m.url}?for=instagram`, ...(carousel ? { is_carousel_item: true } : {}) };
 
 /**
  * Instagram: one picture, one Reel, or a carousel (2–10 files). Containers are made first; videos
@@ -192,7 +234,6 @@ export async function publishInstagram(app: MetaApp, job: PublishJob): Promise<S
   const ig = job.account.external_id;
   const token = job.account.token;
   const state = { ...job.state };
-  for (const m of job.media) if (m.kind === "image" && !/^image\/jpe?g$/.test(m.mime)) throw new StudioError("invalid", "instagram takes JPEG pictures only; save the picture as JPG and upload it again");
   const carousel = job.media.length > 1;
 
   if (!state.container) {
