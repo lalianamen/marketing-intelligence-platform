@@ -17,6 +17,8 @@ import { type Connector, ConnectorError, type FetchContext, type FetchResult, ty
 // last 7 days are re-read on every load.
 
 export const META_SCOPE = "ads_read";
+/** One "Connect with Facebook" for all reports: ad accounts, Pages and Instagram. Read-only permissions. */
+export const META_REPORT_SCOPES = [META_SCOPE, "business_management", "pages_show_list", "pages_read_engagement", "read_insights", "instagram_basic", "instagram_manage_insights"];
 const PAGE_LIMIT = 500;
 const MAX_PAGES = 200;
 
@@ -38,7 +40,7 @@ export function metaDialogUrl(cfg: MetaAppConfig, state: string): string {
   const u = new URL(`https://www.facebook.com/${cfg.apiVersion}/dialog/oauth`);
   const p: Record<string, string> = { client_id: cfg.appId, redirect_uri: cfg.redirectUri ?? "", state, response_type: "code" };
   if (cfg.configId) p.config_id = cfg.configId;
-  else p.scope = META_SCOPE;
+  else p.scope = META_REPORT_SCOPES.join(",");
   u.search = new URLSearchParams(p).toString();
   return u.toString();
 }
@@ -56,12 +58,12 @@ export function metaError(status: number, body: string): ConnectorError {
   if (code === 190 || code === 102) return new ConnectorError("auth_expired", "meta: the Facebook sign-in expired or was removed; reconnect with Facebook");
   if ([4, 17, 32, 613].includes(code) || (code >= 80000 && code <= 80014)) return new ConnectorError("rate_limited", `meta: rate limit reached (${code})`);
   if (code === 10 || code === 200 || code === 294 || (code >= 200 && code <= 299))
-    return new ConnectorError("permission_denied", `meta: no permission to read this ad account (${msg})`);
+    return new ConnectorError("permission_denied", `meta: no permission to read this account (${msg})`);
   if (status >= 500 || code === 1 || code === 2) return new ConnectorError("unavailable", `meta: service unavailable (${status})`);
   return new ConnectorError("invalid_request", `meta: request rejected (${status}: ${code} ${msg})`);
 }
 
-async function getJson(f: FetchLike, url: string): Promise<Record<string, unknown>> {
+export async function metaGet(f: FetchLike, url: string): Promise<Record<string, unknown>> {
   let res: Response;
   try {
     res = await f(url, { signal: AbortSignal.timeout(60_000) });
@@ -77,7 +79,7 @@ async function getJson(f: FetchLike, url: string): Promise<Record<string, unknow
   }
 }
 
-function signed(cfg: MetaAppConfig, path: string, token: string, params: Record<string, string> = {}): string {
+export function metaUrl(cfg: MetaAppConfig, path: string, token: string, params: Record<string, string> = {}): string {
   const u = new URL(`${graph(cfg)}${path}`);
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   u.searchParams.set("access_token", token);
@@ -85,16 +87,18 @@ function signed(cfg: MetaAppConfig, path: string, token: string, params: Record<
   return u.toString();
 }
 
-/** Authorization code → long-lived user access token. */
-export async function exchangeMetaCode(f: FetchLike, cfg: MetaAppConfig, code: string): Promise<string> {
+/** Authorization code → long-lived user access token, and when it stops (null: Meta gave no end date). */
+export async function exchangeMetaCode(f: FetchLike, cfg: MetaAppConfig, code: string): Promise<{ token: string; expiresAt: string | null }> {
   const short = new URL(`${graph(cfg)}/oauth/access_token`);
   short.search = new URLSearchParams({ client_id: cfg.appId, client_secret: cfg.appSecret, redirect_uri: cfg.redirectUri ?? "", code }).toString();
-  const a = await getJson(f, short.toString());
+  const a = await metaGet(f, short.toString());
   if (typeof a.access_token !== "string") throw new ConnectorError("invalid_request", "meta: token answer without an access token");
   const long = new URL(`${graph(cfg)}/oauth/access_token`);
   long.search = new URLSearchParams({ grant_type: "fb_exchange_token", client_id: cfg.appId, client_secret: cfg.appSecret, fb_exchange_token: a.access_token }).toString();
-  const b = await getJson(f, long.toString());
-  return typeof b.access_token === "string" ? b.access_token : a.access_token;
+  const b = await metaGet(f, long.toString());
+  const got = typeof b.access_token === "string" ? b : a;
+  const ttl = Number(got.expires_in);
+  return { token: String(got.access_token), expiresAt: ttl > 0 ? new Date(Date.now() + ttl * 1000).toISOString() : null };
 }
 
 export interface MetaAdAccount {
@@ -106,9 +110,9 @@ export interface MetaAdAccount {
 /** Ad accounts the signed-in person can read (closed and disabled ones are skipped). */
 export async function listMetaAdAccounts(f: FetchLike, cfg: MetaAppConfig, token: string): Promise<MetaAdAccount[]> {
   const out: MetaAdAccount[] = [];
-  let url: string | null = signed(cfg, "/me/adaccounts", token, { fields: "id,name,account_id,currency,account_status,business{name}", limit: "100" });
+  let url: string | null = metaUrl(cfg, "/me/adaccounts", token, { fields: "id,name,account_id,currency,account_status,business{name}", limit: "100" });
   for (let page = 0; url && page < 20; page++) {
-    const json = await getJson(f, url);
+    const json = await metaGet(f, url);
     for (const a of (json.data as Record<string, unknown>[] | undefined) ?? []) {
       const id = String(a.id ?? "");
       if (!/^act_\d{1,30}$/.test(id) || [2, 101, 202].includes(Number(a.account_status))) continue;
@@ -117,6 +121,33 @@ export async function listMetaAdAccounts(f: FetchLike, cfg: MetaAppConfig, token
       out.push({ id, name, group: business ? String(business).slice(0, 40) : null });
     }
     url = ((json.paging as { next?: string } | undefined)?.next as string | undefined) ?? null;
+  }
+  return out;
+}
+
+export interface MetaPageAccount {
+  provider: "facebook_page" | "instagram";
+  id: string;
+  name: string;
+  /** The Page's own access token; it also reads the linked Instagram account. */
+  token: string;
+}
+
+/** Facebook Pages the person shared, and the Instagram business accounts linked to them. */
+export async function listMetaPages(f: FetchLike, cfg: MetaAppConfig, token: string): Promise<MetaPageAccount[]> {
+  const out: MetaPageAccount[] = [];
+  let url: string | null = metaUrl(cfg, "/me/accounts", token, { fields: "id,name,access_token,instagram_business_account{id,username}", limit: "100" });
+  for (let page = 0; url && page < 20; page++) {
+    const json = await metaGet(f, url);
+    for (const p of (json.data as Record<string, unknown>[] | undefined) ?? []) {
+      const id = String(p.id ?? "");
+      if (!/^\d{1,30}$/.test(id) || typeof p.access_token !== "string") continue;
+      const name = String(p.name ?? `Page ${id}`).slice(0, 150);
+      out.push({ provider: "facebook_page", id, name, token: p.access_token });
+      const ig = p.instagram_business_account as { id?: string; username?: string } | undefined;
+      if (ig?.id && /^\d{1,30}$/.test(ig.id)) out.push({ provider: "instagram", id: ig.id, name: ig.username ? `@${ig.username}` : `Instagram (${name})`, token: p.access_token });
+    }
+    url = (json.paging as { next?: string } | undefined)?.next ?? null;
   }
   return out;
 }
@@ -155,7 +186,7 @@ export class MetaAdsConnector implements Connector {
     const token = ctx.credentials.refreshToken;
     let apiCalls = 0;
 
-    const info = await getJson(f, signed(this.cfg, `/${account}`, token, { fields: "name,currency,timezone_name" }));
+    const info = await metaGet(f, metaUrl(this.cfg, `/${account}`, token, { fields: "name,currency,timezone_name" }));
     apiCalls++;
     const currency = typeof info.currency === "string" ? info.currency.toUpperCase() : null;
     const timezone = typeof info.timezone_name === "string" ? info.timezone_name : ctx.companyTimezone;
@@ -175,9 +206,9 @@ export class MetaAdsConnector implements Connector {
         limit: String(PAGE_LIMIT),
       };
       if (breakdowns) params.breakdowns = breakdowns;
-      let url: string | null = signed(this.cfg, `/${account}/insights`, token, params);
+      let url: string | null = metaUrl(this.cfg, `/${account}/insights`, token, params);
       for (let page = 0; url && page < MAX_PAGES; page++) {
-        const json = await getJson(f, url);
+        const json = await metaGet(f, url);
         apiCalls++;
         rows.push(...((json.data as Record<string, unknown>[] | undefined) ?? []));
         url = (json.paging as { next?: string } | undefined)?.next ?? null;

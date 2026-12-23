@@ -19,6 +19,20 @@ export const DATA_PROVIDER: Partial<Record<DiscoveredStudioAccount["platform"], 
   google_ads: { provider: "google_ads", scope: GOOGLE_ADS_SCOPE },
 };
 
+/** A connector that needs no choices: daily updates on, last 90 days loading. Already loading: nothing to do. */
+export async function startLoading(db: Queryable, supabase: SupabaseClient, userId: string, connectionId: string): Promise<void> {
+  const conn = (await db.query<{ activated_at: string | null; timezone: string }>(
+    `select cc.activated_at, co.timezone from public.company_connections cc join public.companies co on co.id = cc.company_id where cc.id = $1`,
+    [connectionId],
+  )).rows[0];
+  if (!conn || conn.activated_at) return;
+  await updateSchedule(db, userId, connectionId, { frequency: "daily", localTime: "06:00" });
+  const w = historyWindow(new Date(), conn.timezone);
+  const r = await supabase.rpc("request_history", { p_connection_id: connectionId, p_from: w.from, p_to: w.to });
+  if (r.error) throw new Error(r.error.message);
+  await db.query(`update public.company_connections set activated_at = coalesce(activated_at, now()), updated_at = now() where id = $1`, [connectionId]);
+}
+
 export async function linkStudioDataSources(args: {
   db: Queryable;
   supabase: SupabaseClient;
@@ -46,16 +60,7 @@ export async function linkStudioDataSources(args: {
         }),
       );
       linked++;
-      const conn = (await args.db.query<{ activated_at: string | null; timezone: string }>(
-        `select cc.activated_at, co.timezone from public.company_connections cc join public.companies co on co.id = cc.company_id where cc.id = $1`,
-        [id],
-      )).rows[0];
-      if (!conn || conn.activated_at) continue; // already loading: the new sign-in is enough
-      await updateSchedule(args.db, args.userId, id, { frequency: "daily", localTime: "06:00" });
-      const w = historyWindow(new Date(), conn.timezone);
-      const r = await args.supabase.rpc("request_history", { p_connection_id: id, p_from: w.from, p_to: w.to });
-      if (r.error) throw new Error(r.error.message);
-      await args.db.query(`update public.company_connections set activated_at = coalesce(activated_at, now()), updated_at = now() where id = $1`, [id]);
+      await startLoading(args.db, args.supabase, args.userId, id);
     } catch (err) {
       // Publishing still works; the person can finish the data side in Connectors.
       console.error(JSON.stringify({ level: "warn", msg: "studio.data_link_failed", platform: a.platform, error: redact(String((err as Error).message)) }));

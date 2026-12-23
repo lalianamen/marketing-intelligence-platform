@@ -17,6 +17,8 @@ export interface MetricDef {
   description: string;
   /** Base metric: a field of the daily rows of one origin. */
   base?: { origin: Origin; field: MartField };
+  /** Base metric read from the connector's own rows (a number the shared daily rows have no place for). */
+  raw?: { origin: Origin; field: string };
   /** Base metric from the app's own events (per event name): count or amount. */
   appEvent?: { event: string; value: "count" | "amount" };
   /** Derived metric: a formula over other metrics. */
@@ -39,6 +41,8 @@ export const ORIGIN_PREFIX: Partial<Record<Origin, string>> = {
   stripe: "stripe",
   app_database: "app",
   meta_ads: "meta",
+  facebook_page: "fb",
+  instagram: "ig",
   google_ads: "gads",
   yelp_ads: "yelp",
   google_business_profile: "gbp",
@@ -61,6 +65,8 @@ const SOURCE: Partial<Record<Origin, string>> = {
   stripe: "Stripe",
   app_database: "Your app",
   meta_ads: "Meta Ads",
+  facebook_page: "Facebook Page",
+  instagram: "Instagram",
   google_ads: "Google Ads",
   yelp_ads: "Yelp",
   google_business_profile: "Google Business Profile",
@@ -107,7 +113,19 @@ const BASES: Partial<Record<Origin, Base[]>> = {
     { field: "leads", key: "signups", label: "Sign-ups", unit: "count", description: "Accounts created in your app." },
     { field: "conversions", key: "purchases", label: "Purchases", unit: "count", description: "Purchases recorded by your app." },
   ],
-  meta_ads: AD_BASE,
+  meta_ads: [
+    ...AD_BASE,
+    { field: "leads", key: "leads", label: "Leads from ads", unit: "count", description: "Leads Meta attributes to the ads (forms and site leads)." },
+    { field: "attributed_revenue", key: "purchase_value", label: "Purchase value from ads", unit: "money", description: "Value of the purchases Meta attributes to the ads." },
+  ],
+  facebook_page: [
+    { field: "impressions", key: "views", label: "Views of posts", unit: "count", description: "How many times the Page's posts, videos and stories were shown." },
+    { field: "clicks", key: "contact_clicks", label: "Contact clicks", unit: "count", description: "Clicks on the Page's button and contact details." },
+  ],
+  instagram: [
+    { field: "impressions", key: "views", label: "Views of posts", unit: "count", description: "How many times your posts, reels and stories were shown." },
+    { field: "clicks", key: "contact_clicks", label: "Contact clicks", unit: "count", description: "Taps on call, email, directions and other profile buttons." },
+  ],
   google_ads: [
     ...AD_BASE,
     { field: "leads", key: "lsa_leads", label: "Local Services leads", unit: "count", description: "Leads from Google Local Services Ads (calls, messages, bookings), counted on the day they came in." },
@@ -146,6 +164,19 @@ const BASES: Partial<Record<Origin, Base[]>> = {
     { field: "leads", key: "leads", label: "Leads", unit: "count", description: "Leads from the uploaded file." },
     { field: "attributed_revenue", key: "attributed_revenue", label: "Attributed revenue", unit: "money", description: "Revenue attributed in the uploaded file." },
     { field: "billed_revenue", key: "billed_revenue", label: "Billed revenue", unit: "money", description: "Billed revenue in the uploaded file." },
+  ],
+};
+
+/** Numbers read straight from the connector's own rows, per origin (key = column name there). */
+const RAW_BASES: Partial<Record<Origin, { key: string; label: string; description: string }[]>> = {
+  facebook_page: [
+    { key: "interactions", label: "Interactions", description: "Reactions, comments, shares and clicks on posts." },
+    { key: "page_visits", label: "Page visits", description: "Visits to the Page itself." },
+    { key: "new_followers", label: "New followers", description: "New followers." },
+  ],
+  instagram: [
+    { key: "interactions", label: "Interactions", description: "Likes, comments, saves, shares and replies together." },
+    { key: "new_followers", label: "New followers", description: "New followers (Meta reports it from 100 followers up)." },
   ],
 };
 
@@ -239,6 +270,7 @@ export function buildCatalog(origins: Origin[], appEvents: { event: string; hasA
     const bases = BASES[origin];
     if (!p || !bases) continue;
     for (const b of bases) out.push({ id: `${p}.${b.key}`, label: b.label, source: SOURCE[origin] ?? p, unit: b.unit, description: b.description, base: { origin, field: b.field } });
+    for (const b of RAW_BASES[origin] ?? []) out.push({ id: `${p}.${b.key}`, label: b.label, source: SOURCE[origin] ?? p, unit: "count", description: b.description, raw: { origin, field: b.key } });
     out.push(...perSourceFormulas(p, origin));
   }
   if (origins.includes("app_database")) {

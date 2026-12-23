@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getManageContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import type { DiscoveredAccount } from "@/server/connectors/google";
+import type { MetaGrantAccount } from "@/server/oauth/metaGrant";
 import { Card, Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { chooseGoogleAccountsAction } from "../../actions";
@@ -32,7 +33,8 @@ export default async function ChooseAccountsPage({ searchParams }: { searchParam
   const sitesWord = isBing ? t("Bing sites") : t("Search Console sites");
   const groups = new Map<string, DiscoveredAccount[]>();
   for (const a of row.accounts) {
-    const k = a.group ?? "";
+    const kind = isMeta ? (a as MetaGrantAccount).provider : null;
+    const k = kind === "facebook_page" ? t("Facebook Page") : kind === "instagram" ? "Instagram" : kind ? t("Ad accounts") : (a.group ?? "");
     groups.set(k, [...(groups.get(k) ?? []), a]);
   }
 
@@ -40,9 +42,9 @@ export default async function ChooseAccountsPage({ searchParams }: { searchParam
     <div className="max-w-2xl space-y-4">
       <div>
         <a href="/app/connections" className="text-sm text-brand-700 hover:underline">{t("← Connectors")}</a>
-        <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Choose")} {isGbp ? t("Business Profile locations") : isMeta ? t("Meta ad accounts") : isGa4 ? t("Google Analytics properties") : isGsc || isBing ? sitesWord : t("Google Ads accounts")}</h1>
+        <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{isMeta ? t("Choose what to connect from Facebook") : <>{t("Choose")} {isGbp ? t("Business Profile locations") : isGa4 ? t("Google Analytics properties") : isGsc || isBing ? sitesWord : t("Google Ads accounts")}</>}</h1>
         <p className="text-sm text-gray-600">
-          {t("Your {platform} account has access to {n} {what}.", { platform: isMeta ? "Facebook" : isBing ? "Bing" : "Google", n: row.accounts.length, what: isGbp ? t("locations") : isMeta ? t("ad accounts") : isGa4 ? t("properties") : isGsc || isBing ? t("sites") : t("accounts") })} {t("Pick the ones that belong to")} <strong>{ctx.company.name}</strong>.
+          {t("Your {platform} account has access to {n} {what}.", { platform: isMeta ? "Facebook" : isBing ? "Bing" : "Google", n: row.accounts.length, what: isGbp ? t("locations") : isMeta ? t("accounts") : isGa4 ? t("properties") : isGsc || isBing ? t("sites") : t("accounts") })} {t("Pick the ones that belong to")} <strong>{ctx.company.name}</strong>.
         </p>
       </div>
       {sp.error && <Notice tone="red">{t("Please choose at least one.")}</Notice>}
@@ -54,10 +56,10 @@ export default async function ChooseAccountsPage({ searchParams }: { searchParam
               {group && <legend className="mb-1 text-xs font-semibold uppercase text-gray-500">{group}</legend>}
               {items.map((a, i) => (
                 <label key={a.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 p-3 text-sm hover:bg-gray-50">
-                  <input type="checkbox" name="account" value={a.id} defaultChecked={row.accounts.length <= 3 || (i === 0 && groups.size === 1)} />
+                  <input type="checkbox" name="account" value={a.id} defaultChecked={row.accounts.length <= 3 || (isMeta && i === 0) || (i === 0 && groups.size === 1)} />
                   <span className="flex-1">
                     <span className="font-medium text-gray-900">{a.name}</span>
-                    <span className="block text-xs text-gray-500">{isGbp ? t("Google Business Profile") : isMeta ? `${t("Ad account")} ${a.id.replace(/^act_/, "")}` : isBing ? t("Bing site") : isGsc ? t("Search Console site") : isGa4 ? `${t("Property ID")} ${a.id}` : `${t("Customer ID")} ${a.id.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3")}`}</span>
+                    <span className="block text-xs text-gray-500">{isGbp ? t("Google Business Profile") : isMeta ? `${a.group ? `${a.group} · ` : ""}ID ${a.id.replace(/^act_/, "")}` : isBing ? t("Bing site") : isGsc ? t("Search Console site") : isGa4 ? `${t("Property ID")} ${a.id}` : `${t("Customer ID")} ${a.id.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3")}`}</span>
                   </span>
                 </label>
               ))}

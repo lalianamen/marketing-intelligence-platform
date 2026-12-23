@@ -16,6 +16,8 @@ import { getCompanyAccess } from "@/server/auth/authz";
 import { decryptSecret } from "@/server/crypto";
 import { withTransaction } from "@/server/db";
 import { createLiveConnection, type LiveProvider } from "@/server/oauth/connect";
+import { type MetaGrantAccount, metaTokenFor } from "@/server/oauth/metaGrant";
+import { startLoading } from "@/server/studio/dataLink";
 import { clearConnectorForReload, deleteConnection, loadConnection, setGa4Groups, updateSchedule } from "@/server/connections/manage";
 import { removeGa4Export } from "@/server/ga4export/link";
 import { localDate, addDays } from "@/lib/dates";
@@ -199,7 +201,7 @@ export async function deleteCompanyAction(form: FormData): Promise<void> {
 }
 
 export async function chooseGoogleAccountsAction(form: FormData): Promise<void> {
-  const { user } = await requireUser();
+  const { supabase, user } = await requireUser();
   const grantId = String(form.get("grant") ?? "");
   const picked = form.getAll("account").map(String).slice(0, 50);
   const back = (msg: string) => redirect("/app/connections?oauth=" + encodeURIComponent(msg));
@@ -219,6 +221,7 @@ export async function chooseGoogleAccountsAction(form: FormData): Promise<void> 
   const chosen = grant.accounts.filter((a) => picked.includes(a.id));
   if (chosen.length === 0) back("Please choose at least one account.");
   const refreshToken = decryptSecret(grant.ciphertext, cfg.tokenEncryptionKey!, `pending:${grant.id}`);
+  const isMeta = grant.provider_id === "meta_ads";
   const ids = await withTransaction(async (c) => {
     const out: string[] = [];
     for (const account of chosen) {
@@ -227,9 +230,9 @@ export async function chooseGoogleAccountsAction(form: FormData): Promise<void> 
           workspaceId: grant.workspace_id,
           companyId: grant.company_id,
           userId: user.id,
-          provider: grant.provider_id,
+          provider: isMeta ? (account as MetaGrantAccount).provider : grant.provider_id,
           account,
-          refreshToken,
+          refreshToken: isMeta ? metaTokenFor(refreshToken, account.id) : refreshToken,
           scopes: grant.scopes,
           encryptionKey: cfg.tokenEncryptionKey!,
         }),
@@ -239,6 +242,18 @@ export async function chooseGoogleAccountsAction(form: FormData): Promise<void> 
   }, db);
   // Nothing loads yet: each new connector is set up first (data, period, schedule).
   if (ids.length === 1) redirect(`/app/connections/${ids[0]}?setup=1`);
+  // Meta (ads + Page + Instagram at once): nothing to choose, so all of them start by themselves.
+  if (isMeta) {
+    for (const id of ids) {
+      try {
+        await startLoading(db, supabase, user.id, id);
+      } catch (err) {
+        // Still connected: the card says "Needs setup" and the person can start it there.
+        console.error(JSON.stringify({ level: "warn", msg: "meta.start_loading_failed", connection: id, error: String((err as Error).message).slice(0, 300) }));
+      }
+    }
+    kickJobs();
+  }
   redirect(`/app/connections?connected=${encodeURIComponent(chosen.map((a) => a.name).join(", "))}`);
 }
 

@@ -25,6 +25,12 @@ describe("temporary Google sign-in on the connector card", () => {
     expect(html).toContain("Reconnect</a>");
     expect(renderToStaticMarkup(<TemporarySignIn until={null} reconnect="/x" tz="UTC" />)).toBe("");
   });
+
+  it("Facebook's 60-day sign-in is mentioned only in its last two weeks", () => {
+    const card = (now: string) => renderToStaticMarkup(<TemporarySignIn provider="meta_ads" until="2026-12-29T12:00:00Z" now={new Date(now)} reconnect="/x" tz="UTC" />);
+    expect(card("2026-12-01T00:00:00Z")).toBe("");
+    expect(card("2026-12-20T00:00:00Z")).toContain("Facebook sign-in works until");
+  });
 });
 
 describe("data check on the connector card", () => {

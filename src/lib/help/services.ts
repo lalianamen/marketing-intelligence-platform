@@ -100,6 +100,22 @@ export const SERVICES: Record<string, ServiceHelp> = Object.fromEntries([
     ],
     url: "https://www.facebook.com/business/ads/pricing",
   }),
+  S("facebook_page", "Facebook Page", {
+    what: tk("Your business Page on Facebook: posts, videos, stories and followers."),
+    why: tk("Shows how many people see your posts without ads, visit the Page, react and follow."),
+    kind: "free",
+    price: tk("Free"),
+    cost: [tk("The Page and its statistics are free.")],
+    url: "https://www.facebook.com/business/pages",
+  }),
+  S("instagram", "Instagram", {
+    what: tk("Your business profile on Instagram: posts, reels, stories and followers."),
+    why: tk("Shows how many people see your posts without ads, react, follow and tap your contact buttons."),
+    kind: "free",
+    price: tk("Free"),
+    cost: [tk("The profile and its statistics are free. It must be a Business or Creator account linked to your Facebook Page.")],
+    url: "https://business.instagram.com/",
+  }),
   S("tiktok_ads", "TikTok Ads", {
     what: tk("Paid video ads on TikTok."),
     why: tk("For reaching new people with short videos. Needs a bigger daily budget than Meta or Google."),
@@ -275,7 +291,7 @@ export const SERVICES: Record<string, ServiceHelp> = Object.fromEntries([
 export const SERVICE_GROUPS: { title: string; ids: string[] }[] = [
   { title: tk("Website and search"), ids: ["ga4", "google_search_console", "bing_webmaster", "microsoft_clarity"] },
   { title: tk("Local business: map, calls, reviews"), ids: ["google_business_profile", "yelp_ads", "callrail", "dataforseo", "field_service_crm"] },
-  { title: tk("Advertising"), ids: ["google_ads", "meta_ads", "tiktok_ads"] },
+  { title: tk("Advertising and social networks"), ids: ["google_ads", "meta_ads", "facebook_page", "instagram", "tiktok_ads"] },
   { title: tk("Posting photos and videos"), ids: ["facebook_instagram", "youtube", "tiktok"] },
   { title: tk("Payments and your own data"), ids: ["stripe", "app_database", "csv"] },
   { title: tk("Online stores and marketplaces"), ids: ["amazon_seller", "shopify", "walmart_seller", "ebay", "etsy", "woocommerce", "mirakl", "google_merchant_center"] },

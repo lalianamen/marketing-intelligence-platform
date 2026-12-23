@@ -58,8 +58,8 @@ Resend есть бесплатный тариф) и указать его дан
 2. Добавить продукты **Facebook Login** и **Marketing API**.
 3. Facebook Login → Settings → Valid OAuth Redirect URIs:
    `https://marketing-intelligence-platform-phi.vercel.app/api/oauth/meta/callback`
-4. App settings → Basic → скопировать App ID и App Secret в Vercel: `META_APP_ID`, `META_APP_SECRET` → Redeploy.
-5. В платформе появится карточка Meta Ads → Connect with Facebook.
+4. App settings → Basic → скопировать App ID и App Secret в «Настройку платформы» (`/app/platform#meta`) → Save and check. Vercel трогать не нужно.
+5. Коннекторы → Добавить → Meta → «Подключить через Facebook»: реклама, страница и Instagram одним входом.
 
 Приложение может оставаться в режиме Development: им пользуются люди с ролью в приложении
 (вы и добавленные тестировщики). Для **чужих** рекламных аккаунтов (клиенты) Meta требует App Review

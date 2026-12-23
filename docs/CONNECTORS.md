@@ -14,7 +14,7 @@ Last updated: 2026-12-13. Status meanings: **Working** = connected to a real acc
 | Bing Webmaster Tools | Implemented, **not verified live** ("Connect with Bing" sign-in or API key; mocked tests; Bing's error answers checked against the real API) | live |
 | Google Ads | Implemented, **not verified live** (no Google Ads account yet); simulated mode working | live, simulated |
 | Your app's database (Supabase) + Funnel | Implemented, **not verified live** (integration-tested against a local database with the generated read-only login) | live |
-| Meta Ads | Implemented, **not verified live** ("Connect with Facebook"; mocked tests) | live |
+| Meta: ads, Facebook Page, Instagram (organic) | Implemented, **not verified live** (one "Connect with Facebook"; mocked tests) | live |
 | Ad Studio (posting + paid campaigns: Facebook, Instagram, TikTok, YouTube, Meta ads, TikTok ads, Google Ads Demand Gen) | Implemented, **not verified live** (mocked tests; see `docs/AD_STUDIO.md`) | publish / ads |
 | Microsoft Advertising, Semrush, TikTok, WordPress, CRM | Planned (catalog entry only); use CSV meanwhile | — |
 | Stores and marketplaces: Shopify, WooCommerce, Amazon Seller Central, Walmart Marketplace, Mirakl marketplaces (Home Depot suppliers, Lowe's, Best Buy, Macy's…), eBay, Etsy, Google Merchant Center | Implemented, **not verified live** (mocked tests on each API's documented answers) | live |
@@ -242,9 +242,24 @@ Google user can read and connects it:
   table-only (`role: "table"`): Bing returns only top queries/pages and refreshes them weekly, so lookback is 14 days.
 - Rate limits for the stats methods are not documented.
 
+## Facebook Page and Instagram, organic (implemented, not verified live)
+
+- Same card and sign-in as Meta Ads: the callback lists ad accounts, Pages (`/me/accounts`) and the Instagram business
+  accounts linked to them; the person ticks what to connect. Each becomes its own connection (`meta_ads`, `facebook_page`,
+  `instagram`); when several are ticked, daily updates and the last 90 days start by themselves.
+- Token: Pages and Instagram store the Page's own access token (encrypted). Ad accounts store the person's token; if Meta
+  gives it an end date, the card asks to reconnect during its last 14 days.
+- Permissions (read only): `ads_read, business_management, pages_show_list, pages_read_engagement, read_insights,
+  instagram_basic, instagram_manage_insights`.
+- Page: `GET /{page}/insights`, `period=day`, at most 90 days per request. The reach/impression metrics Meta removed in
+  June 2026 are not used; `page_media_view` and `page_total_media_view_unique` replace them. List: `src/lib/metaOrganicCatalog.ts`.
+- Instagram: `metric_type=total_value`, one request per day, plus one for new/lost followers (accounts with 100+ followers).
+- Days are Pacific Time. If Meta refuses a metric, the others still load and the update history names the refused one.
+- Dashboard: `fb.*` / `ig.*` views, contact clicks, interactions, new followers. They never count as ad spend or leads.
+
 ## Meta Ads (implemented, not verified live)
 
-- Connect: Add connector → Meta Ads → **Connect with Facebook** → Facebook's screen (permission `ads_read`, or a
+- Connect: Add connector → Meta → **Connect with Facebook** → Facebook's screen (the permissions above, or a
   Facebook Login for Business configuration when `META_LOGIN_CONFIG_ID` is set) → back in the app. One active ad account
   is connected at once; several → the "choose" page (grouped by business). Closed/disabled accounts are skipped.
 - Token: code → short-lived token → `fb_exchange_token` → long-lived user token, stored encrypted. Meta: apps with
@@ -262,7 +277,7 @@ Google user can read and connects it:
 - Errors: 190/102 → `auth_expired`; 4, 17, 32, 613, 80000–80014 → `rate_limited` (retried); 10, 200–299 → `permission_denied`.
 - Administrator, once: a Meta app (developers.facebook.com, type Business) with **Facebook Login** (or Facebook Login for
   Business) and the **Marketing API** product; valid OAuth redirect URI `<APP_URL>/api/oauth/meta/callback`;
-  `META_APP_ID` / `META_APP_SECRET` in the server env. Until the app has **Advanced (Full) access to `ads_read`** (App
+  App ID / App Secret saved on the Platform setup page (or `META_APP_ID` / `META_APP_SECRET` in the server env). Until the app has **Advanced (Full) access to `ads_read`** (App
   Review + Business Verification), only people with a role in the app (admins, developers, testers) can connect.
   Graph API version: `META_API_VERSION` (default `v27.0`).
 

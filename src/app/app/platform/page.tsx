@@ -185,7 +185,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
         title={t("Facebook and Instagram (Meta)")}
         ready={metaReady}
         minutes={t("about 15 minutes")}
-        intro={t("Lets users post to their Facebook Pages and Instagram business accounts and run Meta ads. You need a Facebook account that manages your business portfolio.")}
+        intro={t("Lets users see reports on Meta ads, Facebook Pages and Instagram, post there and run ads. You need a Facebook account that manages your business portfolio.")}
       >
         {fromEnv("meta", metaReady)}
         <Steps
@@ -197,7 +197,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
               text: <Rich text={t("In the app’s left menu: **Add product** → **Facebook Login for Business** → **Settings**. Paste both addresses into **Valid OAuth Redirect URIs** and press Save changes.")} />,
               copy: [
                 { label: t("Ad Studio return address"), value: `${site}/api/studio/oauth/meta/callback` },
-                { label: t("Data Connections return address (Meta Ads numbers)"), value: `${site}/api/oauth/meta/callback` },
+                { label: t("Connectors return address (reports)"), value: `${site}/api/oauth/meta/callback` },
               ],
             },
             { text: <Rich text={t("Again **Add product** → **Marketing API** → Set up.")} /> },
@@ -211,7 +211,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
             },
             { text: <Rich text={t("On the same page copy **App ID** and **App Secret** (press Show) into the form below and press **Save and check**.")} /> },
             {
-              text: <Rich text={t("Done. While the app is in **Development** mode only people with a role in the app (you) can connect, which is enough for your own Pages. To let other businesses connect, switch the app to **Live** after Meta’s Business Verification and App Review of the permissions pages_manage_posts, instagram_content_publish, ads_management and business_management.")} />,
+              text: <Rich text={t("Done. While the app is in **Development** mode only people with a role in the app (you) can connect, which is enough for your own Pages. To let other businesses connect, switch the app to **Live** after Meta’s Business Verification and App Review of the permissions. For reports: ads_read, read_insights, pages_show_list, pages_read_engagement, instagram_basic, instagram_manage_insights, business_management. For posting and ads also: pages_manage_posts, instagram_content_publish, ads_management.")} />,
               link: { href: "https://developers.facebook.com/docs/resp-plat-initiatives/individual-processes/app-review", label: t("About App Review") },
             },
           ]}

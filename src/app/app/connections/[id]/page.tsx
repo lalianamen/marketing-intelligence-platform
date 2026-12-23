@@ -330,7 +330,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
           </dl>
           {c.last_error && <p className="mt-2 text-xs text-red-700">{t(c.last_error)}</p>}
           {c.status === "expired" && canManage && check?.problem_code !== "auth_expired" && <div className="mt-3"><LinkButton href={reconnectHref(c.provider_id, ctx.company.id, { bingOAuth })}>{t("Reconnect")}</LinkButton></div>}
-          {c.status === "connected" && <TemporarySignIn until={c.settings?.sign_in_expires_at} reconnect={null} tz={tz} t={t} />}
+          {c.status === "connected" && <TemporarySignIn provider={c.provider_id} until={c.settings?.sign_in_expires_at} reconnect={null} tz={tz} t={t} />}
           {/* Always possible, not only after the sign-in has expired. */}
           {c.status === "connected" && c.mode === "live" && canManage && <div className="mt-3"><LinkButton variant="secondary" href={reconnectHref(c.provider_id, ctx.company.id, { bingOAuth })}>{t("Reconnect")}</LinkButton></div>}
           {c.mode === "live" && (

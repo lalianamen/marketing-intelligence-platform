@@ -6,6 +6,7 @@ import { ClarityConnector } from "./clarity";
 import { StripeConnector } from "./stripe";
 import { BingWebmasterConnector } from "./bing";
 import { MetaAdsConnector } from "./meta";
+import { FacebookPageConnector, InstagramConnector } from "./metaOrganic";
 import { AppDatabaseConnector } from "./appDatabase";
 import { YelpConnector } from "./yelp";
 import { BusinessProfileConnector } from "./businessProfile";
@@ -36,10 +37,13 @@ export function connectorFor(
     if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for the app database");
     return new AppDatabaseConnector();
   }
-  if (providerId === "meta_ads") {
-    if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for Meta Ads");
+  if (providerId === "meta_ads" || providerId === "facebook_page" || providerId === "instagram") {
+    if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for Meta");
     if (!cfg.meta.appId || !cfg.meta.appSecret) throw new ConnectorError("not_configured", "Facebook sign-in is not configured by the administrator");
-    return new MetaAdsConnector({ appId: cfg.meta.appId, appSecret: cfg.meta.appSecret, apiVersion: cfg.meta.apiVersion, fetch: fetchImpl });
+    const app = { appId: cfg.meta.appId, appSecret: cfg.meta.appSecret, apiVersion: cfg.meta.apiVersion, fetch: fetchImpl };
+    if (providerId === "facebook_page") return new FacebookPageConnector(app);
+    if (providerId === "instagram") return new InstagramConnector(app);
+    return new MetaAdsConnector(app);
   }
   if (providerId === "bing_webmaster") {
     if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for Bing Webmaster Tools");

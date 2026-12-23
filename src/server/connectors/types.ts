@@ -82,7 +82,7 @@ export interface FetchResult {
 }
 
 export interface Connector {
-  readonly providerId: "ga4" | "google_ads" | "google_search_console" | "microsoft_clarity" | "stripe" | "bing_webmaster" | "meta_ads" | "app_database" | "yelp_ads" | "google_business_profile" | "callrail" | "shopify" | "woocommerce" | "amazon_seller" | "walmart_seller" | "mirakl" | "google_merchant_center" | "ebay" | "etsy";
+  readonly providerId: "ga4" | "google_ads" | "google_search_console" | "microsoft_clarity" | "stripe" | "bing_webmaster" | "meta_ads" | "app_database" | "yelp_ads" | "google_business_profile" | "callrail" | "shopify" | "woocommerce" | "amazon_seller" | "walmart_seller" | "mirakl" | "google_merchant_center" | "ebay" | "etsy" | "facebook_page" | "instagram";
   readonly origin: Origin;
   readonly mode: "live" | "simulated";
   readonly requiredScopes: readonly string[];
