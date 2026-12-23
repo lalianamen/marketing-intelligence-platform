@@ -44,7 +44,7 @@ describe("explanations and prices", () => {
   });
 
   it("explains every number in the interface language, without technical names", () => {
-    const catalog = buildCatalog(["ga4", "google_ads", "meta_ads", "stripe", "callrail", "shopify", "yelp_ads", "google_business_profile", "ebay", "google_merchant_center"], [], { manual: true });
+    const catalog = buildCatalog(["ga4", "google_ads", "meta_ads", "facebook_page", "instagram", "stripe", "callrail", "shopify", "yelp_ads", "google_business_profile", "ebay", "google_merchant_center"], [], { manual: true });
     for (const m of catalog) {
       const text = metricHelp(m, ru);
       expect(text, m.id).toMatch(/[а-я]/i);

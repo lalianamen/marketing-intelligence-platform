@@ -74,6 +74,8 @@ const PROVIDER_ORIGIN: Record<string, Origin> = {
   google_merchant_center: "google_merchant_center",
   ebay: "ebay",
   etsy: "etsy",
+  facebook_page: "facebook_page",
+  instagram: "instagram",
 };
 
 /** Adds the mart rows into per-metric day sums; real rows win over sample rows per origin. */
@@ -98,6 +100,15 @@ function fold(rows: MartRow[], catalog: MetricDef[], into: DayValues, present: S
       if (useSample && sample) sample.add(m.id);
     }
   }
+}
+
+/** Numbers that live only in the connector's own rows (followers, interactions): summed per day. */
+async function rawFieldValues(wh: Warehouse, ref: ReturnType<typeof toDatasetRef>, runIds: string[], m: MetricDef, range: { from: string; to: string }, into: DayValues, present: Set<string>): Promise<void> {
+  if (!m.raw || runIds.length === 0) return;
+  const rows = await wh.rawDailySum(ref, { syncRunIds: runIds, source: m.raw.origin, field: m.raw.field, range });
+  if (!rows.length) return;
+  into.set(m.id, new Map(rows.map((r) => [r.date, r.value])));
+  present.add(m.id);
 }
 
 async function appEventValues(wh: Warehouse, ref: ReturnType<typeof toDatasetRef>, runIds: string[], m: MetricDef, range: { from: string; to: string }, into: DayValues, present: Set<string>): Promise<void> {
@@ -302,11 +313,11 @@ export function computeBlock(block: Block, base: Loaded, range: { from: string; 
     for (const r of refs) for (const c of loaded.currencies.get(r) ?? []) currencies.add(c);
     if (currencies.size > 1) notes.push(`Mixed currencies (${[...currencies].join(", ")}): amounts are added as they are.`);
     if ([...refs].some((r) => loaded.sample.has(r))) notes.push("Sample data.");
-    // Search Console and Bing count days in Pacific Time; other sources in the company's time zone.
-    const pacific = (r: string) => r.startsWith("gsc.") || r.startsWith("bing.");
-    const bases = [...refs].filter((r) => loaded.catalog.get(r)?.base);
+    // Search Console, Bing, Facebook Pages and Instagram count days in Pacific Time; other sources in the company's time zone.
+    const pacific = (r: string) => /^(gsc|bing|fb|ig)\./.test(r);
+    const bases = [...refs].filter((r) => loaded.catalog.get(r)?.base || loaded.catalog.get(r)?.raw);
     if (bases.some(pacific) && bases.some((r) => !pacific(r))) {
-      notes.push("Search Console and Bing count days in Pacific Time; the other sources use the company's time zone.");
+      notes.push("Search Console, Bing, Facebook Page and Instagram count days in Pacific Time; the other sources use the company's time zone.");
     }
     series.push({
       label: s.label || (def ? `${def.label} (${def.source})` : s.expr),
@@ -389,12 +400,25 @@ export async function loadBoardData(
     }
   }
   const eventMetrics = catalogList.filter((m) => m.appEvent && used.has(m.id));
-  await Promise.all(
-    eventMetrics.flatMap((m) => [
+  const rawMetrics = catalogList.filter((m) => m.raw && used.has(m.id));
+  const rawConns = conns.filter((c) => rawMetrics.some((m) => m.raw!.origin === PROVIDER_ORIGIN[c.provider_id]));
+  const rawRuns = rawConns.length
+    ? (await db.query<{ id: string; connection_id: string }>(`select id, connection_id from public.sync_runs where connection_id = any($1::uuid[])`, [rawConns.map((c) => c.id)])).rows
+    : [];
+  const runsOf = (origin: Origin) => {
+    const ids = new Set(rawConns.filter((c) => PROVIDER_ORIGIN[c.provider_id] === origin).map((c) => c.id));
+    return rawRuns.filter((r) => ids.has(r.connection_id)).map((r) => r.id);
+  };
+  await Promise.all([
+    ...eventMetrics.flatMap((m) => [
       appEventValues(wh, ref, appRunIds, m, range, loaded.current, loaded.present),
       appEventValues(wh, ref, appRunIds, m, prev, loaded.previous, loaded.presentPrev),
     ]),
-  );
+    ...rawMetrics.flatMap((m) => [
+      rawFieldValues(wh, ref, runsOf(m.raw!.origin), m, range, loaded.current, loaded.present),
+      rawFieldValues(wh, ref, runsOf(m.raw!.origin), m, prev, loaded.previous, loaded.presentPrev),
+    ]),
+  ]);
   return { status: "ready", catalog: catalogList, blocks: blocks.map((b) => computeBlock(b, loaded, range)), range };
 }
 

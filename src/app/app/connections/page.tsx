@@ -100,7 +100,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
                   <div className="flex justify-between gap-2"><dt className="text-gray-500">{t("Loading")}</dt><dd>{c.mode !== "manual" && !c.activated_at ? <a href={`/app/connections/${c.id}#setup`}><Badge tone="amber">{t("Needs setup")}</Badge></a> : <LoadStatus run={r} position={r ? positions.get(r.id) : undefined} tz={company.timezone} />}</dd></div>
                 </dl>
                 {c.last_error && <p className="mt-2 text-xs text-red-700">{t(c.last_error)}</p>}
-                {c.status === "connected" && <TemporarySignIn until={c.sign_in_expires_at} reconnect={canManage ? reconnectHref(c.provider_id, company.id, { bingOAuth }) : null} tz={company.timezone} t={t} />}
+                {c.status === "connected" && <TemporarySignIn provider={c.provider_id} until={c.sign_in_expires_at} reconnect={canManage ? reconnectHref(c.provider_id, company.id, { bingOAuth }) : null} tz={company.timezone} t={t} />}
                 {c.mode === "live" && c.activated_at && (
                   <div className="mt-3 border-t border-gray-100 pt-2">
                     <DataCheck check={checks.get(c.id)} canManage={canManage} connectionId={c.id} providerId={c.provider_id} companyId={company.id} tz={company.timezone} back="/app/connections" bingOAuth={bingOAuth} t={t} />

@@ -98,6 +98,8 @@ export const PROVIDER_LABEL: Record<string, string> = {
   stripe: "Stripe",
   bing_webmaster: "Bing Webmaster Tools",
   meta_ads: "Meta Ads",
+  facebook_page: "Facebook Page",
+  instagram: "Instagram",
   app_database: "Supabase",
   yelp_ads: "Yelp",
   google_business_profile: "Google Business Profile",
