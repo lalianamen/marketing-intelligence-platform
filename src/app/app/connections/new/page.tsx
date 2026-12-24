@@ -2,8 +2,7 @@ import { getManageContext } from "@/server/appContext";
 import { getUser } from "@/server/supabase/server";
 import { dataSpaceStatus, loadConnections, PROVIDER_LABEL } from "@/server/companyStatus";
 import { bingOAuthConfigured, googleOAuthConfigured, metaOAuthConfigured, supabaseOAuthConfigured } from "@/server/config";
-import { isPlatformAdmin, loadConfigWithKeys } from "@/server/platformKeys";
-import { getPool } from "@/server/db";
+import { loadConfigWithKeys } from "@/server/platformKeys";
 import { Badge, Button, Card, LinkButton, Notice } from "@/components/ui";
 import { enableSampleConnectionAction } from "../../actions";
 import { getT } from "@/server/i18n";
@@ -23,7 +22,6 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
   const oauthReady = googleOAuthConfigured(cfg);
   const bingReady = bingOAuthConfigured(cfg);
   const metaReady = metaOAuthConfigured(cfg);
-  const admin = !metaReady && (await isPlatformAdmin(getPool(), ctx.userId));
   // Only what can be connected today. Sample data is offered only where live Google sign-in is not configured
   // (local development). Google Ads is always its own card (owner, 2026-12-19): if Google's side is not set up
   // yet, connecting says exactly which step is missing. Search Console has no sample data: shown only when live
@@ -106,18 +104,15 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
       {productsFirst && stores}
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <Card title={t("Meta: Facebook and Instagram")} actions={metaState}>
-          <p className="text-sm text-gray-600">{t("One sign-in brings all of it per day: ads (spend, clicks, leads, purchases), your Facebook Page and Instagram (views, people, interactions, followers).")}</p>
+        <Card title={t("Facebook and Instagram")} actions={metaState}>
+          <p className="text-sm text-gray-600">{t("One button: reports on your ads, Page and Instagram, and posting to them from the Media library.")}</p>
           <ServiceInfo id="meta_ads" t={t} />
           <div className="mt-4">
-            {metaReady ? (
-              <LinkButton href={`/api/oauth/meta/start?company=${company.id}`}>{t("Connect with Facebook")}</LinkButton>
-            ) : admin ? (
-              <LinkButton href="/app/platform#meta">{t("Switch on Meta (once, about 15 minutes)")}</LinkButton>
+            {metaKinds.length > 0 || !metaReady ? (
+              <LinkButton href="/app/connections/meta" variant="secondary">{t("Open")}</LinkButton>
             ) : (
-              <p className="text-sm text-amber-800">{t("Not switched on yet: the platform administrator sets it up once on the Platform setup page.")}</p>
+              <LinkButton href={`/api/oauth/meta/start?company=${company.id}`}>{t("Connect with Facebook")}</LinkButton>
             )}
-            <p className="mt-2 text-xs text-gray-500">{metaReady || !admin ? t("Sign in with the Facebook account that manages your business and tick what to share. Read only.") : t("Meta gives data only to a registered app: you create it once, and after that everyone connects with one button.")}</p>
           </div>
         </Card>
         <Card title={t("Upload a spreadsheet (CSV)")} actions={<Badge tone="green">{t("Available")}</Badge>}>

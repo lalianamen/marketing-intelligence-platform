@@ -19,7 +19,7 @@ export default async function MetaSetupPage({ searchParams }: { searchParams: Pr
   const t = await getT();
   const ready = studioProviders(await loadConfigWithKeys()).meta;
   const missing = parseMissing(sp.missing);
-  const connect = `/api/studio/oauth/meta/start?company=${ctx.company.id}`;
+  const connect = `/api/oauth/meta/start?company=${ctx.company.id}`;
   const manage = ctx.access === "manage";
 
   const connectButton = (label: string) =>
@@ -107,7 +107,7 @@ export default async function MetaSetupPage({ searchParams }: { searchParams: Pr
         t("Facebook asks which businesses, Pages, Instagram accounts and ad accounts to share: tick the new ones and press **Continue**."),
         t("Connected before? In Facebook’s window press **Edit previous settings** (or **Edit access**) and tick the new Page too."),
       ],
-      extra: connectButton(t("Connect Facebook and Instagram")),
+      extra: connectButton(t("Connect with Facebook")),
     },
   ];
 
@@ -131,7 +131,7 @@ export default async function MetaSetupPage({ searchParams }: { searchParams: Pr
           <Card title={t("I already have a Page")}>
             <div className="space-y-3 text-sm text-gray-700">
               <p>{t("You need: a Facebook Page you manage, and (for Instagram) an Instagram business account linked to it.")}</p>
-              {connectButton(t("Connect Facebook and Instagram"))}
+              {connectButton(t("Connect with Facebook"))}
             </div>
           </Card>
           <Card title={t("Starting from zero")}>

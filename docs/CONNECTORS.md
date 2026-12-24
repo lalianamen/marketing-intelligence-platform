@@ -249,7 +249,10 @@ Google user can read and connects it:
   `instagram`); when several are ticked, daily updates and the last 90 days start by themselves.
 - Token: Pages and Instagram store the Page's own access token (encrypted). Ad accounts store the person's token; if Meta
   gives it an end date, the card asks to reconnect during its last 14 days.
-- Permissions (read only): `ads_read, business_management, pages_show_list, pages_read_engagement, read_insights,
+- One sign-in for reports and posting (`/api/oauth/meta/start`, page `/app/connections/meta`): the Media library only links there.
+  At most one Page, one Instagram and one ad account → connected at once; otherwise the "choose" page. Disconnecting ends both uses.
+- Permissions: `pages_manage_posts, instagram_content_publish` for posting (`ads_management` only via "Also allow running Meta ads"),
+  and read only for reports: `ads_read, business_management, pages_show_list, pages_read_engagement, read_insights,
   instagram_basic, instagram_manage_insights`.
 - Page: `GET /{page}/insights`, `period=day`, at most 90 days per request. The reach/impression metrics Meta removed in
   June 2026 are not used; `page_media_view` and `page_total_media_view_unique` replace them. List: `src/lib/metaOrganicCatalog.ts`.
@@ -259,8 +262,8 @@ Google user can read and connects it:
 
 ## Meta Ads (implemented, not verified live)
 
-- Connect: Add connector → Meta → **Connect with Facebook** → Facebook's screen (the permissions above, or a
-  Facebook Login for Business configuration when `META_LOGIN_CONFIG_ID` is set) → back in the app. One active ad account
+- Connect: Add connector → Meta → **Connect with Facebook** → Facebook's screen (the permissions above plus the
+  two for posting) → back in the app. One active ad account
   is connected at once; several → the "choose" page (grouped by business). Closed/disabled accounts are skipped.
 - Token: code → short-lived token → `fb_exchange_token` → long-lived user token, stored encrypted. Meta: apps with
   Marketing API access get long-lived tokens that do not expire by time, but a token can be invalidated (password

@@ -69,6 +69,25 @@ export async function markAccountExpired(db: Queryable, accountId: string, messa
   await db.query(`update public.studio_accounts set status = 'expired', last_error = $2, updated_at = now() where id = $1`, [accountId, message.slice(0, 500)]);
 }
 
+/** Running campaigns must be switched off before the sign-in that controls them goes. */
+export async function hasRunningCampaigns(db: Queryable, companyId: string, platform: string, externalId: string): Promise<boolean> {
+  const r = await db.query(
+    `select 1 from public.studio_campaigns c join public.studio_accounts a on a.id = c.account_id
+      where a.company_id = $1 and a.platform = $2 and a.external_id = $3 and c.status = 'active' limit 1`,
+    [companyId, platform, externalId],
+  );
+  return Boolean(r.rowCount);
+}
+
+/** Disconnected in Connectors: the stored sign-in goes, the history of posts stays. */
+export async function forgetChannelSignIn(db: Queryable, companyId: string, platform: string, externalId: string): Promise<void> {
+  await db.query(
+    `update public.studio_accounts set ciphertext = 'removed', status = 'expired', last_error = 'Disconnected in Connectors', updated_at = now()
+      where company_id = $1 and platform = $2 and external_id = $3`,
+    [companyId, platform, externalId],
+  );
+}
+
 /** The account with a token ready for a call (refreshing it where the platform needs that). */
 export async function usableAccount(db: Queryable, cfg: ServerConfig, companyId: string, accountId: string): Promise<StudioAccountRef> {
   const key = cfg.tokenEncryptionKey;
