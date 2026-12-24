@@ -96,7 +96,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
             <Card title={<span className="flex items-center gap-2">{t("Publish")} <Hint text={t("A regular post on your page. Free. Mostly your followers see it.")} /></span>}>
               {offerMeta && (
                 <a
-                  href={`/api/studio/oauth/meta/start?company=${ctx.company.id}&media=${file!.id}`}
+                  href={`/app/connections/meta?media=${file!.id}`}
                   className="mb-4 inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
                   data-testid="place-connect-meta"
                 >

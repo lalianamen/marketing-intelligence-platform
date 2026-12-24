@@ -5,9 +5,9 @@ import { LANGUAGES, metaPlacementFields, metaSchedule, type Targeting } from "..
 import { errorMessage, requestJson, StudioError, type FetchLike } from "./http";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, StepResult, StudioMedia } from "./types";
 
-// Meta for Ad Studio: Facebook Pages and Instagram (posting) and ad accounts (campaigns).
-// Sign-in: Facebook Login with the permissions below (each one is shown to the person). It returns to
-// the same address as the reports (/api/oauth/meta/callback), so the Meta app needs only one address.
+// Meta: the one "Connect with Facebook" (reports and posting together), then posting to Facebook Pages
+// and Instagram, and ad accounts (campaigns). Sign-in: Facebook Login with the permissions below
+// (each one is shown to the person); it starts and returns in /api/oauth/meta.
 // Posting: Pages API (/photos, /videos, /feed) and Instagram Content Publishing (container →
 // wait until FINISHED → media_publish). Files are fetched by Meta from short-lived links.
 // Campaigns: campaign (budget, PAUSED) → ad set (place, dates, PAUSED) → creative → ad (PAUSED).
@@ -129,22 +129,16 @@ export function splitByPermission(found: DiscoveredStudioAccount[], granted: Set
   return { publish: found.filter((a) => canPublish[a.platform]), data: found.filter((a) => canRead[a.platform]), refused };
 }
 
-/**
- * Everything the person allowed: Pages (with their own Page tokens, which do not expire when made
- * from a long-lived user token), the Instagram accounts linked to them, and active ad accounts.
- */
-export async function discoverMetaAccounts(f: FetchLike, app: MetaApp, userToken: string, signInExpiresAt: string | null = null): Promise<DiscoveredStudioAccount[]> {
+async function metaPages(f: FetchLike, app: MetaApp, userToken: string): Promise<DiscoveredStudioAccount[]> {
   const out: DiscoveredStudioAccount[] = [];
   let next: string | null = url(app, "/me/accounts", userToken, { fields: "id,name,access_token,instagram_business_account{id,username,name}", limit: "100" });
-  const pages: { id: string; name: string }[] = [];
-  for (let i = 0; next && i < 10; i++) {
+  for (let i = 0; next && i < 20; i++) {
     const json = await requestJson(f, next, {}, metaStudioError);
     for (const p of (json.data as Record<string, unknown>[] | undefined) ?? []) {
       const id = str(p.id);
       const token = str(p.access_token);
       if (!/^\d{1,30}$/.test(id) || !token) continue;
       const name = str(p.name).slice(0, 150) || `Page ${id}`;
-      pages.push({ id, name });
       out.push({ platform: "facebook_page", external_id: id, name, details: {}, token });
       const ig = p.instagram_business_account as Record<string, unknown> | undefined;
       const igId = str(ig?.id);
@@ -155,19 +149,23 @@ export async function discoverMetaAccounts(f: FetchLike, app: MetaApp, userToken
     }
     next = str((json.paging as Record<string, unknown> | undefined)?.next) || null;
   }
-  next = url(app, "/me/adaccounts", userToken, { fields: "id,name,currency,timezone_name,account_status", limit: "100" });
-  for (let i = 0; next && i < 10; i++) {
+  return out;
+}
+
+async function metaAdAccounts(f: FetchLike, app: MetaApp, userToken: string, signInExpiresAt: string | null): Promise<DiscoveredStudioAccount[]> {
+  const out: DiscoveredStudioAccount[] = [];
+  let next: string | null = url(app, "/me/adaccounts", userToken, { fields: "id,name,currency,timezone_name,account_status,business{name}", limit: "100" });
+  for (let i = 0; next && i < 20; i++) {
     const json = await requestJson(f, next, {}, metaStudioError);
     for (const a of (json.data as Record<string, unknown>[] | undefined) ?? []) {
       const id = str(a.id);
       if (!/^act_\d{1,30}$/.test(id) || [2, 101, 202].includes(Number(a.account_status))) continue;
-      const igForPage = out.find((x) => x.platform === "instagram" && x.details.page_id === pages[0]?.id);
       out.push({
         platform: "meta_ads",
         external_id: id,
         name: `${str(a.name).slice(0, 150) || id}${a.currency ? ` (${str(a.currency)})` : ""}`,
-        // Ads show as a Facebook Page (and its Instagram, if linked): the first Page by default.
-        details: { currency: str(a.currency) || null, timezone: str(a.timezone_name) || null, page_id: pages[0]?.id ?? null, page_name: pages[0]?.name ?? null, instagram_id: igForPage?.external_id ?? null },
+        group: str((a.business as Record<string, unknown> | undefined)?.name).slice(0, 40) || null,
+        details: { currency: str(a.currency) || null, timezone: str(a.timezone_name) || null },
         token: userToken,
         signInExpiresAt,
       });
@@ -175,6 +173,27 @@ export async function discoverMetaAccounts(f: FetchLike, app: MetaApp, userToken
     next = str((json.paging as Record<string, unknown> | undefined)?.next) || null;
   }
   return out;
+}
+
+/** Ads show as a Facebook Page (and its Instagram, if linked): the first of these Pages by default. */
+export function withAdsPage(list: DiscoveredStudioAccount[]): DiscoveredStudioAccount[] {
+  const page = list.find((a) => a.platform === "facebook_page");
+  const ig = page && list.find((a) => a.platform === "instagram" && a.details.page_id === page.external_id);
+  return list.map((a) => (a.platform === "meta_ads" ? { ...a, details: { ...a.details, page_id: page?.external_id ?? null, page_name: page?.name ?? null, instagram_id: ig?.external_id ?? null } } : a));
+}
+
+/**
+ * Everything the person allowed: Pages (with their own Page tokens, which do not expire when made
+ * from a long-lived user token), the Instagram accounts linked to them, and active ad accounts.
+ * The person may allow only ads or only Pages: one refused list must not hide the other.
+ */
+export async function discoverMetaAccounts(f: FetchLike, app: MetaApp, userToken: string, signInExpiresAt: string | null = null): Promise<DiscoveredStudioAccount[]> {
+  const [pages, ads] = await Promise.allSettled([metaPages(f, app, userToken), metaAdAccounts(f, app, userToken, signInExpiresAt)]);
+  if (pages.status === "rejected" && ads.status === "rejected") throw pages.reason;
+  for (const [what, r] of [["pages", pages], ["ad_accounts", ads]] as const) {
+    if (r.status === "rejected") console.error(JSON.stringify({ level: "warn", msg: "meta.list_failed", what, kind: (r.reason as StudioError).kind }));
+  }
+  return withAdsPage([...(pages.status === "fulfilled" ? pages.value : []), ...(ads.status === "fulfilled" ? ads.value : [])]);
 }
 
 // ---------------------------------------------------------------------------

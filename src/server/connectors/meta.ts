@@ -17,7 +17,7 @@ import { type Connector, ConnectorError, type FetchContext, type FetchResult, ty
 // last 7 days are re-read on every load.
 
 export const META_SCOPE = "ads_read";
-/** One "Connect with Facebook" for all reports: ad accounts, Pages and Instagram. Read-only permissions. */
+/** What the reports need from "Connect with Facebook": ad accounts, Pages and Instagram, read only. */
 export const META_REPORT_SCOPES = [META_SCOPE, "business_management", "pages_show_list", "pages_read_engagement", "read_insights", "instagram_basic", "instagram_manage_insights"];
 const PAGE_LIMIT = 500;
 const MAX_PAGES = 200;
@@ -27,23 +27,12 @@ export interface MetaAppConfig {
   appSecret: string;
   apiVersion: string;
   redirectUri?: string;
-  /** Facebook Login for Business configuration (optional; replaces scope when set). */
-  configId?: string;
 }
 
 const graph = (cfg: MetaAppConfig) => {
   if (!/^v\d{1,3}\.\d$/.test(cfg.apiVersion)) throw new ConnectorError("not_configured", "meta: invalid API version");
   return `https://graph.facebook.com/${cfg.apiVersion}`;
 };
-
-export function metaDialogUrl(cfg: MetaAppConfig, state: string): string {
-  const u = new URL(`https://www.facebook.com/${cfg.apiVersion}/dialog/oauth`);
-  const p: Record<string, string> = { client_id: cfg.appId, redirect_uri: cfg.redirectUri ?? "", state, response_type: "code" };
-  if (cfg.configId) p.config_id = cfg.configId;
-  else p.scope = META_REPORT_SCOPES.join(",");
-  u.search = new URLSearchParams(p).toString();
-  return u.toString();
-}
 
 /** Turns a Graph API error answer into a ConnectorError. */
 export function metaError(status: number, body: string): ConnectorError {
@@ -85,71 +74,6 @@ export function metaUrl(cfg: MetaAppConfig, path: string, token: string, params:
   u.searchParams.set("access_token", token);
   u.searchParams.set("appsecret_proof", createHmac("sha256", cfg.appSecret).update(token).digest("hex"));
   return u.toString();
-}
-
-/** Authorization code → long-lived user access token, and when it stops (null: Meta gave no end date). */
-export async function exchangeMetaCode(f: FetchLike, cfg: MetaAppConfig, code: string): Promise<{ token: string; expiresAt: string | null }> {
-  const short = new URL(`${graph(cfg)}/oauth/access_token`);
-  short.search = new URLSearchParams({ client_id: cfg.appId, client_secret: cfg.appSecret, redirect_uri: cfg.redirectUri ?? "", code }).toString();
-  const a = await metaGet(f, short.toString());
-  if (typeof a.access_token !== "string") throw new ConnectorError("invalid_request", "meta: token answer without an access token");
-  const long = new URL(`${graph(cfg)}/oauth/access_token`);
-  long.search = new URLSearchParams({ grant_type: "fb_exchange_token", client_id: cfg.appId, client_secret: cfg.appSecret, fb_exchange_token: a.access_token }).toString();
-  const b = await metaGet(f, long.toString());
-  const got = typeof b.access_token === "string" ? b : a;
-  const ttl = Number(got.expires_in);
-  return { token: String(got.access_token), expiresAt: ttl > 0 ? new Date(Date.now() + ttl * 1000).toISOString() : null };
-}
-
-export interface MetaAdAccount {
-  id: string;
-  name: string;
-  group: string | null;
-}
-
-/** Ad accounts the signed-in person can read (closed and disabled ones are skipped). */
-export async function listMetaAdAccounts(f: FetchLike, cfg: MetaAppConfig, token: string): Promise<MetaAdAccount[]> {
-  const out: MetaAdAccount[] = [];
-  let url: string | null = metaUrl(cfg, "/me/adaccounts", token, { fields: "id,name,account_id,currency,account_status,business{name}", limit: "100" });
-  for (let page = 0; url && page < 20; page++) {
-    const json = await metaGet(f, url);
-    for (const a of (json.data as Record<string, unknown>[] | undefined) ?? []) {
-      const id = String(a.id ?? "");
-      if (!/^act_\d{1,30}$/.test(id) || [2, 101, 202].includes(Number(a.account_status))) continue;
-      const name = `${String(a.name ?? id).slice(0, 150)}${a.currency ? ` (${String(a.currency)})` : ""}`;
-      const business = (a.business as { name?: string } | undefined)?.name;
-      out.push({ id, name, group: business ? String(business).slice(0, 40) : null });
-    }
-    url = ((json.paging as { next?: string } | undefined)?.next as string | undefined) ?? null;
-  }
-  return out;
-}
-
-export interface MetaPageAccount {
-  provider: "facebook_page" | "instagram";
-  id: string;
-  name: string;
-  /** The Page's own access token; it also reads the linked Instagram account. */
-  token: string;
-}
-
-/** Facebook Pages the person shared, and the Instagram business accounts linked to them. */
-export async function listMetaPages(f: FetchLike, cfg: MetaAppConfig, token: string): Promise<MetaPageAccount[]> {
-  const out: MetaPageAccount[] = [];
-  let url: string | null = metaUrl(cfg, "/me/accounts", token, { fields: "id,name,access_token,instagram_business_account{id,username}", limit: "100" });
-  for (let page = 0; url && page < 20; page++) {
-    const json = await metaGet(f, url);
-    for (const p of (json.data as Record<string, unknown>[] | undefined) ?? []) {
-      const id = String(p.id ?? "");
-      if (!/^\d{1,30}$/.test(id) || typeof p.access_token !== "string") continue;
-      const name = String(p.name ?? `Page ${id}`).slice(0, 150);
-      out.push({ provider: "facebook_page", id, name, token: p.access_token });
-      const ig = p.instagram_business_account as { id?: string; username?: string } | undefined;
-      if (ig?.id && /^\d{1,30}$/.test(ig.id)) out.push({ provider: "instagram", id: ig.id, name: ig.username ? `@${ig.username}` : `Instagram (${name})`, token: p.access_token });
-    }
-    url = (json.paging as { next?: string } | undefined)?.next ?? null;
-  }
-  return out;
 }
 
 type Action = { action_type?: string; value?: string | number };

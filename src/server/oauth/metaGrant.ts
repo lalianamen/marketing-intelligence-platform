@@ -6,6 +6,10 @@ import type { DiscoveredAccount } from "../connectors/google";
 
 export interface MetaGrantAccount extends DiscoveredAccount {
   provider: "meta_ads" | "facebook_page" | "instagram";
+  /** What the person allowed on Facebook: reading its numbers, posting to it (or running ads). */
+  read?: boolean;
+  publish?: boolean;
+  details?: Record<string, unknown>;
 }
 
 export function packMetaTokens(accounts: { id: string }[], tokens: Record<string, string>): string {

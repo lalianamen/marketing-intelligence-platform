@@ -55,7 +55,7 @@ export async function linkStudioDataSources(args: {
           companyId: args.companyId,
           userId: args.userId,
           provider: map.provider,
-          account: { id: a.external_id, name: a.name, group: null, ...(a.signInExpiresAt ? { signInExpiresAt: a.signInExpiresAt } : {}) },
+          account: { id: a.external_id, name: a.name, group: a.group ?? null, ...(a.signInExpiresAt ? { signInExpiresAt: a.signInExpiresAt } : {}) },
           refreshToken: a.token,
           scopes: map.scopes,
           encryptionKey: args.encryptionKey,
