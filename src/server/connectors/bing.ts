@@ -29,6 +29,11 @@ export const BING_OAUTH_PREFIX = "oauth:";
  */
 export const BING_SIGN_IN_DAYS = 30;
 
+/** When a stored Bing sign-in may stop; null for an API key, which is not a sign-in. */
+export function bingSignInEnd(secret: string, givenAt: Date): string | null {
+  return secret.startsWith(BING_OAUTH_PREFIX) ? new Date(givenAt.getTime() + BING_SIGN_IN_DAYS * 86_400_000).toISOString() : null;
+}
+
 export interface BingOAuthClient {
   clientId: string;
   clientSecret: string;
