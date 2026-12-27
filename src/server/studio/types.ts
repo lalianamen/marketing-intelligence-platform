@@ -1,5 +1,6 @@
 import type { CampaignGoal, MediaKind, StudioPlatform } from "../../lib/studio/platforms";
 import type { BudgetType, Targeting } from "../../lib/studio/targeting";
+import type { AdOptions } from "../../lib/studio/adOptions";
 import type { PostOptions } from "../../lib/studio/postOptions";
 import type { FetchLike } from "./http";
 
@@ -68,6 +69,8 @@ export interface CampaignJob {
     targeting: Targeting;
     /** daily: dailyBudget per day; total: dailyBudget is the amount for the whole period (needs endAt). */
     budgetType: BudgetType;
+    /** Settings only Meta has. */
+    options?: AdOptions;
   };
   media: StudioMedia[];
   logo: StudioMedia | null;

@@ -9,7 +9,7 @@ import { listStudioAccounts } from "@/server/studio/accounts";
 import { signedDownloadUrls } from "@/server/studio/storage";
 import { AD_PLATFORMS, PLATFORMS, PUBLISH_PLATFORMS } from "@/lib/studio/platforms";
 import { localDate } from "@/lib/dates";
-import { PLACEMENT_IDS, PLACEMENTS } from "@/lib/studio/targeting";
+import type { AdPlatform } from "@/lib/studio/targeting";
 import { cleanOptions } from "@/lib/studio/postOptions";
 import { PostOptionFields } from "@/components/studio/PostOptionFields";
 import { adDefaultsFrom, optName, withPlace } from "@/lib/studio/placeForm";
@@ -60,9 +60,11 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
   // Facebook/Instagram not connected for posting yet: offer it right here and come back to this file.
   const offerMeta = studioProviders(cfg).meta && !publish.some((a) => a.platform === "facebook_page" || a.platform === "instagram");
   const adPlatforms = [...new Set(ads.map((a) => a.platform))] as ("meta_ads" | "tiktok_ads" | "google_ads")[];
+  // Facebook/Instagram connected without the right to run ads: one more press on Facebook opens the form.
+  const allowMetaAds = studioProviders(cfg).meta && !offerMeta && !ads.some((a) => a.platform === "meta_ads" && a.status === "connected");
+  const hasMeta = publish.some((a) => a.platform === "facebook_page" || a.platform === "instagram");
   const notes = [...new Set(accounts.map((a) => a.platform))].filter((p) => PLATFORMS[p].note);
   const playlists = await youtubePlaylists(db, ctx.company.id, publish.filter((a) => a.platform === "youtube" && a.status === "connected").map((a) => a.id));
-  const { text: variantText, lists: variantLists } = adVariantProps(t);
   // From the reach map: "Advertise here" fills the ad's place.
   const where = (sp.where ?? "").trim().slice(0, 120);
 
@@ -126,6 +128,12 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                           <details className="border-t border-gray-100 px-3 py-2 text-sm" data-testid="post-gear">
                             <summary className="cursor-pointer text-xs font-medium text-gray-600">⚙ {t("Settings for this channel")}</summary>
                             <div className="mt-2 grid gap-3 lg:grid-cols-2">
+                              {(a.platform === "facebook_page" || a.platform === "instagram") && (
+                                <p className="text-xs text-gray-600 lg:col-span-2">
+                                  {t("This is a free post. Audience, places and budget belong to a paid ad:")}{" "}
+                                  <a href="#ads" className="font-medium text-brand-700 underline">{t("set up an ad below")}</a>
+                                </p>
+                              )}
                               <PostOptionFields account={a.id} platform={a.platform} defaults={d} playlists={playlists.get(a.id) ?? []} />
                               <label className="flex items-center gap-2 text-xs text-gray-600 lg:col-span-2">
                                 <input type="checkbox" name={optName(a.id, "save_default")} /> {t("Save as this channel's default")}
@@ -164,8 +172,22 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
               )}
             </Card>
 
+            <div id="ads" className="scroll-mt-20">
             <Card title={<span className="flex items-center gap-2">{t("Advertise")} <Hint text={t("A paid ad that is shown to new people in the place you choose. You pay the ad platform from the card in your ad account.")} /></span>}>
-              {ads.length === 0 ? (
+              {allowMetaAds && (
+                <div className="mb-4 space-y-2" data-testid="place-allow-ads">
+                  <a
+                    href={`/api/oauth/meta/start?company=${ctx.company.id}&media=${file!.id}&ads=1`}
+                    className="inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+                  >
+                    {hasMeta ? t("Allow ads on Facebook and Instagram") : t("Connect Facebook and Instagram ads")}
+                  </a>
+                  <p className="text-sm text-gray-600">
+                    {t("Facebook opens: press Continue and leave everything switched on. You come back here, and the ad settings appear: goal, budget, places, age, interests, dates. Nothing is spent until you switch an ad on.")}
+                  </p>
+                </div>
+              )}
+              {ads.length === 0 && allowMetaAds ? null : ads.length === 0 ? (
                 <p className="text-sm text-gray-600">
                   <Rich text={t("No ad accounts connected yet. [Connect Meta, TikTok ads or Google Ads](/app/studio/channels).")} />
                 </p>
@@ -187,8 +209,8 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                             account={a.id}
                             defaults={withPlace(adDefaultsFrom(a.defaults?.ad, packFor(ctx.company.business_type).adGoal?.[a.platform]), where)}
                             today={today}
-                            text={variantText}
-                            lists={{ ...variantLists, placements: PLACEMENT_IDS.filter((id) => PLACEMENTS[id].platform === a.platform).map((id) => [id, t(PLACEMENTS[id].label)]) }}
+                            {...adVariantProps(t, a.platform as AdPlatform)}
+                            meta={a.platform === "meta_ads"}
                           />
                         </div>
                       </div>
@@ -238,6 +260,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                 </div>
               )}
             </Card>
+            </div>
 
             {notes.length > 0 && (
               <ul className="space-y-0.5 text-xs text-gray-500">
@@ -255,7 +278,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold">{t("Where this file is placed")}</h2>
-        <Placements posts={myPosts} campaigns={myCampaigns} manage={manage} tz={ctx.company.timezone} back={back} />
+        <Placements posts={myPosts} campaigns={myCampaigns} manage={manage} tz={ctx.company.timezone} back={back} company={ctx.company.id} />
       </section>
     </div>
   );

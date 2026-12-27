@@ -136,9 +136,9 @@ describe("Ad settings: platform fields", () => {
     } as CampaignJob);
     const b = (i: number) => Object.fromEntries(new URLSearchParams(String((f.mock.calls[i]![1] as RequestInit).body ?? "")));
     const parsed = (i: number) => { try { return JSON.parse(String((f.mock.calls[i]![1] as RequestInit).body)); } catch { return b(i); } };
-    expect(parsed(0)).toMatchObject({ objective: "OUTCOME_AWARENESS", lifetime_budget: "30000" });
-    expect(parsed(0).daily_budget).toBeUndefined();
-    expect(parsed(1)).toMatchObject({ optimization_goal: "THRUPLAY" });
+    expect(parsed(0)).toMatchObject({ objective: "OUTCOME_AWARENESS" });
+    expect(parsed(1)).toMatchObject({ optimization_goal: "THRUPLAY", lifetime_budget: "30000", promoted_object: { page_id: "555" } });
+    expect(parsed(1).daily_budget).toBeUndefined();
     expect(parsed(1).destination_type).toBeUndefined();
   });
 });

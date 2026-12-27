@@ -12,7 +12,7 @@
 | Instagram (Business / Creator) | фото (любой формат: платформа сама делает JPEG нужной формы), Reels, карусель до 10 | — | до 100 постов в сутки; аккаунт привязан к странице Facebook |
 | TikTok | видео, фото-посты | — | пока TikTok не одобрил приложение (аудит) — посты видны только автору; фото только с подтверждённого адреса |
 | YouTube | видео (публичное) | — | около 100 загрузок в день по умолчанию |
-| Meta ads (Facebook + Instagram) | — | сайт, звонки, охват | для своих рекламных аккаунтов работает сразу; для чужих — App Review |
+| Meta ads (Facebook + Instagram) | — | сайт, регистрации и покупки (пиксель), звонки, сообщения, охват, просмотры, реакции | для своих рекламных аккаунтов работает сразу; для чужих — App Review |
 | TikTok ads | — | сайт, охват (видео) | TikTok-аккаунт должен быть привязан к рекламному (Assets → Identities) |
 | Google Ads | — | Demand Gen (YouTube, Gmail, Discover): видео с YouTube или картинка + квадратный логотип | обычные «Video» кампании через API создать нельзя (правило Google); нужен рекламный аккаунт и доступ к API |
 
@@ -96,3 +96,10 @@
   появляются там сами.
 - Пути: инструкции `/app/studio/channels/{meta,tiktok,youtube}`, управление YouTube `/app/studio/channels/youtube/manage`.
   Старые `/app/connections/channels/*` и `/app/studio/accounts` перенаправляют сюда. Доступ — по вкладке `studio`.
+
+## Настройки рекламы Meta (с 2026-12-27)
+
+- Общие для площадок настройки — `src/lib/studio/targeting.ts`; то, что есть только у Meta (интересы, аудитории, пиксель, кнопка,
+  предел цены, категория), — `src/lib/studio/adOptions.ts`, колонка `studio_campaigns.options`. Форма: `MetaAdFields.tsx`.
+- Право `ads_management` просится отдельно (`/api/oauth/meta/start?...&ads=1`): кнопка на странице файла и в «Facebook и Instagram».
+- Пиксели, аудитории, интересы, размер аудитории и цифры рекламы берутся у Meta в момент просмотра (`src/server/studio/metaForm.ts`).

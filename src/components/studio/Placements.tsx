@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getT } from "@/server/i18n";
 import type { CampaignItem, PostItem } from "@/server/studio/data";
 import { AREAS, GOALS, PLATFORMS } from "@/lib/studio/platforms";
@@ -5,6 +6,7 @@ import { AGE_MAX, targetingFromStored, type Targeting } from "@/lib/studio/targe
 import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { STATUS_LABEL, STATUS_TONE } from "@/components/studio/StudioTabs";
 import { SubmitButton } from "@/components/SubmitButton";
+import { AdStats } from "@/components/studio/AdStats";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { Badge } from "@/components/ui";
 import { cancelPostAction, deleteCampaignAction, retryCampaignAction, retryTargetAction, switchCampaignAction } from "@/app/app/studio/actions";
@@ -19,7 +21,7 @@ function placeLine(c: { area: { id: string; radius_miles?: number }; targeting: 
 }
 
 // Where one file is placed: its posts (one line per page) and its ad campaigns (switch on/off here).
-export async function Placements({ posts, campaigns, manage, tz, back }: { posts: PostItem[]; campaigns: CampaignItem[]; manage: boolean; tz: string; back: string }) {
+export async function Placements({ posts, campaigns, manage, tz, back, company }: { posts: PostItem[]; campaigns: CampaignItem[]; manage: boolean; tz: string; back: string; company: string }) {
   const t = await getT();
   const label = (p: string) => PLATFORMS[p as keyof typeof PLATFORMS]?.label ?? p;
   if (posts.length === 0 && campaigns.length === 0) return <p className="text-sm text-gray-500">{t("This file is not placed anywhere yet.")}</p>;
@@ -84,6 +86,11 @@ export async function Placements({ posts, campaigns, manage, tz, back }: { posts
             {c.end_at ? ` ${t("to")} ${fmtDateTime(c.end_at, tz)}` : `, ${t("no end date")}`}
           </p>
           {c.error && <p className="text-red-700">{t(c.error)}</p>}
+          {c.campaign_ref && ["active", "paused", "ended"].includes(c.status) && (
+            <Suspense fallback={<p className="text-xs text-gray-500">{t("Asking Meta for the numbers…")}</p>}>
+              <AdStats company={company} c={c} />
+            </Suspense>
+          )}
           <div className="flex flex-wrap items-center gap-3 pt-1">
             {c.url && (
               <a href={c.url} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline">

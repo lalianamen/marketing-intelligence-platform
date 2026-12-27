@@ -1,6 +1,7 @@
 import "server-only";
 import type { Queryable } from "../db";
 import { zonedTimeToUtc } from "@/lib/dates";
+import { metaAdProblem, type AdOptions } from "@/lib/studio/adOptions";
 import { cleanOptions, type PostOptions } from "@/lib/studio/postOptions";
 import { targetingProblems, type AdPlatform, type BudgetType, type Targeting } from "@/lib/studio/targeting";
 import { AD_PLATFORMS, GOALS, mediaProblem, PLATFORMS, PUBLISH_PLATFORMS, type CampaignGoal, type StudioPlatform } from "@/lib/studio/platforms";
@@ -138,6 +139,8 @@ export interface CampaignInput {
   budgetType: BudgetType;
   /** Already read from the form with parseTargeting (the same for every ticked ad account). */
   targeting: Targeting;
+  /** Settings only Meta has. */
+  options: AdOptions;
   start: string;
   end: string;
 }
@@ -165,6 +168,10 @@ export async function checkCampaign(db: Queryable, ctx: PlaceContext, input: Cam
   if (problem) fail(problem);
   const problems = targetingProblems(a.platform as AdPlatform, label, input.targeting, input.budgetType, media!.kind, goal);
   if (problems.length) fail(problems[0]!);
+  if (a.platform === "meta_ads") {
+    const refused = metaAdProblem(goal, input.options, input.targeting, { hasInstagram: Boolean(a.details.instagram_id) });
+    if (refused) fail(refused);
+  }
   if (a.platform === "google_ads" && !UUID.test(input.logoId)) fail("Google Ads needs a square logo picture.");
   const logo = UUID.test(input.logoId)
     ? (await db.query<{ id: string }>(`select id from public.studio_media where company_id = $1 and id = $2 and kind = 'image' and status = 'ready'`, [ctx.company.id, input.logoId])).rows[0]
@@ -186,7 +193,7 @@ export async function checkCampaign(db: Queryable, ctx: PlaceContext, input: Cam
       fail("The website address does not look right.");
     }
   }
-  if (goal !== "calls" && !link) fail("Add the website address the ad opens.");
+  if (goal !== "calls" && goal !== "messages" && !link) fail("Add the website address the ad opens.");
   const phoneRaw = input.phone.replace(/[^\d+]/g, "");
   const phone = phoneRaw ? (phoneRaw.startsWith("+") ? phoneRaw : `+1${phoneRaw.replace(/^1/, "")}`) : null;
   if (goal === "calls" && !(phone && /^\+[0-9]{8,15}$/.test(phone))) fail("Add the phone number people should call, e.g. +1 213 555 0100.");
@@ -210,7 +217,7 @@ export async function checkCampaign(db: Queryable, ctx: PlaceContext, input: Cam
     values: [
       ctx.company.workspace_id, ctx.company.id, a.id, name, goal, [media!.id], logo?.id ?? null, headline, text, link, goal === "calls" ? phone : null,
       Math.round(budget * 100) / 100, typeof a.details.currency === "string" ? a.details.currency : null, start.toISOString(), end?.toISOString() ?? null,
-      JSON.stringify({ id: t.area, radius_miles: t.radiusMiles }), ctx.userId, JSON.stringify(t), input.budgetType,
+      JSON.stringify({ id: t.area, radius_miles: t.radiusMiles }), ctx.userId, JSON.stringify(t), input.budgetType, JSON.stringify(a.platform === "meta_ads" ? input.options : {}),
     ],
   };
 }
@@ -220,8 +227,8 @@ export async function insertCampaign(db: Queryable, ctx: PlaceContext, plan: Cam
   if (!rl.rows[0]?.ok) fail("Too many new campaigns today for this company.");
   await db.query(
     `insert into public.studio_campaigns (workspace_id, company_id, account_id, name, goal, media_ids, logo_media_id, headline, primary_text, link_url, phone,
-                                          daily_budget, currency, start_at, end_at, area, created_by, targeting, budget_type)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+                                          daily_budget, currency, start_at, end_at, area, created_by, targeting, budget_type, options)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
     plan.values,
   );
 }

@@ -6,7 +6,9 @@ import { getManageContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { loadConfig, studioStorageConfigured } from "@/server/config";
 import { redact } from "@/server/crypto";
-import { parseTargeting } from "@/lib/studio/targeting";
+import { variantSettings, type VariantSettings } from "@/lib/studio/variantForm";
+import type { MetaChoices } from "@/server/studio/meta";
+import { audienceSize, interestSearch, loadMetaChoices, type AudienceSize } from "@/server/studio/metaForm";
 import { optionsFromForm, optName, variantIndexes, vName, type AdDefaults } from "@/lib/studio/placeForm";
 import { checkCampaign, checkPost, insertCampaign, insertPost, PlaceError, uuids, type CampaignPlan, type PlaceContext, type PostPlan } from "@/server/studio/place";
 import { objectInfo, removeObjects, signedUploadUrl } from "@/server/studio/storage";
@@ -135,14 +137,10 @@ export async function placeMediaAction(form: FormData): Promise<void> {
       const account = all.find((a) => a.id === accountId);
       for (const [n, i] of variants.entries()) {
         const v = (field: string) => s(vName(accountId, i, field));
-        const vAll = (field: string) => form.getAll(vName(accountId, i, field)).map(String);
         const label = `${account ? PLATFORMS[account.platform].label : ""}${variants.length > 1 ? ` #${n + 1}` : ""}`;
-        const targeting = parseTargeting({
-          area: v("area"), places: v("places"), radius: v("radius"), ageMin: v("age_min"), ageMax: v("age_max"), gender: v("gender"),
-          languages: vAll("language"), devices: v("devices"), placementMode: v("placement_mode"), placements: vAll("placement"),
-          scheduleMode: v("schedule_mode"), days: vAll("day"), fromHour: v("from_hour"), toHour: v("to_hour"),
-        });
-        if (!targeting.ok) throw new PlaceError(`${label}: ${targeting.error}`);
+        const set = variantSettings(form, accountId, i);
+        if (!set.ok) throw new PlaceError(variants.length > 1 || adAccounts.length > 1 ? `${label}: ${set.error}` : set.error);
+        const { targeting, options } = set.value;
         const budgetType = v("budget_type") === "total" ? "total" : "daily";
         const baseName = s("name").trim();
         campaigns.push(
@@ -152,11 +150,11 @@ export async function placeMediaAction(form: FormData): Promise<void> {
             headline: s("headline"),
             // The ad text defaults to the post text, so one text is enough.
             text: s("ad_text").trim() || caption, link: s("link"), phone: s("phone"), budget: v("budget"),
-            budgetType, targeting: targeting.value, start: v("start"), end: v("end"),
+            budgetType, targeting, options, start: v("start"), end: v("end"),
           }, all),
         );
         if (v("save_default") === "on") {
-          adDefaults.push({ accountId, value: { goal: v("goal") as AdDefaults["goal"], budget: v("budget"), budgetType, targeting: targeting.value } });
+          adDefaults.push({ accountId, value: { goal: v("goal") as AdDefaults["goal"], budget: v("budget"), budgetType, targeting, options } });
         }
       }
     }
@@ -317,19 +315,14 @@ export async function saveDefaultsAction(form: FormData): Promise<void> {
   const keys = [...new Set([...form.keys()])];
   if ((AD_PLATFORMS as readonly string[]).includes(a.platform)) {
     const v = (field: string) => String(form.get(vName(a.id, 0, field)) ?? "");
-    const vAll = (field: string) => form.getAll(vName(a.id, 0, field)).map(String);
-    const targeting = parseTargeting({
-      area: v("area"), places: v("places"), radius: v("radius"), ageMin: v("age_min"), ageMax: v("age_max"), gender: v("gender"),
-      languages: vAll("language"), devices: v("devices"), placementMode: v("placement_mode"), placements: vAll("placement"),
-      scheduleMode: v("schedule_mode"), days: vAll("day"), fromHour: v("from_hour"), toHour: v("to_hour"),
-    });
-    if (!targeting.ok) redirect(`/app/studio/channels/defaults?account=${a.id}&error=${encodeURIComponent(targeting.error)}`);
+    const set = variantSettings(form, a.id, 0);
+    if (!set.ok) redirect(`/app/studio/channels/defaults?account=${a.id}&error=${encodeURIComponent(set.error)}`);
     const budget = v("budget").replace(",", ".");
     const value: AdDefaults = {
       goal: (v("goal") || "traffic") as AdDefaults["goal"],
       budget: Number(budget) > 0 && Number(budget) <= 100000 ? budget : "",
       budgetType: v("budget_type") === "total" ? "total" : "daily",
-      targeting: (targeting as { ok: true; value: AdDefaults["targeting"] }).value,
+      ...(set as { ok: true; value: VariantSettings }).value,
     };
     await saveAccountDefaults(db, ctx.company.id, a.id, "ad", value as unknown as Record<string, unknown>);
   } else {
@@ -339,4 +332,40 @@ export async function saveDefaultsAction(form: FormData): Promise<void> {
     await saveAccountDefaults(db, ctx.company.id, a.id, "post", o);
   }
   channelsBack({ channel_saved: "1" });
+}
+
+// ---------------------------------------------------------------------------
+// Meta ad form: lists that live in the ad account, asked for while the person fills the form
+// ---------------------------------------------------------------------------
+
+type Answer<T> = { ok: true; value: T } | { ok: false; error: string };
+
+async function askMeta<T>(accountId: string, what: string, run: (companyId: string) => Promise<T>): Promise<Answer<T>> {
+  const ctx = await getManageContext("studio");
+  if (!UUID.test(accountId)) return { ok: false, error: "Choose the ad account." };
+  const rl = await getPool().query<{ ok: boolean }>("select private.rate_limit_hit($1, 300, 3600) as ok", [`studio-meta-${what}:${ctx.userId}`]);
+  if (!rl.rows[0]?.ok) return { ok: false, error: "Too many attempts. Please try again later." };
+  try {
+    return { ok: true, value: await run(ctx.company.id) };
+  } catch (err) {
+    if (!(err instanceof StudioError)) console.error(JSON.stringify({ level: "error", msg: "studio.meta_form_failed", what, error: redact(String((err as Error).message)) }));
+    return { ok: false, error: err instanceof StudioError ? err.message : "The platform did not answer. Please try again." };
+  }
+}
+
+export async function metaChoicesAction(accountId: string): Promise<Answer<MetaChoices>> {
+  return askMeta(accountId, "choices", (company) => loadMetaChoices(getPool(), company, accountId));
+}
+
+export async function searchInterestsAction(accountId: string, q: string): Promise<Answer<{ id: string; name: string; path: string }[]>> {
+  const word = String(q ?? "").trim().slice(0, 60);
+  if (word.length < 2) return { ok: true, value: [] };
+  return askMeta(accountId, "interests", (company) => interestSearch(getPool(), company, accountId, word));
+}
+
+/** How many people fit one variant's settings, as they are in the form right now. */
+export async function audienceSizeAction(accountId: string, variant: number, form: FormData): Promise<Answer<AudienceSize>> {
+  const set = variantSettings(form, accountId, Number(variant) || 0);
+  if (!set.ok) return set;
+  return askMeta(accountId, "size", (company) => audienceSize(getPool(), company, accountId, set.value));
 }

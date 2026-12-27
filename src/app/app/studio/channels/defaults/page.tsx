@@ -6,7 +6,7 @@ import { getT } from "@/server/i18n";
 import { listStudioAccounts } from "@/server/studio/accounts";
 import { youtubePlaylists } from "@/server/studio/playlists";
 import { AD_PLATFORMS, PLATFORMS } from "@/lib/studio/platforms";
-import { PLACEMENT_IDS, PLACEMENTS } from "@/lib/studio/targeting";
+import type { AdPlatform } from "@/lib/studio/targeting";
 import { cleanOptions } from "@/lib/studio/postOptions";
 import { adDefaultsFrom } from "@/lib/studio/placeForm";
 import { localDate } from "@/lib/dates";
@@ -31,7 +31,6 @@ export default async function ChannelDefaultsPage({ searchParams }: { searchPara
   const a = (await listStudioAccounts(db, ctx.company.id)).find((x) => x.id === sp.account);
   if (!a) redirect("/app/studio/channels");
   const isAd = (AD_PLATFORMS as readonly string[]).includes(a!.platform);
-  const { text, lists } = adVariantProps(t);
   const playlists = a!.platform === "youtube" ? await youtubePlaylists(db, ctx.company.id, [a!.id]) : new Map();
   return (
     <div className="space-y-5">
@@ -49,8 +48,8 @@ export default async function ChannelDefaultsPage({ searchParams }: { searchPara
               account={a!.id}
               defaults={adDefaultsFrom(a!.defaults?.ad, packFor(ctx.company.business_type).adGoal?.[a!.platform])}
               today={localDate(new Date(), ctx.company.timezone)}
-              text={text}
-              lists={{ ...lists, placements: PLACEMENT_IDS.filter((id) => PLACEMENTS[id].platform === a!.platform).map((id) => [id, t(PLACEMENTS[id].label)]) }}
+              {...adVariantProps(t, a!.platform as AdPlatform)}
+              meta={a!.platform === "meta_ads"}
               single
             />
           ) : (

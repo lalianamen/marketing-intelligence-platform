@@ -110,8 +110,6 @@ export const PLACEMENTS = {
   ig_feed: { platform: "meta_ads", label: tk("Instagram feed") },
   ig_stories: { platform: "meta_ads", label: tk("Instagram Stories") },
   ig_reels: { platform: "meta_ads", label: tk("Instagram Reels") },
-  ig_explore: { platform: "meta_ads", label: tk("Instagram Explore") },
-  messenger: { platform: "meta_ads", label: tk("Messenger") },
   threads: { platform: "meta_ads", label: tk("Threads") },
   audience_network: { platform: "meta_ads", label: tk("Partner apps (Audience Network)") },
   tiktok: { platform: "tiktok_ads", label: tk("TikTok") },
@@ -128,7 +126,18 @@ export const PLACEMENTS = {
 export type PlacementId = keyof typeof PLACEMENTS;
 export const PLACEMENT_IDS = Object.keys(PLACEMENTS) as PlacementId[];
 const isPlacement = (v: string): v is PlacementId => v in PLACEMENTS;
-export const placementsFor = (p: AdPlatform, list: PlacementId[]) => list.filter((id) => PLACEMENTS[id].platform === p);
+export const placementsFor = (p: AdPlatform, list: PlacementId[]) => list.filter((id) => PLACEMENTS[id]?.platform === p);
+/** "Only Facebook" / "Only Instagram" as placements. */
+export const META_ONLY: Record<"facebook" | "instagram", PlacementId[]> = {
+  facebook: ["fb_feed", "fb_stories", "fb_reels", "fb_video", "fb_marketplace", "fb_search"],
+  instagram: ["ig_feed", "ig_stories", "ig_reels"],
+};
+/** Which choice of the form a saved list stands for. */
+export function placementMode(list: PlacementId[]): "auto" | "facebook" | "instagram" | "choose" {
+  if (list.length === 0) return "auto";
+  const same = (x: PlacementId[]) => x.length === list.length && x.every((id) => list.includes(id));
+  return same(META_ONLY.facebook) ? "facebook" : same(META_ONLY.instagram) ? "instagram" : "choose";
+}
 
 // ---------------------------------------------------------------------------
 // What each platform can do (checked before anything is saved).
@@ -140,6 +149,8 @@ export const GOAL_SUPPORT: Record<CampaignGoal, AdPlatform[]> = {
   awareness: ["meta_ads", "tiktok_ads", "google_ads"],
   video_views: ["meta_ads", "tiktok_ads"],
   engagement: ["meta_ads"],
+  conversions: ["meta_ads"],
+  messages: ["meta_ads"],
 };
 
 /** Sentences for things a platform cannot do with these settings, or [] when all is fine. */
@@ -174,7 +185,7 @@ export function metaPlacementFields(list: PlacementId[], devices: Devices): Reco
   if (devices !== "all") out.device_platforms = [devices];
   const ids = new Set(placementsFor("meta_ads", list));
   if (ids.size === 0) return out;
-  if (["fb_stories", "fb_marketplace", "fb_search", "audience_network"].some((x) => ids.has(x as PlacementId)) || (ids.has("messenger") && !ids.has("ig_stories"))) ids.add("fb_feed");
+  if (["fb_stories", "fb_marketplace", "fb_search", "audience_network"].some((x) => ids.has(x as PlacementId))) ids.add("fb_feed");
   if (ids.has("threads")) ids.add("ig_feed");
   const fb: string[] = [];
   const ig: string[] = [];
@@ -188,7 +199,6 @@ export function metaPlacementFields(list: PlacementId[], devices: Devices): Reco
     ig_feed: [ig, "stream"],
     ig_stories: [ig, "story"],
     ig_reels: [ig, "reels"],
-    ig_explore: [ig, "explore"],
   };
   for (const id of ids) {
     const m = map[id];
@@ -197,13 +207,11 @@ export function metaPlacementFields(list: PlacementId[], devices: Devices): Reco
   const publishers: string[] = [];
   if (fb.length) publishers.push("facebook");
   if (ig.length) publishers.push("instagram");
-  if (ids.has("messenger")) publishers.push("messenger");
   if (ids.has("threads")) publishers.push("threads");
   if (ids.has("audience_network")) publishers.push("audience_network");
   out.publisher_platforms = publishers;
   if (fb.length) out.facebook_positions = fb;
   if (ig.length) out.instagram_positions = ig;
-  if (ids.has("messenger")) out.messenger_positions = ["story"];
   if (ids.has("threads")) out.threads_positions = ["threads_stream"];
   if (ids.has("audience_network")) out.audience_network_positions = ["classic", "rewarded_video"];
   return out;
@@ -277,7 +285,8 @@ export function parseTargeting(f: TargetingForm): { ok: true; value: Targeting }
   const gender: Gender = f.gender === "male" || f.gender === "female" ? f.gender : "all";
   const devices: Devices = f.devices === "mobile" || f.devices === "desktop" ? f.devices : "all";
   const languages = [...new Set(f.languages.filter(isLanguage))];
-  const placements = f.placementMode === "choose" ? [...new Set(f.placements.filter(isPlacement))] : [];
+  const placements =
+    f.placementMode === "facebook" || f.placementMode === "instagram" ? [...META_ONLY[f.placementMode]] : f.placementMode === "choose" ? [...new Set(f.placements.filter(isPlacement))] : [];
   if (f.placementMode === "choose" && placements.length === 0) return { ok: false, error: "Tick at least one place to show the ad, or choose Automatic." };
   let schedule: Schedule | null = null;
   if (f.scheduleMode === "hours") {
