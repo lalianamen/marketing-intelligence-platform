@@ -24,7 +24,7 @@ import {
 import { ga4SelectionProblem } from "../../lib/ga4Catalog";
 import type { NormalizedRow } from "../../lib/model";
 import type { ServerConfig } from "../config";
-import { decryptSecret, redact } from "../crypto";
+import { decryptSecret, encryptSecret, redact } from "../crypto";
 import type { Queryable } from "../db";
 import { emailConfigured, escapeHtml, sendEmail } from "../email/resend";
 import { connectorFor } from "../connectors/factory";
@@ -443,7 +443,12 @@ export async function weeklyCheckOne(db: Queryable, deps: CheckDeps, connectionI
         const wh = await deps.getWarehouse(resource.provider);
         const secret = (await db.query<{ ciphertext: string }>(`select ciphertext from public.connection_secrets where connection_id = $1`, [conn.id])).rows[0];
         if (!secret || !deps.cfg.tokenEncryptionKey) throw new ConnectorError("auth_expired", "no stored authorization");
+        const encKey = deps.cfg.tokenEncryptionKey;
         const ctx: FetchContext = {
+          // A source may hand out a new sign-in here as well (Etsy, Bing): losing it would end the connection.
+          saveCredentials: async (refreshToken) => {
+            await db.query(`update public.connection_secrets set ciphertext = $2, updated_at = now() where connection_id = $1`, [conn.id, encryptSecret(refreshToken, encKey, conn.id)]);
+          },
           window: checked,
           externalAccountId: conn.external_account_id ?? "",
           companyId: conn.company_id,

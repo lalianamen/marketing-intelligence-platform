@@ -34,9 +34,14 @@ export function computeNextRun(opts: {
   throw new Error("could not compute next run");
 }
 
+const RETRIED_STATUSES = new Set(["connected", "error", "expired"]);
+
 /**
  * Enqueue sync runs for due schedules. Idempotent per (connection, scheduled
  * slot) via the idempotency key, safe with concurrent workers (SKIP LOCKED).
+ *
+ * Connectors that stopped ("error", "expired") are tried again every day too: a refusal is often
+ * temporary, and a successful load turns them back to "connected" without the owner doing anything.
  */
 export async function enqueueDueSyncs(db: Queryable, now: Date = new Date()): Promise<number> {
   const due = await db.query<{
@@ -71,7 +76,7 @@ export async function enqueueDueSyncs(db: Queryable, now: Date = new Date()): Pr
       bufferMinutes: s.buffer_minutes,
       jitterSeed: s.connection_id,
     });
-    if (s.status === "connected") {
+    if (RETRIED_STATUSES.has(s.status)) {
       const slot = new Date(s.next_run_at).toISOString();
       const ins = await db.query(
         `insert into public.sync_runs (workspace_id, company_id, connection_id, provider_id, trigger, idempotency_key, is_simulated)

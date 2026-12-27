@@ -5,7 +5,7 @@ import { createLiveConnection } from "@/server/oauth/connect";
 import { bingOAuthConfigured, loadConfig } from "@/server/config";
 import { getCompanyAccess } from "@/server/auth/authz";
 import { encryptSecret, redact, sha256Hex } from "@/server/crypto";
-import { BING_OAUTH_PREFIX, BING_SCOPE, exchangeBingCode, listBingSites } from "@/server/connectors/bing";
+import { BING_OAUTH_PREFIX, BING_SCOPE, BING_SIGN_IN_DAYS, exchangeBingCode, listBingSites } from "@/server/connectors/bing";
 
 // Bing OAuth callback: single-use state bound to the same signed-in user, company
 // access re-checked, code exchanged, ONLY the encrypted refresh token stored.
@@ -54,7 +54,8 @@ export async function GET(request: NextRequest) {
   if (sites.length === 0) {
     return back("This Bing account has no verified sites. In Bing Webmaster Tools, add your site (the quickest way: Import from Google Search Console), then connect again.");
   }
-  const accounts = sites.map((s) => ({ id: s, name: s, group: null }));
+  const signInExpiresAt = new Date(Date.now() + BING_SIGN_IN_DAYS * 86_400_000).toISOString();
+  const accounts = sites.map((s) => ({ id: s, name: s, group: null, signInExpiresAt }));
   if (accounts.length === 1) {
     const id = await withTransaction((c) =>
       createLiveConnection(c, {

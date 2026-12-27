@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { enqueueDueSyncs } from "@/server/scheduling/schedule";
 import { encryptSecret } from "@/server/crypto";
 import { storeValidatedUpload } from "@/server/ingestion/uploads";
 import { getDashboardData } from "@/server/metrics/dashboard";
@@ -251,7 +252,7 @@ describe("scheduled sync with checkpoints, late arrivals and recovery (simulated
     expect(outside.rows.filter((r) => r.origin === "google_ads").length).toBeGreaterThan(1);
   });
 
-  it("expired credentials mark a live connection 'expired' and stop retrying", async () => {
+  it("expired credentials mark a live connection 'expired'; the next daily load brings it back", async () => {
     const live = await pool.query<{ id: string }>(
       `insert into public.company_connections (workspace_id, company_id, provider_id, mode, status, external_account_id)
        values ($1, $2, 'ga4', 'live', 'connected', '123456') returning id`,
@@ -270,7 +271,20 @@ describe("scheduled sync with checkpoints, late arrivals and recovery (simulated
     const c = await B.client.from("company_connections").select("status,last_error").eq("id", liveId);
     expect(c.data![0]!.status).toBe("expired");
     const run = (await pool.query(`select status from public.sync_runs where connection_id = $1`, [liveId])).rows[0];
-    expect(run.status).toBe("failed"); // not retried: needs the user to reconnect
+    expect(run.status).toBe("failed"); // not retried within the same run
+
+    // The next daily slot tries again; when the source accepts the sign-in, the connector is back by itself.
+    // Dates in 2000 so that no other connector's schedule is due.
+    await pool.query(
+      `insert into public.sync_schedules (workspace_id, company_id, connection_id, frequency, local_time, timezone, buffer_minutes, next_run_at, enabled)
+       values ($1, $2, $3, 'daily', '06:00', 'UTC', 0, '2000-01-01T06:00:00Z', true)`,
+      [B.workspaceId, cb, liveId],
+    );
+    expect(await enqueueDueSyncs(pool, new Date("2000-01-01T07:00:00Z"))).toBe(1);
+    await pool.query(`delete from public.sync_schedules where connection_id = $1`, [liveId]);
+    const healthy: Connector = { ...expired, fetchDaily: async () => ({ records: [], complete: true, apiCalls: 1, notes: [] }) };
+    expect(await runSyncOnce(await workerDeps({ now, syncOverrides: { connectorOverride: () => healthy } }))).toBe("succeeded");
+    expect((await pool.query(`select status, last_error from public.company_connections where id = $1`, [liveId])).rows[0]).toEqual({ status: "connected", last_error: null });
     const secrets = (await B.client.from("connection_secrets").select("*"));
     expect(secrets.error).not.toBeNull();
   });

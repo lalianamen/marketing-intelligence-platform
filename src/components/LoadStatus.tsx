@@ -13,11 +13,11 @@ export interface LoadRun {
 }
 
 const REASON: Record<string, string> = {
-  auth_expired: tk("Google sign-in expired — reconnect"),
+  auth_expired: tk("sign-in expired — reconnect"),
   permission_denied: tk("no access to this account"),
-  rate_limited: tk("Google limit reached"),
-  quota_exceeded: tk("Google quota reached"),
-  unavailable: tk("Google temporarily unavailable"),
+  rate_limited: tk("the source's request limit reached"),
+  quota_exceeded: tk("the source's quota reached"),
+  unavailable: tk("the source is temporarily unavailable"),
   timeout: tk("took too long"),
   incomplete_data: tk("incomplete data from the source"),
   not_configured: tk("not set up"),
