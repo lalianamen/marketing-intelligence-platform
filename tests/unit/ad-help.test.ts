@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AD_EXAMPLES, AD_HELP, GOAL_HELP } from "@/lib/help";
+import { moneySign } from "@/lib/format";
 import { PACKS } from "@/lib/packs";
 import { adOutcome, adTextNotes, headlineNote, type OutcomeInput } from "@/lib/studio/adOutcome";
 import { GOALS } from "@/lib/studio/platforms";
@@ -27,6 +28,14 @@ describe("explanations of the ad form", () => {
       expect(headlineNote(ex.headline)?.tone, p.id).toBe("good");
       expect(adTextNotes(ex.better).some((n) => n.tone === "warn"), p.id).toBe(false);
     }
+  });
+});
+
+describe("currency sign", () => {
+  it("follows the ad account's currency and stays empty when it is unknown", () => {
+    expect(moneySign("USD")).toBe("$");
+    expect(moneySign("EUR")).toBe("€");
+    expect(moneySign(null)).toBe("");
   });
 });
 

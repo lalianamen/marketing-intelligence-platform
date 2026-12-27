@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { audienceSizeAction, metaChoicesAction, searchInterestsAction } from "@/app/app/studio/actions";
 import { useLocale, useT } from "@/components/I18nProvider";
 import { FieldName } from "./AdHelp";
+import { MoneyInput } from "./MoneyInput";
 import { INTL_TAG } from "@/lib/i18n";
 import { META_BUTTONS, META_CATEGORIES, META_EVENTS, type AdOptions, type Named } from "@/lib/studio/adOptions";
 import { vName } from "@/lib/studio/placeForm";
@@ -51,7 +52,7 @@ interface Props {
 }
 
 /** Right under the goal: what that goal needs, the button and the price limit. */
-export function MetaGoalFields({ account, variant, options: o }: Props) {
+export function MetaGoalFields({ account, variant, options: o, currency }: Props & { currency: string | null }) {
   const t = useT();
   const name = (f: string) => vName(account, variant, f);
   const { choices, error, loading } = useChoices(account);
@@ -110,7 +111,7 @@ export function MetaGoalFields({ account, variant, options: o }: Props) {
         </div>
         <div>
           <FieldName help="price" htmlFor={name("result_price")} note={t("(optional)")}>{t("Price limit for one result")}</FieldName>
-          <input id={name("result_price")} name={name("result_price")} type="number" min={0.01} step="0.01" defaultValue={o.resultPrice ?? ""} className={input} />
+          <MoneyInput currency={currency} id={name("result_price")} name={name("result_price")} min={0.01} defaultValue={o.resultPrice ?? ""} className="mt-1" />
           <span className="mt-1 block text-xs text-gray-500">{t("Leave empty at first: Meta finds the lowest price itself. A limit that is too low stops the ad.")}</span>
         </div>
       </div>

@@ -1877,7 +1877,6 @@ export const ru: Dictionary = {
   "Default settings": "Настройки по умолчанию",
   "Variant": "Вариант",
   "+ another variant (other place, budget or audience)": "+ ещё вариант (другое место, бюджет или аудитория)",
-  "In the ad account's currency. For the whole period, set the end date.": "В валюте рекламного аккаунта. Для бюджета на весь период укажите дату окончания.",
   "Audience, show time and placements: age, gender, language, devices, days and hours, where the ad appears": "Аудитория, время показа и места: возраст, пол, язык, устройства, дни и часы, где показывать",
   "Show time": "Время показа",
   "All the time": "Всё время",
