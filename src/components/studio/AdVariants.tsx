@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { MetaAudienceFields, MetaGoalFields } from "./MetaAdFields";
 import { AdHint, AdOutcome, FieldName, GoalEffect } from "./AdHelp";
+import { MoneyInput } from "./MoneyInput";
+import { moneySign } from "@/lib/format";
 import { placementMode } from "@/lib/studio/targeting";
 import { vName, type AdDefaults } from "@/lib/studio/placeForm";
 import type { CampaignGoal } from "@/lib/studio/platforms";
@@ -18,6 +20,7 @@ export interface AdVariantsText {
   budgetType: string;
   perDay: string;
   total: string;
+  budgetCurrency: string;
   budgetHint: string;
   start: string;
   end: string;
@@ -90,7 +93,7 @@ export function AdVariants({
   single?: boolean;
   /** Facebook + Instagram ads: adds the settings only Meta has. */
   meta?: boolean;
-  /** The ad account's currency, for the amounts in the summary. */
+  /** The ad account's currency: its sign stands at every amount. */
   currency?: string | null;
 }) {
   const [ids, setIds] = useState<number[]>([0]);
@@ -127,15 +130,14 @@ export function AdVariants({
               <div>
                 <FieldName help="budget" meta={meta}>{L.budget}</FieldName>
                 <div className="mt-1 flex gap-2">
-                  <input
+                  <MoneyInput
+                    currency={currency}
                     name={name("budget")}
-                    type="number"
                     min={1}
-                    step="0.01"
                     placeholder="20"
                     defaultValue={d.budget}
                     aria-label={L.budget}
-                    className="block w-full min-w-[6rem] rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                    className="min-w-[6rem]"
                   />
                   <select
                     name={name("budget_type")}
@@ -148,7 +150,7 @@ export function AdVariants({
                   </select>
                 </div>
                 <span className="mt-1 block text-xs text-gray-500">
-                  {L.budgetHint}
+                  {!moneySign(currency) && `${L.budgetCurrency} `}{L.budgetHint}
                 </span>
               </div>
               {!single && (
@@ -257,7 +259,7 @@ export function AdVariants({
               <GoalEffect goal={goals[i] ?? d.goal} />
               <p className="mt-1 text-xs text-gray-500">{L.cheaperHint}</p>
             </fieldset>
-            {meta && <MetaGoalFields account={account} variant={i} options={d.options} />}
+            {meta && <MetaGoalFields currency={currency} account={account} variant={i} options={d.options} />}
             {lists.placements.length > 0 && (
               <fieldset className="group/pl">
                 <legend><FieldName help="placements">{L.placements}</FieldName></legend>

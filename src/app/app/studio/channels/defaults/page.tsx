@@ -50,6 +50,7 @@ export default async function ChannelDefaultsPage({ searchParams }: { searchPara
               today={localDate(new Date(), ctx.company.timezone)}
               {...adVariantProps(t, a!.platform as AdPlatform)}
               meta={a!.platform === "meta_ads"}
+              currency={typeof a!.details.currency === "string" ? a!.details.currency : null}
               single
             />
           ) : (

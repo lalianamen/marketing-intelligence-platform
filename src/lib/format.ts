@@ -15,6 +15,16 @@ export function fmtMoney(n: number | null | undefined, currency: string | null |
   }
 }
 
+/** The sign that stands in front of an amount: "$", "€", "CA$"; "" when the currency is not known. */
+export function moneySign(currency: string | null | undefined): string {
+  if (!currency || !/^[A-Z]{3}$/.test(currency)) return "";
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency }).formatToParts(0).find((p) => p.type === "currency")?.value ?? "";
+  } catch {
+    return "";
+  }
+}
+
 export function fmtNumber(n: number | null | undefined, digits = 2): string {
   return n === null || n === undefined ? "—" : n.toLocaleString("en-US", { maximumFractionDigits: digits });
 }
