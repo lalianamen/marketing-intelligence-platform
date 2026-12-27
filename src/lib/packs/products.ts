@@ -41,7 +41,7 @@ export const PRODUCTS_PACK: BusinessPack = {
     { provider: "mirakl", label: "Home Depot, Lowe's, Best Buy, Macy's…", why: "Orders and products on retailer marketplaces (Mirakl).", href: "/app/connections/mirakl" },
     { provider: "woocommerce", label: "WooCommerce", why: "Orders and products of a WordPress shop. One button.", href: "/app/connections/woocommerce" },
     { provider: "google_ads", label: "Google Ads", why: "Ad spend and sales from ads (Shopping, Performance Max).", href: "/app/connections/new" },
-    { provider: "meta_ads", label: "Meta Ads (Facebook + Instagram)", why: "Ad spend and sales from ads.", href: "/app/connections/new" },
+    { provider: "meta_ads", label: "Meta Ads (Facebook + Instagram)", why: "Ad spend and sales from ads.", href: "/app/connections/meta" },
     { provider: "ga4", label: "Google Analytics 4", why: "Visits, carts and purchases on your own site.", href: "/app/connections/new" },
     { provider: "google_merchant_center", label: "Google Merchant Center", why: "How often each product is shown and clicked on Google.", href: "/app/connections/new" },
     {

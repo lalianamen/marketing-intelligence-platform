@@ -7,15 +7,14 @@ import { loadConfigWithKeys } from "@/server/platformKeys";
 import { requireCompanyAccess } from "@/server/auth/authz";
 import { encryptSecret, randomToken, sha256Hex } from "@/server/crypto";
 import { GOOGLE_AUTH_URL } from "@/server/connectors/google";
-import { metaStudioDialogUrl } from "@/server/studio/meta";
 import { tiktokDialogUrl } from "@/server/studio/tiktok";
 import { tiktokAdsDialogUrl } from "@/server/studio/tiktokAds";
 import { ADS_SCOPE, YOUTUBE_SCOPES } from "@/server/studio/google";
-import { BACK_COOKIE, UUID } from "@/lib/studio/guides";
 
 // Ad Studio sign-in: the platform's own screen (state bound to this person and company, 10 minutes).
 // Nobody types a password or key into the platform.
-const PROVIDERS = ["meta", "tiktok", "google", "tiktok_ads"] as const;
+// Facebook and Instagram have one sign-in for reports and posting: /api/oauth/meta/start.
+const PROVIDERS = ["tiktok", "google", "tiktok_ads"] as const;
 type Provider = (typeof PROVIDERS)[number];
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
@@ -25,7 +24,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!PROVIDERS.includes(raw as Provider)) return back("Unknown platform.");
   const provider = raw as Provider;
   const ready = studioProviders(cfg);
-  const on = { meta: ready.meta, tiktok: ready.tiktok, google: ready.google, tiktok_ads: ready.tiktokAds }[provider];
+  const on = { tiktok: ready.tiktok, google: ready.google, tiktok_ads: ready.tiktokAds }[provider];
   if (!on) return back("This platform is not set up on the server yet.");
   const { user } = await getUser();
   if (!user) return NextResponse.redirect(new URL("/login", cfg.appUrl));
@@ -50,9 +49,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   );
 
   let target: string;
-  if (provider === "meta") {
-    target = metaStudioDialogUrl({ appId: cfg.meta.appId!, appSecret: cfg.meta.appSecret!, apiVersion: cfg.meta.apiVersion, redirectUri: cfg.meta.redirectUri }, state, q.get("ads") === "1");
-  } else if (provider === "tiktok") {
+  if (provider === "tiktok") {
     const t = cfg.studio.tiktok;
     target = tiktokDialogUrl({ clientKey: t.clientKey!, clientSecret: t.clientSecret!, redirectUri: t.redirectUri, audited: t.audited }, state);
   } else if (provider === "tiktok_ads") {
@@ -74,10 +71,5 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }).toString();
     target = u.toString();
   }
-  const res = NextResponse.redirect(target);
-  // Came from placing a file: after the sign-in the person returns to that file.
-  const media = q.get("media") ?? "";
-  if (UUID.test(media)) res.cookies.set(BACK_COOKIE, media, { httpOnly: true, secure: cfg.appUrl.startsWith("https:"), sameSite: "lax", maxAge: 600, path: "/api/studio/oauth" });
-  else res.cookies.delete({ name: BACK_COOKIE, path: "/api/studio/oauth" });
-  return res;
+  return NextResponse.redirect(target);
 }

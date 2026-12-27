@@ -8,9 +8,7 @@ import { decryptSecret, redact, sha256Hex } from "@/server/crypto";
 import { exchangeCode, listAdsCustomers } from "@/server/connectors/google";
 import { saveDiscoveredAccounts } from "@/server/studio/accounts";
 import { startYouTubeWait } from "@/server/studio/youtubeWait";
-import { BACK_COOKIE, metaMissing, UUID } from "@/lib/studio/guides";
 import { linkStudioDataSources } from "@/server/studio/dataLink";
-import { discoverMetaAccounts, exchangeMetaStudioCode, grantedMetaPermissions, splitByPermission } from "@/server/studio/meta";
 import { discoverTikTokAccount, exchangeTikTokCode } from "@/server/studio/tiktok";
 import { discoverTikTokAdAccounts, exchangeTikTokAdsCode } from "@/server/studio/tiktokAds";
 import { ADS_SCOPE, discoverYouTubeChannels } from "@/server/studio/google";
@@ -24,12 +22,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const cfg = await loadConfigWithKeys();
   const back = (q: Record<string, string>) => {
     // Old names → Connectors' channel notices.
-    const map: Record<string, string> = { error: "channel_error", connected: "channels", missing: "missing" };
+    const map: Record<string, string> = { error: "channel_error", connected: "channels" };
     const out = new URLSearchParams(Object.entries(q).map(([k, v]) => [map[k] ?? k, v]));
     return NextResponse.redirect(new URL(`/app/studio/channels?${out}`, cfg.appUrl));
   };
   const ready = studioProviders(cfg);
-  if (!["meta", "tiktok", "google", "tiktok_ads"].includes(provider)) return back({ error: "Unknown platform." });
+  if (!["tiktok", "google", "tiktok_ads"].includes(provider)) return back({ error: "Unknown platform." });
   const { supabase, user } = await getUser();
   if (!user) return NextResponse.redirect(new URL("/login", cfg.appUrl));
   if (url.searchParams.get("error")) return back({ error: "The sign-in was cancelled or not allowed." });
@@ -50,18 +48,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if ((await getCompanyAccess(db, user.id, st.company_id)) !== "manage") return back({ error: "Not found, or you do not have access." });
 
   let found: DiscoveredStudioAccount[] = [];
-  // Facebook: what can be read may be more than what can be posted to (the person can untick permissions).
-  let data: DiscoveredStudioAccount[] | null = null;
-  let refused: "facebook_page" | "instagram" | null = null;
-  let shared: DiscoveredStudioAccount[] = [];
   try {
-    if (provider === "meta" && ready.meta) {
-      const app = { appId: cfg.meta.appId!, appSecret: cfg.meta.appSecret!, apiVersion: cfg.meta.apiVersion, redirectUri: cfg.meta.redirectUri };
-      const signIn = await exchangeMetaStudioCode(fetch, app, code);
-      const [all, granted] = await Promise.all([discoverMetaAccounts(fetch, app, signIn.token, signIn.expiresAt), grantedMetaPermissions(fetch, app, signIn.token)]);
-      shared = all;
-      ({ publish: found, data, refused } = splitByPermission(all, granted));
-    } else if (provider === "tiktok" && ready.tiktok) {
+    if (provider === "tiktok" && ready.tiktok) {
       const t = cfg.studio.tiktok;
       const app = { clientKey: t.clientKey!, clientSecret: t.clientSecret!, redirectUri: t.redirectUri, audited: t.audited };
       const tok = await exchangeTikTokCode(fetch, app, code);
@@ -97,9 +85,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     console.error(JSON.stringify({ level: "warn", msg: "studio.oauth_failed", provider, kind: e.kind ?? e.code, error: redact(String(e.message ?? "")) }));
     return back({ error: `The platform did not accept the sign-in${e.message ? `: ${redact(String(e.message)).slice(0, 200)}` : ""}. Please try again.` });
   }
-  // Facebook: no Page shared → open the step-by-step guide at the Page step.
-  if (provider === "meta" && shared.length === 0) return NextResponse.redirect(new URL("/app/studio/channels/meta?missing=page", cfg.appUrl));
-  if (provider !== "meta" && found.length === 0) {
+  if (found.length === 0) {
     const hint = {
       google: "This Google account has no YouTube channel. Create one on youtube.com, or sign in with the account that owns the channel.",
       tiktok: "TikTok did not return the account.",
@@ -109,26 +95,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
   const n = await saveDiscoveredAccounts(db, cfg.tokenEncryptionKey!, { workspaceId: st.workspace_id, companyId: st.company_id, userId: user.id }, found);
   // The same sign-in also feeds the ad numbers into Analytics (no second connect).
-  await linkStudioDataSources({ db, supabase, encryptionKey: cfg.tokenEncryptionKey!, userId: user.id, workspaceId: st.workspace_id, companyId: st.company_id, found: data ?? found });
-  if (provider === "meta") {
-    // Ad accounts alone, or Pages without Instagram: save them, then point at the missing step.
-    const missing = metaMissing(shared);
-    if (refused) {
-      return back({
-        ...(found.length ? { connected: String(n) } : {}),
-        error: refused === "facebook_page"
-          ? "Facebook did not give permission to post to your Page. Press Connect again and leave every switch on."
-          : "Facebook did not give permission to post to Instagram. Press Connect again and leave every switch on.",
-      });
-    }
-    if (missing === "page") return NextResponse.redirect(new URL("/app/studio/channels/meta?missing=page", cfg.appUrl));
-    if (missing === "instagram") return back({ connected: String(n), missing: "instagram" });
-  }
-  const media = request.cookies.get(BACK_COOKIE)?.value ?? "";
-  if (UUID.test(media)) {
-    const res = NextResponse.redirect(new URL(`/app/studio/place?media=${media}&connected=${n}`, cfg.appUrl));
-    res.cookies.delete({ name: BACK_COOKIE, path: "/api/studio/oauth" });
-    return res;
-  }
+  await linkStudioDataSources({ db, supabase, encryptionKey: cfg.tokenEncryptionKey!, userId: user.id, workspaceId: st.workspace_id, companyId: st.company_id, found });
   return back({ connected: String(n) });
 }

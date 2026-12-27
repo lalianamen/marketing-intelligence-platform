@@ -6,34 +6,27 @@ import { listStudioAccounts } from "@/server/studio/accounts";
 import { isPlatformAdmin } from "@/server/platformKeys";
 import { PLATFORMS, type StudioPlatform } from "@/lib/studio/platforms";
 import { ConfirmButton } from "@/components/ConfirmButton";
-import { Badge, Button, Card, Notice } from "@/components/ui";
+import { Badge, Button, Card, LinkButton, Notice } from "@/components/ui";
 import { removeAccountAction, setAdsPageAction } from "@/app/app/studio/actions";
 import { getT } from "@/server/i18n";
 import { Rich } from "@/components/Rich";
+import { META_CONNECT } from "@/lib/studio/guides";
 import { tk } from "@/lib/i18n";
 import { ServiceInfo } from "@/components/ServiceInfo";
 
 const CONNECT: {
-  provider: "meta" | "google" | "tiktok" | "tiktok_ads";
+  provider: "google" | "tiktok" | "tiktok_ads";
   title: string;
   brings: string;
   how: string;
   need: string;
-  key: "meta" | "google" | "tiktok" | "tiktokAds";
+  key: "google" | "tiktok" | "tiktokAds";
   anchor: string;
   /** "I already have…" label for the Connect button. */
   have?: string;
   /** Step-by-step guide for creating the account from zero. */
   create?: { href: string; label: string };
 }[] = [
-  {
-    provider: "meta", key: "meta", anchor: "meta", title: tk("Facebook and Instagram"),
-    brings: tk("Post pictures and videos to your Facebook Page and Instagram. The same sign-in also fills the reports."),
-    how: tk("Have a Facebook Page? Press Connect, sign in, tick the Page and Instagram and leave every switch on. Starting from zero? Press Create new: a step-by-step guide shows the account, business portfolio, Page and Instagram, with a button for each."),
-    need: tk("Instagram must be a Business or Creator account linked to your Facebook Page (Instagram app → Settings → Account type)."),
-    have: tk("I have a Page: Connect"),
-    create: { href: "/app/studio/channels/meta", label: tk("Create new: step by step") },
-  },
   {
     provider: "google", key: "google", anchor: "google", title: tk("YouTube and Google Ads"),
     brings: tk("Publish videos to your YouTube channel (and, when switched on, run Google Ads)."),
@@ -59,15 +52,13 @@ const CONNECT: {
 
 // Which connected accounts belong to each Connect button, and its label once one is connected.
 const PROVIDER_PLATFORMS: Record<string, StudioPlatform[]> = {
-  meta: ["facebook_page", "instagram", "meta_ads"],
   google: ["youtube", "google_ads"],
   tiktok: ["tiktok"],
   tiktok_ads: ["tiktok_ads"],
 };
 /** Explanation and price shown on each card (src/lib/help/services.ts). */
-const INFO = { meta: "facebook_instagram", google: "youtube", tiktok: "tiktok", tiktok_ads: "tiktok_ads" } as const;
+const INFO = { google: "youtube", tiktok: "tiktok", tiktok_ads: "tiktok_ads" } as const;
 const ANOTHER: Record<string, string> = {
-  meta: tk("+ Add another Page or ad account"),
   google: tk("+ Add another channel"),
   tiktok: tk("+ Add another TikTok"),
   tiktok_ads: tk("+ Add another ad account"),
@@ -78,7 +69,6 @@ export interface ChannelNotices {
   channels?: string;
   channel_removed?: string;
   channel_saved?: string;
-  missing?: string;
 }
 
 // Media library → Connectors: where to publish and advertise (Facebook/Instagram, YouTube, TikTok, TikTok ads).
@@ -94,22 +84,32 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
   const manage = ctx.access === "manage";
   const admin = await isPlatformAdmin(getPool(), ctx.userId);
   const connectedOf = (provider: string) => accounts.filter((a) => PROVIDER_PLATFORMS[provider]?.includes(a.platform));
+  // Connected on the Connectors page (reports and posting together); the library only uses it.
+  const metaOn = accounts.filter((a) => (a.platform === "facebook_page" || a.platform === "instagram" || a.platform === "meta_ads") && a.status === "connected");
   const order: StudioPlatform[] = ["facebook_page", "instagram", "tiktok", "youtube", "meta_ads", "tiktok_ads", "google_ads"];
 
   return (
     <section id="channels" className="scroll-mt-20 space-y-4">
       {sp.channel_error && <Notice tone="red">{t(sp.channel_error)}</Notice>}
       {sp.channels && <Notice tone="green">{t("Connected: {n} account(s). You can publish and advertise with them now.", { n: sp.channels })}</Notice>}
-      {sp.missing === "instagram" && (
-        <Notice tone="amber">
-          <Rich text={t("No Instagram business account is linked to your Page yet, so Instagram was not connected. [How to link it](/app/studio/channels/meta#instagram), then press Connect again.")} />
-        </Notice>
-      )}
       {sp.channel_removed && <Notice tone="blue">{t("The account was removed from Ad Studio.")}</Notice>}
       {sp.channel_saved && <Notice tone="green">{t("Saved.")}</Notice>}
 
       {manage && (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <Card title={t("Facebook and Instagram")}>
+            <div className="space-y-3 text-sm" data-testid="meta-card">
+              <p className="text-gray-700">{t("Post pictures and videos to your Facebook Page and Instagram. The same sign-in also fills the reports.")}</p>
+              <ServiceInfo id="facebook_instagram" t={t} />
+              {metaOn.length > 0 && <p className="text-xs text-green-800" data-testid="connected-meta"><b>{t("Connected:")}</b> {metaOn.map((a) => a.name).join(", ")}</p>}
+              <LinkButton href={META_CONNECT} variant={metaOn.length ? "secondary" : "primary"}>{metaOn.length ? t("Open") : t("Connect Facebook and Instagram")}</LinkButton>
+              {ready.meta && metaOn.length > 0 && !metaOn.some((a) => a.platform === "meta_ads") && (
+                <a href={`/api/oauth/meta/start?company=${ctx.company.id}&ads=1`} className="block text-xs font-medium text-brand-700 underline" data-testid="meta-allow-ads">
+                  {t("Also allow running Meta ads from here")}
+                </a>
+              )}
+            </div>
+          </Card>
           {CONNECT.map((c) => (
             <Card key={c.provider} title={t(c.title)}>
               <div className="space-y-3 text-sm">
@@ -134,11 +134,6 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
                       </a>
                     )}
                     </div>
-                    {c.provider === "meta" && connectedOf("meta").length > 0 && !accounts.some((a) => a.platform === "meta_ads") && (
-                      <a href={`/api/studio/oauth/meta/start?company=${ctx.company.id}&ads=1`} className="inline-block text-xs font-medium text-brand-700 underline" data-testid="meta-allow-ads">
-                        {t("Also allow running Meta ads from here")}
-                      </a>
-                    )}
                     {connectedOf(c.provider).length > 0 && (
                       <p className="text-xs text-green-800" data-testid={`connected-${c.provider}`}>
                         <b>{t("Connected:")}</b> {connectedOf(c.provider).map((a) => a.name).join(", ")}.{" "}

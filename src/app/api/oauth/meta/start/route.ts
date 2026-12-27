@@ -5,18 +5,19 @@ import { metaOAuthConfigured } from "@/server/config";
 import { loadConfigWithKeys } from "@/server/platformKeys";
 import { requireCompanyAccess } from "@/server/auth/authz";
 import { encryptSecret, randomToken, sha256Hex } from "@/server/crypto";
-import { metaDialogUrl } from "@/server/connectors/meta";
+import { metaStudioDialogUrl } from "@/server/studio/meta";
+import { BACK_COOKIE, META_CONNECT, UUID } from "@/lib/studio/guides";
 
-// Starts Facebook's own sign-in screen (authorization code + state).
+// The only Facebook sign-in: reports and posting together (authorization code + state).
 // The user never types a password or key into this app.
 export async function GET(request: NextRequest) {
-  const url = new URL(request.url);
+  const q = new URL(request.url).searchParams;
   const cfg = await loadConfigWithKeys();
-  const back = (msg: string) => NextResponse.redirect(new URL(`/app/connections?oauth=${encodeURIComponent(msg)}`, cfg.appUrl));
+  const back = (msg: string) => NextResponse.redirect(new URL(`${META_CONNECT}?error=${encodeURIComponent(msg)}`, cfg.appUrl));
   if (!metaOAuthConfigured(cfg)) return back("Facebook connections are not configured by the administrator yet.");
   const { user } = await getUser();
   if (!user) return NextResponse.redirect(new URL("/login", cfg.appUrl));
-  const companyId = url.searchParams.get("company") ?? "";
+  const companyId = q.get("company") ?? "";
   const db = getPool();
   let workspaceId: string;
   try {
@@ -32,7 +33,11 @@ export async function GET(request: NextRequest) {
      values ($1, $2, $3, $4, 'meta_ads', $5, '', now() + interval '10 minutes')`,
     [sha256Hex(state), user.id, workspaceId, companyId, encryptSecret(randomToken(16), cfg.tokenEncryptionKey!, "oauth-verifier")],
   );
-  return NextResponse.redirect(
-    metaDialogUrl({ appId: cfg.meta.appId!, appSecret: cfg.meta.appSecret!, apiVersion: cfg.meta.apiVersion, redirectUri: cfg.meta.redirectUri, configId: cfg.meta.configId }, state),
-  );
+  const app = { appId: cfg.meta.appId!, appSecret: cfg.meta.appSecret!, apiVersion: cfg.meta.apiVersion, redirectUri: cfg.meta.redirectUri };
+  const res = NextResponse.redirect(metaStudioDialogUrl(app, state, q.get("ads") === "1"));
+  // Came from placing a file: after the sign-in the person returns to that file.
+  const media = q.get("media") ?? "";
+  if (UUID.test(media)) res.cookies.set(BACK_COOKIE, media, { httpOnly: true, secure: cfg.appUrl.startsWith("https:"), sameSite: "lax", maxAge: 600, path: "/api/oauth/meta" });
+  else res.cookies.delete({ name: BACK_COOKIE, path: "/api/oauth/meta" });
+  return res;
 }

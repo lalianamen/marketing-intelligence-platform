@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { exchangeMetaCode, listMetaAdAccounts, listMetaPages, META_REPORT_SCOPES, MetaAdsConnector, metaDialogUrl, pickAction } from "@/server/connectors/meta";
+import { META_REPORT_SCOPES, MetaAdsConnector, pickAction } from "@/server/connectors/meta";
 import { normalizeProviderRecords } from "@/server/ingestion/normalize";
 import { columnCatalog } from "@/lib/columnCatalog";
 import { rawColumnsFor } from "@/lib/rawTable";
@@ -16,19 +16,6 @@ const row = (date: string, extra: Record<string, unknown> = {}) => ({
   actions: [{ action_type: "omni_purchase", value: "2" }, { action_type: "purchase", value: "2" }, { action_type: "lead", value: "3" }, { action_type: "link_click", value: "30" }],
   action_values: [{ action_type: "omni_purchase", value: "99.90" }, { action_type: "purchase", value: "99.90" }],
   ...extra,
-});
-
-describe("Facebook Pages from the same sign-in", () => {
-  it("lists Pages and their Instagram accounts with the Page's own token", async () => {
-    const f = vi.fn().mockResolvedValueOnce(json({ data: [
-      { id: "11", name: "Cool Air", access_token: "page-token", instagram_business_account: { id: "22", username: "coolair" } },
-      { id: "12", name: "No access" },
-    ] }));
-    expect(await listMetaPages(f, APP, "user")).toEqual([
-      { provider: "facebook_page", id: "11", name: "Cool Air", token: "page-token" },
-      { provider: "instagram", id: "22", name: "@coolair", token: "page-token" },
-    ]);
-  });
 });
 
 describe("Meta Ads connector", () => {
@@ -75,20 +62,8 @@ describe("Meta Ads connector", () => {
     await expect(new MetaAdsConnector({ ...APP, fetch: limited }).fetchDaily(ctx())).rejects.toMatchObject({ code: "rate_limited", retryable: true });
   });
 
-  it("sign-in: dialog asks only for reading; code → long-lived token; closed ad accounts are skipped", async () => {
-    const dialog = new URL(metaDialogUrl(APP, "st8"));
-    expect(dialog.origin + dialog.pathname).toBe("https://www.facebook.com/v27.0/dialog/oauth");
-    expect(Object.fromEntries(dialog.searchParams)).toEqual({ client_id: "123", redirect_uri: APP.redirectUri, state: "st8", response_type: "code", scope: META_REPORT_SCOPES.join(",") });
+  it("reports ask only for reading; a purchase counted under several names is counted once", () => {
     expect(META_REPORT_SCOPES.join()).not.toMatch(/publish|manage_posts|ads_management/);
-    expect(new URL(metaDialogUrl({ ...APP, configId: "cfg1" }, "s")).searchParams.get("config_id")).toBe("cfg1");
-    const ex = vi.fn().mockResolvedValueOnce(json({ access_token: "short" })).mockResolvedValueOnce(json({ access_token: "long", expires_in: 5183944 }));
-    expect(await exchangeMetaCode(ex, APP, "code1")).toMatchObject({ token: "long", expiresAt: expect.stringMatching(/^\d{4}-/) });
-    expect(new URL(String(ex.mock.calls[1]![0])).searchParams.get("grant_type")).toBe("fb_exchange_token");
-    const list = vi.fn().mockResolvedValueOnce(json({ data: [
-      { id: "act_1", name: "Main", currency: "USD", account_status: 1, business: { name: "LICENA" } },
-      { id: "act_2", name: "Old", currency: "USD", account_status: 101 },
-    ] }));
-    expect(await listMetaAdAccounts(list, APP, "long")).toEqual([{ id: "act_1", name: "Main (USD)", group: "LICENA" }]);
     expect(pickAction([{ action_type: "purchase", value: "4" }, { action_type: "offsite_conversion.fb_pixel_purchase", value: "4" }], ["omni_purchase", "purchase", "offsite_conversion.fb_pixel_purchase"])).toBe(4);
   });
 });

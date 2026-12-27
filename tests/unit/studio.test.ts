@@ -95,6 +95,13 @@ describe("Ad Studio: Meta", () => {
     expect(new URL(String(f.mock.calls[0]![0])).searchParams.get("appsecret_proof")).toBe(createHmac("sha256", "app-secret").update("user-token").digest("hex"));
   });
 
+  it("shows Pages even when the ad accounts could not be read, and says so only when nothing could be", async () => {
+    const refuse = () => json({ error: { code: 200, message: "no ads_read" } }, 403);
+    const onlyPages = vi.fn(async (u: string) => (u.includes("/me/adaccounts") ? refuse() : json({ data: [{ id: "555", name: "Cool Air", access_token: "p" }] })));
+    expect((await discoverMetaAccounts(onlyPages as never, APP, "t")).map((a) => a.platform)).toEqual(["facebook_page"]);
+    await expect(discoverMetaAccounts(vi.fn(async () => refuse()) as never, APP, "t")).rejects.toMatchObject({ kind: "permission" });
+  });
+
   it("posts one picture, or several pictures as one post", async () => {
     const one = vi.fn().mockResolvedValueOnce(json({ id: "1", post_id: "555_1" }));
     const r1 = await publishFacebookPage(APP, pub({ fetch: one }));

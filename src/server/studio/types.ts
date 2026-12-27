@@ -82,6 +82,8 @@ export interface DiscoveredStudioAccount {
   platform: StudioPlatform;
   external_id: string;
   name: string;
+  /** Whose it is on the platform, e.g. the business portfolio of an ad account. */
+  group?: string | null;
   details: Record<string, unknown>;
   /** The token stored for this account (page token, user token or refresh token). */
   token: string;

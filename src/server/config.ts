@@ -50,7 +50,6 @@ export interface ServerConfig {
     apiVersion: string;
     redirectUri: string;
     /** Facebook Login for Business configuration ID (optional). */
-    configId: string | undefined;
   };
   /** "Connect with Supabase" (an OAuth app registered in Supabase → Organization → OAuth Apps). */
   supabaseOAuth: {
@@ -131,7 +130,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       appSecret: env.META_APP_SECRET || undefined,
       apiVersion: env.META_API_VERSION || "v27.0",
       redirectUri: env.META_OAUTH_REDIRECT_URI ?? `${appUrl}/api/oauth/meta/callback`,
-      configId: env.META_LOGIN_CONFIG_ID || undefined,
     },
     supabaseOAuth: {
       clientId: env.SUPABASE_OAUTH_CLIENT_ID || undefined,

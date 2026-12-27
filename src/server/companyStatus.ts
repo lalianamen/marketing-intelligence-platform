@@ -9,6 +9,7 @@ export interface ConnectionRow {
   provider_id: string;
   mode: "live" | "simulated" | "manual";
   status: string;
+  external_account_id: string | null;
   external_account_name: string | null;
   last_synced_at: string | null;
   data_as_of: string | null;
@@ -64,7 +65,7 @@ export async function loadConnections(supabase: SupabaseClient, companyId: strin
   const [{ data: connections }, { data: runs }, { data: issues }] = await Promise.all([
     supabase
       .from("company_connections")
-      .select("id,provider_id,mode,status,external_account_name,last_synced_at,data_as_of,last_error,activated_at,schema_news:settings->schema_news,sign_in_expires_at:settings->>sign_in_expires_at")
+      .select("id,provider_id,mode,status,external_account_id,external_account_name,last_synced_at,data_as_of,last_error,activated_at,schema_news:settings->schema_news,sign_in_expires_at:settings->>sign_in_expires_at")
       .eq("company_id", companyId)
       .neq("status", "disconnected")
       .order("created_at"),

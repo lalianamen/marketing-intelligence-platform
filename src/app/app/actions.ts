@@ -16,7 +16,10 @@ import { getCompanyAccess } from "@/server/auth/authz";
 import { decryptSecret } from "@/server/crypto";
 import { withTransaction } from "@/server/db";
 import { createLiveConnection, type LiveProvider } from "@/server/oauth/connect";
-import { type MetaGrantAccount, metaTokenFor } from "@/server/oauth/metaGrant";
+import type { MetaGrantAccount } from "@/server/oauth/metaGrant";
+import { connectMetaAccounts, META_PROVIDERS } from "@/server/oauth/metaConnect";
+import { forgetChannelSignIn, hasRunningCampaigns } from "@/server/studio/accounts";
+import { afterMetaConnect, META_CONNECT, UUID } from "@/lib/studio/guides";
 import { startLoading } from "@/server/studio/dataLink";
 import { clearConnectorForReload, deleteConnection, loadConnection, setGa4Groups, updateSchedule } from "@/server/connections/manage";
 import { removeGa4Export } from "@/server/ga4export/link";
@@ -206,7 +209,7 @@ export async function chooseGoogleAccountsAction(form: FormData): Promise<void> 
   const picked = form.getAll("account").map(String).slice(0, 50);
   const back = (msg: string) => redirect("/app/connections?oauth=" + encodeURIComponent(msg));
   if (!/^[0-9a-f-]{36}$/i.test(grantId)) back("This connection attempt expired. Please try again.");
-  if (picked.length === 0) redirect(`/app/connections/choose?grant=${grantId}&error=1`);
+  if (picked.length === 0) redirect(`/app/connections/choose?${new URLSearchParams({ grant: grantId, error: "1", ...(form.get("media") ? { media: String(form.get("media")) } : {}) })}`);
   const cfg = loadConfig();
   const db = getPool();
   const g = (
@@ -221,7 +224,16 @@ export async function chooseGoogleAccountsAction(form: FormData): Promise<void> 
   const chosen = grant.accounts.filter((a) => picked.includes(a.id));
   if (chosen.length === 0) back("Please choose at least one account.");
   const refreshToken = decryptSecret(grant.ciphertext, cfg.tokenEncryptionKey!, `pending:${grant.id}`);
-  const isMeta = grant.provider_id === "meta_ads";
+  if (grant.provider_id === "meta_ads") {
+    const accounts = chosen as MetaGrantAccount[];
+    const r = await connectMetaAccounts({
+      db, supabase, encryptionKey: cfg.tokenEncryptionKey!, userId: user.id, workspaceId: grant.workspace_id, companyId: grant.company_id, accounts, tokens: refreshToken,
+    });
+    if (r.connected === 0) redirect(`${META_CONNECT}?error=${encodeURIComponent("The accounts could not be saved. Please try again.")}`);
+    kickJobs();
+    const media = String(form.get("media") ?? "");
+    redirect(afterMetaConnect({ ...r, accounts, offered: grant.accounts as MetaGrantAccount[], media: UUID.test(media) ? media : null }));
+  }
   const ids = await withTransaction(async (c) => {
     const out: string[] = [];
     for (const account of chosen) {
@@ -230,9 +242,9 @@ export async function chooseGoogleAccountsAction(form: FormData): Promise<void> 
           workspaceId: grant.workspace_id,
           companyId: grant.company_id,
           userId: user.id,
-          provider: isMeta ? (account as MetaGrantAccount).provider : grant.provider_id,
+          provider: grant.provider_id,
           account,
-          refreshToken: isMeta ? metaTokenFor(refreshToken, account.id) : refreshToken,
+          refreshToken,
           scopes: grant.scopes,
           encryptionKey: cfg.tokenEncryptionKey!,
         }),
@@ -242,18 +254,6 @@ export async function chooseGoogleAccountsAction(form: FormData): Promise<void> 
   }, db);
   // Nothing loads yet: each new connector is set up first (data, period, schedule).
   if (ids.length === 1) redirect(`/app/connections/${ids[0]}?setup=1`);
-  // Meta (ads + Page + Instagram at once): nothing to choose, so all of them start by themselves.
-  if (isMeta) {
-    for (const id of ids) {
-      try {
-        await startLoading(db, supabase, user.id, id);
-      } catch (err) {
-        // Still connected: the card says "Needs setup" and the person can start it there.
-        console.error(JSON.stringify({ level: "warn", msg: "meta.start_loading_failed", connection: id, error: String((err as Error).message).slice(0, 300) }));
-      }
-    }
-    kickJobs();
-  }
   redirect(`/app/connections?connected=${encodeURIComponent(chosen.map((a) => a.name).join(", "))}`);
 }
 
@@ -284,11 +284,23 @@ export async function updateScheduleAction(form: FormData): Promise<void> {
   redirect(`/app/connections/${id}?saved=1#schedule`);
 }
 
+/** Facebook and Instagram: reports and posting are one connection, so they end together. */
+async function metaChannelOf(userId: string, connectionId: string): Promise<[companyId: string, platform: string, externalId: string] | null> {
+  const c = UUID.test(connectionId) ? await loadConnection(getPool(), userId, connectionId) : null;
+  if (!c?.external_account_id || c.access !== "manage" || !(META_PROVIDERS as readonly string[]).includes(c.provider_id)) return null;
+  if (await hasRunningCampaigns(getPool(), c.company_id, c.provider_id, c.external_account_id)) {
+    redirect(`/app/connections/${connectionId}?error=` + encodeURIComponent("Switch off this account's running campaigns first."));
+  }
+  return [c.company_id, c.provider_id, c.external_account_id];
+}
+
 export async function disconnectConnectionAction(form: FormData): Promise<void> {
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
   const id = String(form.get("connection_id") ?? "");
+  const channel = await metaChannelOf(user.id, id);
   const r = await supabase.rpc("disconnect_connection", { p_connection_id: id });
   if (r.error) redirect(`/app/connections/${id}?error=` + encodeURIComponent(friendly(r.error.message)));
+  if (channel) await forgetChannelSignIn(getPool(), ...channel);
   redirect("/app/connections");
 }
 
@@ -297,11 +309,13 @@ export async function deleteConnectionAction(form: FormData): Promise<void> {
   const id = String(form.get("connection_id") ?? "");
   const cfg = loadConfig();
   let name = "";
+  const channel = await metaChannelOf(user.id, id);
   try {
     // GA4 export: remove the link in GA4 and the exported events before the connector goes.
     const access = await loadConnection(getPool(), user.id, id);
     if (access?.access === "manage" && access.export) await removeGa4Export(getPool(), exportRemovalDeps(cfg), id);
     ({ name } = await deleteConnection(getPool(), (p) => getWarehouse(p, cfg), user.id, id));
+    if (channel) await forgetChannelSignIn(getPool(), ...channel);
   } catch (err) {
     const m = (err as Error).message;
     redirect(`/app/connections/${id}?error=` + encodeURIComponent(/busy/.test(m) ? "An update is running right now. Try again in a minute." : friendly(m)));
