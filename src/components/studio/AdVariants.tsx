@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { MetaAudienceFields, MetaGoalFields } from "./MetaAdFields";
+import { AdHint, AdOutcome, FieldName, GoalEffect } from "./AdHelp";
 import { placementMode } from "@/lib/studio/targeting";
 import { vName, type AdDefaults } from "@/lib/studio/placeForm";
+import type { CampaignGoal } from "@/lib/studio/platforms";
 
 // One ad account's ad settings in Place: one or more variants (each becomes its own campaign),
 // e.g. different districts with different budgets. Fields are prefilled from the account's defaults.
@@ -77,6 +79,7 @@ export function AdVariants({
   lists,
   single = false,
   meta = false,
+  currency = null,
 }: {
   account: string;
   defaults: AdDefaults;
@@ -87,8 +90,11 @@ export function AdVariants({
   single?: boolean;
   /** Facebook + Instagram ads: adds the settings only Meta has. */
   meta?: boolean;
+  /** The ad account's currency, for the amounts in the summary. */
+  currency?: string | null;
 }) {
   const [ids, setIds] = useState<number[]>([0]);
+  const [goals, setGoals] = useState<Record<number, CampaignGoal>>({});
   const d = defaults;
   const tg = d.targeting;
   const saved = placementMode(tg.placements);
@@ -117,11 +123,9 @@ export function AdVariants({
                 </button>
               </div>
             )}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <span className="text-sm font-medium text-gray-800">
-                  {L.budget}
-                </span>
+                <FieldName help="budget" meta={meta}>{L.budget}</FieldName>
                 <div className="mt-1 flex gap-2">
                   <input
                     name={name("budget")}
@@ -149,39 +153,33 @@ export function AdVariants({
               </div>
               {!single && (
                 <>
-                  <label className="block">
-                    <span className="text-sm font-medium text-gray-800">
-                      {L.start}
-                    </span>
+                  <div>
+                    <FieldName help="dates" htmlFor={name("start")}>{L.start}</FieldName>
                     <input
+                      id={name("start")}
                       name={name("start")}
                       type="date"
                       defaultValue={today}
                       min={today}
                       className={input}
                     />
-                  </label>
-                  <label className="block">
-                    <span className="text-sm font-medium text-gray-800">
-                      {L.end}{" "}
-                      <span className="font-normal text-gray-500">
-                        {L.optional}
-                      </span>
-                    </span>
+                  </div>
+                  <div>
+                    <FieldName help="dates" htmlFor={name("end")} note={L.optional}>{L.end}</FieldName>
                     <input
+                      id={name("end")}
                       name={name("end")}
                       type="date"
                       min={today}
                       className={input}
                     />
-                  </label>
+                  </div>
                 </>
               )}
-              <label className="block">
-                <span className="text-sm font-medium text-gray-800">
-                  {L.radius}
-                </span>
+              <div>
+                <FieldName help="radius" htmlFor={name("radius")}>{L.radius}</FieldName>
                 <input
+                  id={name("radius")}
                   name={name("radius")}
                   type="number"
                   min={1}
@@ -192,14 +190,13 @@ export function AdVariants({
                 <span className="mt-1 block text-xs text-gray-500">
                   {L.radiusHint}
                 </span>
-              </label>
+              </div>
             </div>
             <div className="group/area grid gap-4 lg:grid-cols-2">
-              <label className="block">
-                <span className="text-sm font-medium text-gray-800">
-                  {L.where}
-                </span>
+              <div>
+                <FieldName help="where" htmlFor={name("area")}>{L.where}</FieldName>
                 <select
+                  id={name("area")}
                   name={name("area")}
                   className={input}
                   defaultValue={tg.area}
@@ -212,15 +209,14 @@ export function AdVariants({
                   ))}
                   <option value="custom">{L.custom}</option>
                 </select>
-              </label>
-              <label
+              </div>
+              <div
                 className="hidden group-has-[option[value=custom]:checked]/area:block"
                 data-testid="places-box"
               >
-                <span className="text-sm font-medium text-gray-800">
-                  {L.places}
-                </span>
+                <FieldName help="where" htmlFor={name("places")}>{L.places}</FieldName>
                 <textarea
+                  id={name("places")}
                   name={name("places")}
                   rows={3}
                   maxLength={4000}
@@ -231,12 +227,10 @@ export function AdVariants({
                 <span className="mt-1 block text-xs text-gray-500">
                   {L.placesHint}
                 </span>
-              </label>
+              </div>
             </div>
             <fieldset>
-              <legend className="text-sm font-medium text-gray-800">
-                {L.goal}
-              </legend>
+              <legend><FieldName help="goal">{L.goal}</FieldName></legend>
               <div className="mt-1 flex flex-wrap gap-2">
                 {lists.goals.map(([g, label, hint]) => (
                   <label
@@ -248,6 +242,7 @@ export function AdVariants({
                       name={name("goal")}
                       value={g}
                       defaultChecked={g === d.goal}
+                      onChange={() => setGoals({ ...goals, [i]: g as CampaignGoal })}
                       className="mt-1"
                     />
                     <span>
@@ -259,14 +254,13 @@ export function AdVariants({
                   </label>
                 ))}
               </div>
+              <GoalEffect goal={goals[i] ?? d.goal} />
               <p className="mt-1 text-xs text-gray-500">{L.cheaperHint}</p>
             </fieldset>
             {meta && <MetaGoalFields account={account} variant={i} options={d.options} />}
             {lists.placements.length > 0 && (
               <fieldset className="group/pl">
-                <legend className="text-sm font-medium text-gray-800">
-                  {L.placements}
-                </legend>
+                <legend><FieldName help="placements">{L.placements}</FieldName></legend>
                 <div className="mt-1 flex flex-wrap gap-4 text-sm">
                   <label className="flex items-center gap-1.5">
                     <input
@@ -324,9 +318,7 @@ export function AdVariants({
               <div className="mt-3 space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <div>
-                    <span className="text-sm font-medium text-gray-800">
-                      {L.age}
-                    </span>
+                    <FieldName help="age">{L.age}</FieldName>
                     <div className="mt-1 flex items-center gap-2">
                       <input
                         name={name("age_min")}
@@ -353,10 +345,8 @@ export function AdVariants({
                     </span>
                   </div>
                   <fieldset>
-                    <legend className="text-sm font-medium text-gray-800">
-                      {L.gender}
-                    </legend>
-                    <div className="mt-2 flex gap-3">
+                    <legend><FieldName help="gender">{L.gender}</FieldName></legend>
+                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                       {(
                         [
                           ["all", L.genderAll],
@@ -376,11 +366,10 @@ export function AdVariants({
                       ))}
                     </div>
                   </fieldset>
-                  <label className="block">
-                    <span className="text-sm font-medium text-gray-800">
-                      {L.devices}
-                    </span>
+                  <div>
+                    <FieldName help="devices" htmlFor={name("devices")}>{L.devices}</FieldName>
                     <select
+                      id={name("devices")}
                       name={name("devices")}
                       defaultValue={tg.devices}
                       className={input}
@@ -389,15 +378,10 @@ export function AdVariants({
                       <option value="mobile">{L.devicesMobile}</option>
                       <option value="desktop">{L.devicesDesktop}</option>
                     </select>
-                  </label>
+                  </div>
                 </div>
                 <fieldset>
-                  <legend className="text-sm font-medium text-gray-800">
-                    {L.languages}{" "}
-                    <span className="font-normal text-gray-500">
-                      {L.languagesHint}
-                    </span>
-                  </legend>
+                  <legend><FieldName help="languages" note={L.languagesHint}>{L.languages}</FieldName></legend>
                   <div className="mt-1 flex flex-wrap gap-2">
                     {lists.languages.map(([code, label]) => (
                       <label
@@ -418,9 +402,7 @@ export function AdVariants({
                   </div>
                 </fieldset>
                 <fieldset className="group/sch">
-                  <legend className="text-sm font-medium text-gray-800">
-                    {L.showTime}
-                  </legend>
+                  <legend><FieldName help="schedule">{L.showTime}</FieldName></legend>
                   <div className="mt-1 flex flex-wrap gap-4">
                     <label className="flex items-center gap-1.5">
                       <input
@@ -499,6 +481,7 @@ export function AdVariants({
               </div>
             </details>
             {meta && <MetaAudienceFields account={account} variant={i} options={d.options} open={single} />}
+            {!single && <AdOutcome account={account} variant={i} meta={meta} currency={currency} />}
             {!single && (
               <label className="flex items-center gap-2 text-xs text-gray-600">
                 <input type="checkbox" name={name("save_default")} />{" "}
@@ -509,6 +492,7 @@ export function AdVariants({
         );
       })}
       {!single && (
+        <span className="flex items-center gap-2">
         <button
           type="button"
           onClick={() => setIds([...ids, Math.max(...ids) + 1])}
@@ -518,6 +502,8 @@ export function AdVariants({
         >
           {L.addVariant}
         </button>
+        <AdHint id="variant" />
+        </span>
       )}
     </div>
   );

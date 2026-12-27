@@ -25,7 +25,7 @@ export function adVariantProps(t: T, platform: AdPlatform): { text: AdVariantsTe
     places: t("Places, one per line"),
     placesHint: t("City (add the state after a comma if the name repeats), 5-digit ZIP code, state or country. Each ad platform finds them in its own list."),
     goal: t("What should the ad bring?"),
-    cheaperHint: t("Cheaper clicks: choose Visits and narrow the place. Views and reach make a view cheaper, not a click."),
+    cheaperHint: t("Cheaper clicks: choose \"Visits to my website\". Views and reach make a view cheaper, not a click."),
     audience: t("Audience and show time: age, gender, language, devices, days and hours"),
     age: t("Age"),
     ageFrom: t("Age from"),
