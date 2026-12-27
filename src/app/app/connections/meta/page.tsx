@@ -82,6 +82,11 @@ export default async function MetaConnectPage({ searchParams }: { searchParams: 
             <LinkButton href={start} variant={accounts.length && !expired && !needsPosting ? "secondary" : "primary"}>
               {accounts.length === 0 ? t("Connect with Facebook") : expired ? t("Sign in with Facebook again") : needsPosting ? t("Allow posting") : t("Add another Page or renew the sign-in")}
             </LinkButton>
+            {accounts.length > 0 && !accounts.some((a) => a.provider === "meta_ads" && a.posting) && (
+              <p className="mt-3">
+                <LinkButton href={`${start}&ads=1`} variant="secondary">{t("Allow ads on Facebook and Instagram")}</LinkButton>
+              </p>
+            )}
             <p className="mt-3 text-sm text-gray-600">{t("Facebook opens. Sign in and press Continue, leaving everything switched on.")}</p>
           </>
         ) : admin ? (

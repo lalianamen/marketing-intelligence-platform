@@ -178,9 +178,9 @@ describe("Ad Studio: Meta", () => {
     const r = await buildMetaCampaign(APP, metaJob({ fetch: f }));
     expect(f.mock.calls.map((_, i) => path(f, i))).toEqual(["/v27.0/act_9/adimages", "/v27.0/act_9/campaigns", "/v27.0/act_9/adsets", "/v27.0/act_9/adcreatives", "/v27.0/act_9/ads"]);
     expect(body(f, 0).bytes).toBe(Buffer.from("png-bytes").toString("base64"));
-    expect(body(f, 1)).toMatchObject({ objective: "OUTCOME_TRAFFIC", status: "PAUSED", daily_budget: "2050", special_ad_categories: ["NONE"] });
+    expect(body(f, 1)).toMatchObject({ objective: "OUTCOME_TRAFFIC", status: "PAUSED", is_adset_budget_sharing_enabled: false, special_ad_categories: ["NONE"] });
     expect(body(f, 2)).toMatchObject({
-      campaign_id: "cmp", optimization_goal: "LINK_CLICKS", destination_type: "WEBSITE", status: "PAUSED", start_time: "2026-12-14T08:00:00.000Z",
+      campaign_id: "cmp", daily_budget: "2050", bid_strategy: "LOWEST_COST_WITHOUT_CAP", optimization_goal: "LINK_CLICKS", status: "PAUSED", start_time: "2026-12-14T08:00:00.000Z",
       targeting: { geo_locations: { custom_locations: [{ latitude: 34.0522, longitude: -118.2437, radius: 12, distance_unit: "mile" }] }, age_min: 18 },
     });
     expect(body(f, 3).object_story_spec).toMatchObject({ page_id: "555", instagram_user_id: "777", link_data: { image_hash: "h1", link: "https://coolair.example/", call_to_action: { type: "LEARN_MORE" } } });

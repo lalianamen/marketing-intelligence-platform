@@ -5,6 +5,7 @@ import { type ServerConfig } from "../config";
 import { loadConfigWithKeys } from "../platformKeys";
 import { redact } from "../crypto";
 import type { CampaignGoal } from "../../lib/studio/platforms";
+import { adOptionsFromStored } from "../../lib/studio/adOptions";
 import { cleanOptions } from "../../lib/studio/postOptions";
 import { targetingFromStored, type BudgetType, type Targeting } from "../../lib/studio/targeting";
 import { markAccountExpired, usableAccount } from "./accounts";
@@ -152,6 +153,7 @@ interface CampaignRow {
   area: { id: string; radius_miles?: number };
   targeting: Partial<Targeting> | null;
   budget_type: BudgetType;
+  options: Record<string, unknown> | null;
   state: Record<string, unknown>;
   attempts: number;
 }
@@ -164,7 +166,7 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
          where status = 'creating' and next_attempt_at <= now() and (lease_until is null or lease_until < now())
          order by next_attempt_at limit 1 for update skip locked)
       returning c.id, c.company_id, c.account_id, c.name, c.goal, c.media_ids, c.logo_media_id, c.headline, c.primary_text, c.link_url, c.phone,
-                c.daily_budget, c.currency, c.start_at, c.end_at, c.area, c.targeting, c.budget_type, c.state, c.attempts`,
+                c.daily_budget, c.currency, c.start_at, c.end_at, c.area, c.targeting, c.budget_type, c.options, c.state, c.attempts`,
   );
   const c = claimed.rows[0];
   if (!c) return false;
@@ -199,6 +201,7 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
         endAt: c.end_at ? new Date(c.end_at) : null,
         targeting: targetingFromStored(c.area, c.targeting && Object.keys(c.targeting).length ? c.targeting : null),
         budgetType: c.budget_type === "total" ? "total" : "daily",
+        options: adOptionsFromStored(c.options),
       },
       media,
       logo,

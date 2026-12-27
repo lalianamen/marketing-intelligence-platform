@@ -1,4 +1,5 @@
 import { DEFAULT_TARGETING, type BudgetType, type Targeting } from "./targeting";
+import { adOptionsFromStored, DEFAULT_AD_OPTIONS, type AdOptions } from "./adOptions";
 import type { CampaignGoal } from "./platforms";
 
 /**
@@ -34,9 +35,11 @@ export interface AdDefaults {
   budget: string;
   budgetType: BudgetType;
   targeting: Targeting;
+  /** Meta only. */
+  options: AdOptions;
 }
 
-export const DEFAULT_AD: AdDefaults = { goal: "traffic", budget: "", budgetType: "daily", targeting: DEFAULT_TARGETING };
+export const DEFAULT_AD: AdDefaults = { goal: "traffic", budget: "", budgetType: "daily", targeting: DEFAULT_TARGETING, options: DEFAULT_AD_OPTIONS };
 
 /** packGoal: the goal the company's business pack starts new ads with, when nothing was saved. */
 export function adDefaultsFrom(stored: unknown, packGoal?: CampaignGoal): AdDefaults {
@@ -46,6 +49,7 @@ export function adDefaultsFrom(stored: unknown, packGoal?: CampaignGoal): AdDefa
     budget: typeof s.budget === "string" ? s.budget : DEFAULT_AD.budget,
     budgetType: s.budgetType === "total" ? "total" : "daily",
     targeting: { ...DEFAULT_TARGETING, ...(s.targeting ?? {}) },
+    options: adOptionsFromStored(s.options),
   };
 }
 

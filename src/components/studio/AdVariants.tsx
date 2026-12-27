@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { MetaAudienceFields, MetaGoalFields } from "./MetaAdFields";
+import { placementMode } from "@/lib/studio/targeting";
 import { vName, type AdDefaults } from "@/lib/studio/placeForm";
 
 // One ad account's ad settings in Place: one or more variants (each becomes its own campaign),
@@ -50,6 +52,8 @@ export interface AdVariantsText {
   placements: string;
   auto: string;
   choose: string;
+  onlyFacebook: string;
+  onlyInstagram: string;
   saveDefault: string;
 }
 
@@ -72,6 +76,7 @@ export function AdVariants({
   text: L,
   lists,
   single = false,
+  meta = false,
 }: {
   account: string;
   defaults: AdDefaults;
@@ -80,10 +85,14 @@ export function AdVariants({
   lists: AdVariantsLists;
   /** Defaults page: one set of settings, no dates, no "+ variant". */
   single?: boolean;
+  /** Facebook + Instagram ads: adds the settings only Meta has. */
+  meta?: boolean;
 }) {
   const [ids, setIds] = useState<number[]>([0]);
   const d = defaults;
   const tg = d.targeting;
+  const saved = placementMode(tg.placements);
+  const mode = !meta && saved !== "auto" ? "choose" : saved;
   return (
     <div className="space-y-3" data-testid={`variants-${account}`}>
       {ids.map((i, n) => {
@@ -91,7 +100,7 @@ export function AdVariants({
         return (
           <div
             key={i}
-            className="space-y-4 rounded-xl border border-gray-200 bg-gray-50/60 p-3"
+            className="group/var space-y-4 rounded-xl border border-gray-200 bg-gray-50/60 p-3"
             data-testid="ad-variant"
           >
             {ids.length > 1 && (
@@ -252,6 +261,58 @@ export function AdVariants({
               </div>
               <p className="mt-1 text-xs text-gray-500">{L.cheaperHint}</p>
             </fieldset>
+            {meta && <MetaGoalFields account={account} variant={i} options={d.options} />}
+            {lists.placements.length > 0 && (
+              <fieldset className="group/pl">
+                <legend className="text-sm font-medium text-gray-800">
+                  {L.placements}
+                </legend>
+                <div className="mt-1 flex flex-wrap gap-4 text-sm">
+                  <label className="flex items-center gap-1.5">
+                    <input
+                      type="radio"
+                      name={name("placement_mode")}
+                      value="auto"
+                      defaultChecked={mode === "auto"}
+                    />{" "}
+                    {L.auto}
+                  </label>
+                  {meta &&
+                    ([["facebook", L.onlyFacebook], ["instagram", L.onlyInstagram]] as const).map(([m, label]) => (
+                      <label key={m} className="flex items-center gap-1.5">
+                        <input type="radio" name={name("placement_mode")} value={m} defaultChecked={mode === m} /> {label}
+                      </label>
+                    ))}
+                  <label className="flex items-center gap-1.5">
+                    <input
+                      type="radio"
+                      name={name("placement_mode")}
+                      value="choose"
+                      defaultChecked={mode === "choose"}
+                    />{" "}
+                    {L.choose}
+                  </label>
+                </div>
+                <div
+                  className="mt-2 hidden text-sm flex-wrap gap-x-4 gap-y-1 group-has-[[value=choose]:checked]/pl:flex"
+                  data-testid="placements-box"
+                >
+                  {lists.placements.map(([id, label]) => (
+                    <label key={id} className="flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        name={name("placement")}
+                        value={id}
+                        defaultChecked={(
+                          tg.placements as string[]
+                        ).includes(id)}
+                      />{" "}
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <details
               open={single}
               className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
@@ -435,53 +496,9 @@ export function AdVariants({
                     <p className="text-xs text-gray-500">{L.showTimeHint}</p>
                   </div>
                 </fieldset>
-                {lists.placements.length > 0 && (
-                  <fieldset className="group/pl">
-                    <legend className="text-sm font-medium text-gray-800">
-                      {L.placements}
-                    </legend>
-                    <div className="mt-1 flex flex-wrap gap-4">
-                      <label className="flex items-center gap-1.5">
-                        <input
-                          type="radio"
-                          name={name("placement_mode")}
-                          value="auto"
-                          defaultChecked={tg.placements.length === 0}
-                        />{" "}
-                        {L.auto}
-                      </label>
-                      <label className="flex items-center gap-1.5">
-                        <input
-                          type="radio"
-                          name={name("placement_mode")}
-                          value="choose"
-                          defaultChecked={tg.placements.length > 0}
-                        />{" "}
-                        {L.choose}
-                      </label>
-                    </div>
-                    <div
-                      className="mt-2 hidden flex-wrap gap-x-4 gap-y-1 group-has-[[value=choose]:checked]/pl:flex"
-                      data-testid="placements-box"
-                    >
-                      {lists.placements.map(([id, label]) => (
-                        <label key={id} className="flex items-center gap-1.5">
-                          <input
-                            type="checkbox"
-                            name={name("placement")}
-                            value={id}
-                            defaultChecked={(
-                              tg.placements as string[]
-                            ).includes(id)}
-                          />{" "}
-                          {label}
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                )}
               </div>
             </details>
+            {meta && <MetaAudienceFields account={account} variant={i} options={d.options} open={single} />}
             {!single && (
               <label className="flex items-center gap-2 text-xs text-gray-600">
                 <input type="checkbox" name={name("save_default")} />{" "}

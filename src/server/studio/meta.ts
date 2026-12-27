@@ -1,7 +1,9 @@
 import { createHmac } from "node:crypto";
 import { META_REPORT_SCOPES } from "../connectors/meta";
 import { AREAS } from "../../lib/studio/platforms";
-import { LANGUAGES, metaPlacementFields, metaSchedule, type Targeting } from "../../lib/studio/targeting";
+import { DEFAULT_AD_OPTIONS, LEAD_EVENTS, type AdOptions } from "../../lib/studio/adOptions";
+import type { CampaignGoal } from "../../lib/studio/platforms";
+import { AGE_MAX, LANGUAGES, metaPlacementFields, metaSchedule, type Targeting } from "../../lib/studio/targeting";
 import { errorMessage, requestJson, StudioError, type FetchLike } from "./http";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, StepResult, StudioMedia } from "./types";
 
@@ -10,7 +12,7 @@ import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, 
 // (each one is shown to the person); it starts and returns in /api/oauth/meta.
 // Posting: Pages API (/photos, /videos, /feed) and Instagram Content Publishing (container →
 // wait until FINISHED → media_publish). Files are fetched by Meta from short-lived links.
-// Campaigns: campaign (budget, PAUSED) → ad set (place, dates, PAUSED) → creative → ad (PAUSED).
+// Campaigns: campaign (PAUSED) → ad set (budget, place, dates, PAUSED) → creative → ad (PAUSED).
 // The person switches the campaign on in Ad Studio. Every call carries appsecret_proof.
 
 /** Posting to Pages and Instagram, plus the reports: one sign-in covers both. */
@@ -287,9 +289,26 @@ export async function publishInstagram(app: MetaApp, job: PublishJob): Promise<S
 // Campaigns
 // ---------------------------------------------------------------------------
 
-const OBJECTIVE = { traffic: "OUTCOME_TRAFFIC", calls: "OUTCOME_TRAFFIC", awareness: "OUTCOME_AWARENESS", video_views: "OUTCOME_AWARENESS", engagement: "OUTCOME_ENGAGEMENT" } as const;
-const OPTIMIZE = { traffic: "LINK_CLICKS", calls: "QUALITY_CALL", awareness: "REACH", video_views: "THRUPLAY", engagement: "POST_ENGAGEMENT" } as const;
-const DESTINATION = { traffic: "WEBSITE", calls: "PHONE_CALL", awareness: null, video_views: null, engagement: "ON_POST" } as const;
+const OBJECTIVE = { traffic: "OUTCOME_TRAFFIC", calls: "OUTCOME_TRAFFIC", awareness: "OUTCOME_AWARENESS", video_views: "OUTCOME_AWARENESS", engagement: "OUTCOME_ENGAGEMENT", conversions: "OUTCOME_SALES", messages: "OUTCOME_ENGAGEMENT" } as const satisfies Record<CampaignGoal, string>;
+const OPTIMIZE = { traffic: "LINK_CLICKS", calls: "QUALITY_CALL", awareness: "REACH", video_views: "THRUPLAY", engagement: "POST_ENGAGEMENT", conversions: "OFFSITE_CONVERSIONS", messages: "CONVERSATIONS" } as const satisfies Record<CampaignGoal, string>;
+
+/** Where the ad leads, in Meta's words (website visits have none), and what a result is tied to. */
+function destination(goal: CampaignGoal, o: AdOptions, pageId: string): Record<string, unknown> {
+  if (goal === "calls") return { destination_type: "PHONE_CALL" };
+  if (goal === "engagement") return { destination_type: "ON_POST" };
+  if (goal === "conversions") return { destination_type: "WEBSITE", promoted_object: { pixel_id: o.pixelId, custom_event_type: o.event } };
+  if (goal === "messages") return { destination_type: o.messageTo === "instagram" ? "INSTAGRAM_DIRECT" : "MESSENGER", promoted_object: { page_id: pageId } };
+  return goal === "traffic" ? {} : { promoted_object: { page_id: pageId } };
+}
+
+/**
+ * Tags added to the ad's link, so website analytics (GA4, the Funnel) see which ad brought the visit.
+ * A link that already has its own utm tags is left alone.
+ */
+export function metaUrlTags(link: string | null, onlyInstagram: boolean): string | undefined {
+  if (!link || /[?&]utm_/i.test(link)) return undefined;
+  return `utm_source=${onlyInstagram ? "instagram" : "facebook"}&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_id={{campaign.id}}&utm_term={{placement}}`;
+}
 
 /** Money to the account's smallest unit (cents for USD; whole units for currencies without decimals). */
 export function minorUnits(amount: number, currency: string | null): number {
@@ -322,23 +341,28 @@ export async function metaGeo(f: FetchLike, app: MetaApp, token: string, t: Targ
     if (!hit) throw new StudioError("invalid", `meta did not find the place "${a.q}"`);
     return a.type === "city" ? { cities: [{ key: str(hit.key), radius: cityRadius(t.radiusMiles), distance_unit: "mile" }] } : { regions: [{ key: str(hit.key) }] };
   }
+  return lookUpPlaces(f, app, token, t.places.map((p) => p.q), t.radiusMiles);
+}
+
+/** Typed cities, ZIP codes, states and countries as Meta's own place keys. */
+async function lookUpPlaces(f: FetchLike, app: MetaApp, token: string, queries: string[], radiusMiles: number): Promise<Record<string, unknown>> {
   const geo: { countries: string[]; regions: { key: string }[]; cities: { key: string; radius: number; distance_unit: string }[]; zips: { key: string }[] } = { countries: [], regions: [], cities: [], zips: [] };
-  for (const p of t.places) {
-    const zip = /^\d{5}$/.test(p.q);
+  for (const q of queries) {
+    const zip = /^\d{5}$/.test(q);
     const r = await get(f, app, "/search", token, {
       type: "adgeolocation",
-      q: zip ? p.q : p.q.split(",")[0]!.trim(),
+      q: zip ? q : q.split(",")[0]!.trim(),
       location_types: JSON.stringify(zip ? ["zip"] : ["city", "region", "country"]),
       limit: "10",
     });
     const hits = (r.data as Hit[] | undefined) ?? [];
-    const hit = zip ? hits.find((h) => str(h.key) === `US:${p.q}`) ?? hits[0] : pickPlace(hits, p.q);
-    if (!hit) throw new StudioError("invalid", `meta did not find the place "${p.q}"`);
+    const hit = zip ? hits.find((h) => str(h.key) === `US:${q}`) ?? hits[0] : pickPlace(hits, q);
+    if (!hit) throw new StudioError("invalid", `meta did not find the place "${q}"`);
     const key = str(hit.key);
     if (hit.type === "zip") geo.zips.push({ key });
     else if (hit.type === "country") geo.countries.push(key);
     else if (hit.type === "region") geo.regions.push({ key });
-    else geo.cities.push({ key, radius: cityRadius(t.radiusMiles), distance_unit: "mile" });
+    else geo.cities.push({ key, radius: cityRadius(radiusMiles), distance_unit: "mile" });
   }
   return Object.fromEntries(Object.entries(geo).filter(([, v]) => v.length));
 }
@@ -357,15 +381,26 @@ async function metaLocales(f: FetchLike, app: MetaApp, token: string, t: Targeti
   return [...new Set(keys)];
 }
 
-/** The ad set's targeting: places, age, gender, languages, devices and placements. */
-export async function metaTargeting(f: FetchLike, app: MetaApp, token: string, t: Targeting): Promise<Record<string, unknown>> {
+/** The ad set's targeting: places, age, gender, languages, interests, own audiences, devices and placements. */
+export async function metaTargeting(f: FetchLike, app: MetaApp, token: string, t: Targeting, o: AdOptions = DEFAULT_AD_OPTIONS): Promise<Record<string, unknown>> {
   const locales = t.languages.length ? await metaLocales(f, app, token, t) : [];
+  // Excluded cities are cut out with the smallest circle Meta takes.
+  const without = o.excludePlaces.length ? await lookUpPlaces(f, app, token, o.excludePlaces, 0) : null;
+  // Since v23 Meta refuses a chosen age, gender, interest or audience unless it is told whether it
+  // may go wider. Wider: the ages become a suggestion, and age_min may only be 18–25.
+  const age = o.widen
+    ? { age_min: Math.min(25, Math.max(18, t.ageMin)), age_max: AGE_MAX, age_range: [Math.max(18, t.ageMin), Math.max(18, t.ageMax)] }
+    : { age_min: t.ageMin, age_max: t.ageMax };
   return {
     geo_locations: await metaGeo(f, app, token, t),
-    age_min: t.ageMin,
-    age_max: t.ageMax,
+    ...(without ? { excluded_geo_locations: without } : {}),
+    ...age,
     ...(t.gender === "all" ? {} : { genders: [t.gender === "male" ? 1 : 2] }),
     ...(locales.length ? { locales } : {}),
+    ...(o.interests.length ? { flexible_spec: [{ interests: o.interests }] } : {}),
+    ...(o.include.length ? { custom_audiences: o.include.map(({ id }) => ({ id })) } : {}),
+    ...(o.exclude.length ? { excluded_custom_audiences: o.exclude.map(({ id }) => ({ id })) } : {}),
+    targeting_automation: { advantage_audience: o.widen ? 1 : 0 },
     ...metaPlacementFields(t.placements, t.devices),
   };
 }
@@ -379,13 +414,15 @@ export async function buildMetaCampaign(app: MetaApp, job: CampaignJob): Promise
   const act = job.account.external_id;
   const token = job.account.token;
   const c = job.campaign;
+  const o = c.options ?? DEFAULT_AD_OPTIONS;
   const s = { ...job.state };
   const pageId = str(job.account.details.page_id);
   if (!pageId) throw new StudioError("invalid", "meta: choose the Facebook Page the ad shows as (Accounts → Meta ads)");
   const m = job.media[0];
   if (!m) throw new StudioError("invalid", "no file chosen");
   if (c.goal === "calls" && !c.phone) throw new StudioError("invalid", "add the phone number people should call");
-  if (c.goal !== "calls" && !c.linkUrl) throw new StudioError("invalid", "add the website address the ad opens");
+  if (c.goal !== "calls" && c.goal !== "messages" && !c.linkUrl) throw new StudioError("invalid", "add the website address the ad opens");
+  if (c.goal === "conversions" && !o.pixelId) throw new StudioError("invalid", "choose the Meta pixel of the website");
   if (c.goal === "video_views" && m.kind !== "video") throw new StudioError("invalid", "meta: video views need a video");
 
   // 1. The file.
@@ -413,28 +450,33 @@ export async function buildMetaCampaign(app: MetaApp, job: CampaignJob): Promise
     }
   }
 
-  // 2. Campaign (budget lives here: one daily budget for the whole campaign).
+  // 2. Campaign.
   if (!s.campaign_id) {
     const r = await post(f, app, `/${act}/campaigns`, token, {
       name: c.name,
-      objective: OBJECTIVE[c.goal],
+      objective: c.goal === "conversions" && LEAD_EVENTS.includes(o.event) ? "OUTCOME_LEADS" : OBJECTIVE[c.goal],
       status: "PAUSED",
-      special_ad_categories: ["NONE"],
-      ...(c.budgetType === "total" ? { lifetime_budget: String(minorUnits(c.dailyBudget, c.currency)) } : { daily_budget: String(minorUnits(c.dailyBudget, c.currency)) }),
-      bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+      special_ad_categories: [o.category],
+      ...(o.category === "NONE" ? {} : { special_ad_category_country: ["US"] }),
+      // The budget is on the ad set below; Meta wants to hear that it is not shared between ad sets.
+      is_adset_budget_sharing_enabled: false,
     });
     s.campaign_id = str(r.id);
   }
 
-  // 3. Ad set: where, when, what to aim for.
+  // 3. Ad set: how much, where, when, what to aim for. One per campaign, so its budget is the campaign's;
+  // the price limit and the show time are only taken together with the budget.
   if (!s.adset_id) {
+    const money = String(minorUnits(c.dailyBudget, c.currency));
     const r = await post(f, app, `/${act}/adsets`, token, {
       name: `${c.name} · ad set`,
       campaign_id: s.campaign_id,
+      ...(c.budgetType === "total" ? { lifetime_budget: money } : { daily_budget: money }),
+      ...(o.resultPrice === null ? { bid_strategy: "LOWEST_COST_WITHOUT_CAP" } : { bid_strategy: "COST_CAP", bid_amount: minorUnits(o.resultPrice, c.currency) }),
       billing_event: "IMPRESSIONS",
       optimization_goal: OPTIMIZE[c.goal],
-      ...(DESTINATION[c.goal] ? { destination_type: DESTINATION[c.goal] } : {}),
-      targeting: await metaTargeting(f, app, token, c.targeting),
+      ...destination(c.goal, o, pageId),
+      targeting: await metaTargeting(f, app, token, c.targeting, o),
       ...(c.targeting.schedule && c.budgetType === "total" ? { pacing_type: ["day_parting"], adset_schedule: metaSchedule(c.targeting.schedule) } : {}),
       start_time: c.startAt.toISOString(),
       ...(c.endAt ? { end_time: c.endAt.toISOString() } : {}),
@@ -445,13 +487,19 @@ export async function buildMetaCampaign(app: MetaApp, job: CampaignJob): Promise
 
   // 4. Creative: the picture or video with the text and the button.
   if (!s.creative_id) {
-    const cta = c.goal === "calls" ? { type: "CALL_NOW", value: { link: `tel:${c.phone}` } } : { type: "LEARN_MORE", value: { link: c.linkUrl } };
-    const link = c.linkUrl ?? `https://www.facebook.com/${pageId}`;
+    const toInstagram = c.goal === "messages" && o.messageTo === "instagram";
+    const link = c.goal === "messages" ? (toInstagram ? "https://www.instagram.com/" : `https://m.me/${pageId}`) : (c.linkUrl ?? `https://www.facebook.com/${pageId}`);
+    const cta =
+      c.goal === "calls" ? { type: "CALL_NOW", value: { link: `tel:${c.phone}` } }
+      : c.goal === "messages" ? { type: toInstagram ? "INSTAGRAM_MESSAGE" : "MESSAGE_PAGE", value: { app_destination: toInstagram ? "INSTAGRAM_DIRECT" : "MESSENGER" } }
+      : { type: o.button, value: { link: c.linkUrl } };
+    const places = c.targeting.placements;
+    const tags = c.goal === "messages" ? undefined : metaUrlTags(c.linkUrl, places.length > 0 && places.every((p) => p.startsWith("ig_")));
     const ig = str(job.account.details.instagram_id);
     const story: Record<string, unknown> = { page_id: pageId, ...(ig ? { instagram_user_id: ig } : {}) };
     if (m.kind === "image") story.link_data = { image_hash: s.image_hash, link, message: c.primaryText, name: c.headline || undefined, call_to_action: cta };
     else story.video_data = { video_id: s.video_id, image_url: s.thumbnail, message: c.primaryText, title: c.headline || undefined, call_to_action: cta };
-    const r = await post(f, app, `/${act}/adcreatives`, token, { name: `${c.name} · creative`, object_story_spec: story });
+    const r = await post(f, app, `/${act}/adcreatives`, token, { name: `${c.name} · creative`, object_story_spec: story, ...(tags ? { url_tags: tags } : {}) });
     s.creative_id = str(r.id);
   }
 
@@ -471,4 +519,109 @@ export async function switchMetaCampaign(app: MetaApp, sw: CampaignSwitch): Prom
     if (typeof id !== "string" || !id) throw new StudioError("invalid", "meta: the campaign is not fully built");
     await post(f, app, `/${id}`, sw.account.token, { status: sw.on ? "ACTIVE" : "PAUSED" });
   }
+}
+
+// ---------------------------------------------------------------------------
+// Choices for the ad form, and how a running ad is doing
+// ---------------------------------------------------------------------------
+
+export interface MetaChoices {
+  /** firedAt: when the pixel last received something from the website (null: never). */
+  pixels: { id: string; name: string; firedAt: string | null }[];
+  audiences: { id: string; name: string }[];
+}
+
+/** The ad account's pixels and own audiences. One refused list must not hide the other. */
+export async function metaChoices(f: FetchLike, app: MetaApp, account: { external_id: string; token: string }): Promise<MetaChoices> {
+  const [px, au] = await Promise.allSettled([
+    get(f, app, `/${account.external_id}/adspixels`, account.token, { fields: "id,name,last_fired_time", limit: "50" }),
+    get(f, app, `/${account.external_id}/customaudiences`, account.token, { fields: "id,name", limit: "200" }),
+  ]);
+  if (px.status === "rejected" && au.status === "rejected") throw px.reason;
+  const rows = (r: typeof px) => (r.status === "fulfilled" ? ((r.value.data as Hit[] | undefined) ?? []) : []);
+  return {
+    pixels: rows(px).map((p) => ({ id: str(p.id), name: str(p.name) || str(p.id), firedAt: str(p.last_fired_time) || null })),
+    audiences: rows(au).map((a) => ({ id: str(a.id), name: str(a.name) || str(a.id) })),
+  };
+}
+
+/** Interests by a typed word, in the person's language. */
+export async function searchMetaInterests(f: FetchLike, app: MetaApp, token: string, q: string, locale: string): Promise<{ id: string; name: string; path: string }[]> {
+  const r = await get(f, app, "/search", token, { type: "adinterest", q, limit: "12", locale });
+  return ((r.data as Hit[] | undefined) ?? [])
+    .map((h) => ({ id: str(h.id), name: str(h.name), path: Array.isArray(h.path) ? h.path.slice(0, -1).map(str).join(" › ") : "" }))
+    .filter((h) => /^\d+$/.test(h.id) && h.name);
+}
+
+/** About how many people fit the settings; null when Meta gives no number (small own audiences). */
+export async function metaAudienceSize(f: FetchLike, app: MetaApp, account: { external_id: string; token: string }, t: Targeting, o: AdOptions): Promise<{ from: number; to: number } | null> {
+  const spec = await metaTargeting(f, app, account.token, t, o);
+  const r = await get(f, app, `/${account.external_id}/reachestimate`, account.token, { targeting_spec: JSON.stringify(spec) });
+  const d = ((Array.isArray(r.data) ? r.data[0] : r.data) ?? {}) as Hit;
+  const [from, to] = [Number(d.users_lower_bound), Number(d.users_upper_bound)];
+  return from >= 0 && to > 0 ? { from, to } : null;
+}
+
+export interface MetaAdStats {
+  spend: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+  /** What the ad was asked to bring (null: nothing beyond reach is counted for this goal). */
+  results: number | null;
+  /** Meta's review: "in_review", "rejected" (with the reason) or null. */
+  review: "in_review" | "rejected" | null;
+  reason: string | null;
+}
+
+/** Meta's action names that mean "one result" for a goal, best first (they overlap, so never add them up). */
+export function resultActions(goal: CampaignGoal, event: AdOptions["event"]): string[] | null {
+  const pixel = (name: string) => [`offsite_conversion.fb_pixel_${name}`];
+  if (goal === "calls") return ["click_to_call_native_call_placed", "click_to_call_call_confirm"];
+  if (goal === "messages") return ["onsite_conversion.messaging_conversation_started_7d"];
+  if (goal === "engagement") return ["post_engagement"];
+  if (goal !== "conversions") return null;
+  const names: Record<AdOptions["event"], string[]> = {
+    PURCHASE: pixel("purchase"),
+    COMPLETE_REGISTRATION: pixel("complete_registration"),
+    LEAD: pixel("lead"),
+    START_TRIAL: ["start_trial_website", "start_trial_total"],
+    SUBSCRIBE: ["subscribe_website", "subscribe_total"],
+    INITIATED_CHECKOUT: pixel("initiate_checkout"),
+    ADD_TO_CART: pixel("add_to_cart"),
+    CONTACT: ["contact_website", "contact_total"],
+    SCHEDULE: ["schedule_website", "schedule_total"],
+    CONTENT_VIEW: pixel("view_content"),
+  };
+  return names[event];
+}
+
+/** Live numbers of one campaign since it started, and whether Meta let the ad through. */
+export async function metaCampaignStats(f: FetchLike, app: MetaApp, token: string, ids: { campaign: string; ad: string | null }, goal: CampaignGoal, event: AdOptions["event"]): Promise<MetaAdStats> {
+  const [ins, ad] = await Promise.all([
+    get(f, app, `/${ids.campaign}/insights`, token, { date_preset: "maximum", fields: "spend,impressions,reach,inline_link_clicks,actions,video_thruplay_watched_actions" }),
+    ids.ad ? get(f, app, `/${ids.ad}`, token, { fields: "effective_status,ad_review_feedback" }).catch(() => ({}) as Hit) : ({} as Hit),
+  ]);
+  const row = ((ins.data as Hit[] | undefined) ?? [])[0] ?? {};
+  const n = (v: unknown) => Number(v) || 0;
+  const first = (list: unknown, types: string[]) => {
+    const arr = Array.isArray(list) ? (list as { action_type?: string; value?: string }[]) : [];
+    for (const type of types) {
+      const hit = arr.find((x) => x.action_type === type);
+      if (hit) return n(hit.value);
+    }
+    return 0;
+  };
+  const types = resultActions(goal, event);
+  const status = str(ad.effective_status);
+  const global = (ad.ad_review_feedback as { global?: Record<string, string> } | undefined)?.global;
+  return {
+    spend: n(row.spend),
+    impressions: n(row.impressions),
+    reach: n(row.reach),
+    clicks: n(row.inline_link_clicks),
+    results: goal === "video_views" ? first(row.video_thruplay_watched_actions, ["video_view"]) : types ? first(row.actions, types) : null,
+    review: status === "DISAPPROVED" ? "rejected" : status === "PENDING_REVIEW" ? "in_review" : null,
+    reason: status === "DISAPPROVED" && global ? Object.entries(global).map(([k, v]) => `${k}: ${v}`).join(" ").slice(0, 400) : null,
+  };
 }

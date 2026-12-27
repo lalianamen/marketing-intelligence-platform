@@ -68,6 +68,10 @@ export interface CampaignItem {
   status: string;
   error: string | null;
   url: string | null;
+  options: Record<string, unknown> | null;
+  /** The campaign and its ad on Meta (null until built, and on other platforms). */
+  campaign_ref: string | null;
+  ad_ref: string | null;
   created_at: string;
 }
 
@@ -75,7 +79,9 @@ export async function listCampaigns(db: Queryable, companyId: string): Promise<C
   const r = await db.query<CampaignItem>(
     `select c.id, c.account_id, a.name as account_name, a.platform, c.name, c.goal, c.media_ids, c.daily_budget,
             coalesce(c.currency, a.details->>'currency') as currency, c.start_at, c.end_at, c.area, c.targeting, c.budget_type, c.status, c.error,
-            c.state->>'url' as url, c.created_at
+            c.state->>'url' as url, c.options,
+            case when a.platform = 'meta_ads' then c.state->>'campaign_id' end as campaign_ref,
+            case when a.platform = 'meta_ads' then c.state->>'ad_id' end as ad_ref, c.created_at
        from public.studio_campaigns c join public.studio_accounts a on a.id = c.account_id
       where c.company_id = $1 order by c.created_at desc limit 100`,
     [companyId],

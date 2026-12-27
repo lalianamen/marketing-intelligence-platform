@@ -1,11 +1,11 @@
 import { AREA_IDS, AREAS, GOALS } from "@/lib/studio/platforms";
-import { LANGUAGE_CODES, LANGUAGES, WEEKDAYS } from "@/lib/studio/targeting";
+import { GOAL_SUPPORT, LANGUAGE_CODES, LANGUAGES, PLACEMENT_IDS, PLACEMENTS, WEEKDAYS, type AdPlatform } from "@/lib/studio/targeting";
 import type { AdVariantsLists, AdVariantsText } from "./AdVariants";
 
 type T = (s: string, vars?: Record<string, string | number>) => string;
 
-/** Translated labels and lists for the ad settings form (Place and the defaults page). */
-export function adVariantProps(t: T): { text: AdVariantsText; lists: AdVariantsLists } {
+/** Translated labels and lists (only what this platform can do) for the ad settings form (Place and the defaults page). */
+export function adVariantProps(t: T, platform: AdPlatform): { text: AdVariantsText; lists: AdVariantsLists } {
   const text: AdVariantsText = {
     variant: t("Variant"),
     addVariant: t("+ another variant (other place, budget or audience)"),
@@ -26,7 +26,7 @@ export function adVariantProps(t: T): { text: AdVariantsText; lists: AdVariantsL
     placesHint: t("City (add the state after a comma if the name repeats), 5-digit ZIP code, state or country. Each ad platform finds them in its own list."),
     goal: t("What should the ad bring?"),
     cheaperHint: t("Cheaper clicks: choose Visits and narrow the place. Views and reach make a view cheaper, not a click."),
-    audience: t("Audience, show time and placements: age, gender, language, devices, days and hours, where the ad appears"),
+    audience: t("Audience and show time: age, gender, language, devices, days and hours"),
     age: t("Age"),
     ageFrom: t("Age from"),
     ageTo: t("Age to"),
@@ -50,13 +50,15 @@ export function adVariantProps(t: T): { text: AdVariantsText; lists: AdVariantsL
     placements: t("Where the ad appears"),
     auto: t("Automatic (recommended: the platform picks the cheapest places)"),
     choose: t("Choose myself"),
+    onlyFacebook: t("Only Facebook"),
+    onlyInstagram: t("Only Instagram"),
     saveDefault: t("Save these settings as this ad account's default"),
   };
   const lists: AdVariantsLists = {
     areas: AREA_IDS.map((id) => [id, t(AREAS[id].label)]),
-    goals: (Object.keys(GOALS) as (keyof typeof GOALS)[]).map((g) => [g, t(GOALS[g].label), t(GOALS[g].hint)]),
+    goals: (Object.keys(GOALS) as (keyof typeof GOALS)[]).filter((g) => GOAL_SUPPORT[g].includes(platform)).map((g) => [g, t(GOALS[g].label), t(GOALS[g].hint)]),
     languages: LANGUAGE_CODES.map((c) => [c, t(LANGUAGES[c].label)]),
-    placements: [],
+    placements: PLACEMENT_IDS.filter((id) => PLACEMENTS[id].platform === platform).map((id) => [id, t(PLACEMENTS[id].label)]),
     weekdays: WEEKDAYS.map(([d, label]) => [d, t(label)]),
   };
   return { text, lists };
