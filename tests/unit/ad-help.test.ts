@@ -12,9 +12,10 @@ const wide: OutcomeInput = {
 const texts = (x: Partial<OutcomeInput>) => adOutcome({ ...wide, ...x }).map((l) => l.text).join("\n");
 
 describe("explanations of the ad form", () => {
-  it("says for every goal what it raises, what it lowers and when to choose it", () => {
+  it("says for every goal what it raises and lowers, whom it suits and what it needs", () => {
     for (const g of Object.keys(GOALS) as (keyof typeof GOALS)[]) {
-      expect(GOAL_HELP[g].up && GOAL_HELP[g].down && GOAL_HELP[g].tip, g).toBeTruthy();
+      const h = GOAL_HELP[g];
+      expect([h.what, h.up, h.down, h.fit, h.need].every(Boolean), g).toBe(true);
     }
   });
 

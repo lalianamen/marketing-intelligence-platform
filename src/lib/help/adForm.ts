@@ -180,49 +180,66 @@ export const AD_HELP = {
 } satisfies Record<string, SettingHelp>;
 export type AdHelpId = keyof typeof AD_HELP;
 
-/** What each goal leads to; shown under the goals for the chosen one. */
-export const GOAL_HELP: Record<CampaignGoal, SettingHelp> = {
+export interface GoalHelp {
+  what: string;
+  up: string;
+  down: string;
+  /** Whom this goal suits. */
+  fit: string;
+  /** What has to be ready, or the money is wasted. */
+  need: string;
+}
+
+/** What each goal leads to; shown next to every goal, chosen or not. */
+export const GOAL_HELP: Record<CampaignGoal, GoalHelp> = {
   traffic: {
-    what: tk("People who like to open links tap the ad and go to your site."),
+    what: tk("The platform shows the ad to people who often open links. They tap and land on your page."),
     up: tk("Visits to the site."),
-    down: tk("The price of one click."),
-    tip: tk("Good to start with. But a visit is not a sale yet: after a week check in Analytics how many signed up."),
+    down: tk("The price of one click. But many only look: a visit is not a sale yet."),
+    fit: tk("For a start, for a new site, and when there is no Meta pixel."),
+    need: tk("A page that says at once what you offer and what to press."),
   },
   conversions: {
-    what: tk("Meta looks for people who are likely to sign up or pay, not just to look."),
+    what: tk("Meta looks for people who are likely to sign up or pay, not just to look. It learns from those who already did it on your site."),
     up: tk("Sign-ups and sales."),
-    down: tk("Empty visits. One click will cost more, one sale usually less."),
-    tip: tk("The best goal for sales online, but only with a working Meta pixel on the site."),
+    down: tk("Empty visits. There are fewer clicks and each costs more, but one sale usually costs less."),
+    fit: tk("For selling online: courses, subscriptions, a store."),
+    need: tk("A working Meta pixel on the site. Without it this goal does not work."),
   },
   calls: {
-    what: tk("A tap opens the phone with your number."),
+    what: tk("The button on the ad opens the phone with your number. The person calls at once, without the site."),
     up: tk("Calls from people who need it now."),
     down: tk("Visits to the site: people call and do not open it."),
-    tip: tk("Best for repair and services at home. Turn it on only if someone answers the phone."),
+    fit: tk("For urgent work and services at home: repair, plumbing, towing."),
+    need: tk("Someone who answers the phone. A missed call is wasted money."),
   },
   messages: {
-    what: tk("A tap opens a chat with you."),
+    what: tk("A tap opens a chat with you in Messenger or Instagram. The person asks, you answer and agree on the order."),
     up: tk("Questions and requests, also from those who do not like to call."),
-    down: tk("Visits to the site. And you spend more time answering."),
-    tip: tk("Good when the price depends on details. Answer within minutes, or people write to someone else."),
+    down: tk("Visits to the site. And your free time: every chat has to be answered."),
+    fit: tk("When the price depends on details or a photo is needed: body repair, renovation, custom orders."),
+    need: tk("Quick answers, best within minutes. Otherwise people write to someone else."),
   },
   awareness: {
-    what: tk("As many different people as possible see the ad."),
-    up: tk("How many people know about you."),
-    down: tk("The price of one view. Clicks and sales will be few."),
-    tip: tk("For an opening, a sale or a new name in the area. Not for quick orders."),
+    what: tk("The ad is shown to as many different people in the area as possible. The platform does not check whether they tap."),
+    up: tk("How many people have seen and remember your name."),
+    down: tk("The price of one view. Clicks, calls and sales will be few."),
+    fit: tk("For an opening, a sale or a new name in the area."),
+    need: tk("A picture where the name and the offer are clear in a second. Do not expect quick orders."),
   },
   video_views: {
-    what: tk("People who like to watch videos see yours."),
+    what: tk("The platform finds people who watch videos and shows them yours."),
     up: tk("Views of the video."),
-    down: tk("The price of one view. Clicks will be few."),
-    tip: tk("Use it to get people acquainted with you, then show another ad to those who watched."),
+    down: tk("The price of one view. Few people will go to the site."),
+    fit: tk("To get people acquainted with you: show your work, explain a service, answer a common question."),
+    need: tk("A video file, not a picture. The main thing must be in the first 3 seconds."),
   },
   engagement: {
-    what: tk("People who often like and comment see the ad."),
+    what: tk("The ad goes to people who often like, comment and share."),
     up: tk("Likes, comments and shares: the page looks alive."),
-    down: tk("The price of one reaction. It hardly affects sales."),
-    tip: tk("Choose it for the page itself, not for orders."),
+    down: tk("The price of one reaction. It hardly affects sales: those who like rarely buy."),
+    fit: tk("For a new page that still looks empty."),
+    need: tk("A post people want to react to: before and after, a question, a funny case."),
   },
 };
 
