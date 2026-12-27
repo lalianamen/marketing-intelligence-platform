@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { audienceSizeAction, metaChoicesAction, searchInterestsAction } from "@/app/app/studio/actions";
 import { useLocale, useT } from "@/components/I18nProvider";
+import { FieldName } from "./AdHelp";
 import { INTL_TAG } from "@/lib/i18n";
 import { META_BUTTONS, META_CATEGORIES, META_EVENTS, type AdOptions, type Named } from "@/lib/studio/adOptions";
 import { vName } from "@/lib/studio/placeForm";
@@ -12,7 +13,6 @@ import type { MetaChoices } from "@/server/studio/meta";
 // itself; nobody copies ids. Everything below the goal is optional.
 
 const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
-const label = "text-sm font-medium text-gray-800";
 const WEEK = 7 * 86400_000;
 
 type Loaded = { choices: MetaChoices | null; error: string | null };
@@ -64,19 +64,19 @@ export function MetaGoalFields({ account, variant, options: o }: Props) {
     <>
       <div className="hidden space-y-2 rounded-lg border border-gray-200 bg-white p-3 group-has-[[value=conversions]:checked]/var:block" data-testid="meta-conversions">
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block">
-            <span className={label}>{t("Meta pixel of the website")}</span>
-            <select name={name("pixel")} className={input} value={pixel?.id ?? picked} onChange={(e) => setPicked(e.target.value)}>
+          <div>
+            <FieldName help="pixel" htmlFor={name("pixel")}>{t("Meta pixel of the website")}</FieldName>
+            <select id={name("pixel")} name={name("pixel")} className={input} value={pixel?.id ?? picked} onChange={(e) => setPicked(e.target.value)}>
               {!pixel && <option value={picked}>{loading ? t("Loading…") : "—"}</option>}
               {pixels.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
-          </label>
-          <label className="block">
-            <span className={label}>{t("What counts as a result")}</span>
-            <select name={name("event")} defaultValue={o.event} className={input}>
+          </div>
+          <div>
+            <FieldName help="event" htmlFor={name("event")}>{t("What counts as a result")}</FieldName>
+            <select id={name("event")} name={name("event")} defaultValue={o.event} className={input}>
               {Object.entries(META_EVENTS).map(([id, text]) => <option key={id} value={id}>{t(text)}</option>)}
             </select>
-          </label>
+          </div>
         </div>
         {!loading && !error && pixels.length === 0 && (
           <p className="text-xs text-amber-800">
@@ -90,7 +90,7 @@ export function MetaGoalFields({ account, variant, options: o }: Props) {
 
       <fieldset className="hidden rounded-lg border border-gray-200 bg-white p-3 text-sm group-has-[[value=messages]:checked]/var:block" data-testid="meta-messages">
         <legend className="sr-only">{t("Where people write to you")}</legend>
-        <span className={label}>{t("Where people write to you")}</span>
+        <FieldName help="chat">{t("Where people write to you")}</FieldName>
         <div className="mt-1 flex gap-4">
           {([["messenger", "Messenger"], ["instagram", "Instagram"]] as const).map(([id, text]) => (
             <label key={id} className="flex items-center gap-1.5">
@@ -101,20 +101,19 @@ export function MetaGoalFields({ account, variant, options: o }: Props) {
       </fieldset>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block">
-          <span className={label}>{t("Button on the ad")}</span>
-          <select name={name("button")} defaultValue={o.button} className={input}>
+        <div>
+          <FieldName help="button" htmlFor={name("button")}>{t("Button on the ad")}</FieldName>
+          <select id={name("button")} name={name("button")} defaultValue={o.button} className={input}>
             {Object.entries(META_BUTTONS).map(([id, text]) => <option key={id} value={id}>{t(text)}</option>)}
           </select>
           <span className="mt-1 block text-xs text-gray-500">{t("Call and message ads get their own button.")}</span>
-        </label>
-        <label className="block">
-          <span className={label}>{t("Price limit for one result")} <span className="font-normal text-gray-500">{t("(optional)")}</span></span>
-          <input name={name("result_price")} type="number" min={0.01} step="0.01" defaultValue={o.resultPrice ?? ""} className={input} />
+        </div>
+        <div>
+          <FieldName help="price" htmlFor={name("result_price")} note={t("(optional)")}>{t("Price limit for one result")}</FieldName>
+          <input id={name("result_price")} name={name("result_price")} type="number" min={0.01} step="0.01" defaultValue={o.resultPrice ?? ""} className={input} />
           <span className="mt-1 block text-xs text-gray-500">{t("Leave empty at first: Meta finds the lowest price itself. A limit that is too low stops the ad.")}</span>
-        </label>
+        </div>
       </div>
-      <p className="text-xs text-gray-500">{t("How much to spend: Meta needs about 50 results a week to learn. Take what one result may cost you, multiply by 50 and divide by 7: that is a good budget per day. With less it still works, only slower. Let the ad run at least 7 days without changes.")}</p>
     </>
   );
 }
@@ -158,9 +157,10 @@ function Interests({ account, field, start }: { account: string; field: string; 
   const shown = word.length >= 2 && found?.q === word ? found : null;
   return (
     <div data-testid="interests">
-      <label className="block">
-        <span className={label}>{t("Interests")} <span className="font-normal text-gray-500">{t("(none = everyone in the place)")}</span></span>
+      <div>
+        <FieldName help="interests" htmlFor={`${field}.search`} note={t("(none = everyone in the place)")}>{t("Interests")}</FieldName>
         <input
+          id={`${field}.search`}
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -169,7 +169,7 @@ function Interests({ account, field, start }: { account: string; field: string; 
           placeholder={t("Type a word: construction, home improvement…")}
           className={input}
         />
-      </label>
+      </div>
       {word.length >= 2 && !shown && <p className="mt-1 text-xs text-gray-500">{t("Searching…")}</p>}
       {shown?.error && <p className="mt-1 text-xs text-red-700">{t(shown.error)}</p>}
       {shown && !shown.error && shown.list.length === 0 && <p className="mt-1 text-xs text-gray-500">{t("Meta has no such interest. Try a simpler word.")}</p>}
@@ -190,15 +190,16 @@ function Interests({ account, field, start }: { account: string; field: string; 
   );
 }
 
-function Audiences({ title, hint, field, start, list }: { title: string; hint: string; field: string; start: Named[]; list: Named[] }) {
+function Audiences({ title, help, hint, field, start, list }: { title: string; help: "include" | "exclude"; hint: string; field: string; start: Named[]; list: Named[] }) {
   const t = useT();
   const [items, setItems] = useState(start);
   const left = list.filter((a) => !items.some((i) => i.id === a.id));
   return (
     <div>
-      <label className="block">
-        <span className={label}>{title}</span>
+      <div>
+        <FieldName help={help} htmlFor={`${field}.pick`}>{title}</FieldName>
         <select
+          id={`${field}.pick`}
           value=""
           disabled={left.length === 0}
           onChange={(e) => {
@@ -210,7 +211,7 @@ function Audiences({ title, hint, field, start, list }: { title: string; hint: s
           <option value="">{left.length ? t("Choose…") : "—"}</option>
           {left.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
-      </label>
+      </div>
       <Chips name={field} items={items} onRemove={(id) => setItems(items.filter((x) => x.id !== id))} />
       <p className="mt-1 text-xs text-gray-500">{hint}</p>
     </div>
@@ -259,8 +260,8 @@ export function MetaAudienceFields({ account, variant, options: o, open }: Props
         <div className="mt-3 space-y-4">
           <Interests account={account} field={name("interest")} start={o.interests} />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Audiences title={t("Show only to these audiences")} hint={t("For example people who were on your website, or people similar to your customers.")} field={name("audience_in")} start={o.include} list={audiences} />
-            <Audiences title={t("Do not show to these audiences")} hint={t("For example those who already bought.")} field={name("audience_out")} start={o.exclude} list={audiences} />
+            <Audiences title={t("Show only to these audiences")} help="include" hint={t("For example people who were on your website, or people similar to your customers.")} field={name("audience_in")} start={o.include} list={audiences} />
+            <Audiences title={t("Do not show to these audiences")} help="exclude" hint={t("For example those who already bought.")} field={name("audience_out")} start={o.exclude} list={audiences} />
           </div>
           {!loading && !error && audiences.length === 0 && (
             <p className="text-xs text-gray-500">
@@ -269,25 +270,25 @@ export function MetaAudienceFields({ account, variant, options: o, open }: Props
             </p>
           )}
           {error && <p className="text-xs text-red-700">{t(error)}</p>}
-          <label className="block">
-            <span className={label}>{t("Where not to show")} <span className="font-normal text-gray-500">{t("(optional)")}</span></span>
-            <textarea name={name("places_out")} rows={2} maxLength={4000} defaultValue={o.excludePlaces.join("\n")} placeholder={"San Diego, CA\n93535"} className={input} />
+          <div>
+            <FieldName help="places_out" htmlFor={name("places_out")} note={t("(optional)")}>{t("Where not to show")}</FieldName>
+            <textarea id={name("places_out")} name={name("places_out")} rows={2} maxLength={4000} defaultValue={o.excludePlaces.join("\n")} placeholder={"San Diego, CA\n93535"} className={input} />
             <span className="mt-1 block text-xs text-gray-500">{t("Cities, ZIP codes or states, one per line. A city is left out together with about 10 miles around it.")}</span>
-          </label>
+          </div>
           <fieldset>
-            <legend className={label}>{t("How strictly to follow these settings")}</legend>
+            <legend><FieldName help="widen">{t("How strictly to follow these settings")}</FieldName></legend>
             <div className="mt-1 space-y-1">
               <label className="flex items-start gap-2"><input type="radio" name={name("widen")} value="0" defaultChecked={!o.widen} className="mt-1" /> <span>{t("Exactly: only the people I described")}</span></label>
               <label className="flex items-start gap-2"><input type="radio" name={name("widen")} value="1" defaultChecked={o.widen} className="mt-1" /> <span>{t("As a hint: Meta may show it to others when it expects a cheaper result (Advantage+). The place stays yours.")}</span></label>
             </div>
           </fieldset>
-          <label className="block">
-            <span className={label}>{t("Is the ad about loans, insurance, jobs or housing?")}</span>
-            <select name={name("category")} defaultValue={o.category} className={input}>
+          <div>
+            <FieldName help="category" htmlFor={name("category")}>{t("Is the ad about loans, insurance, jobs or housing?")}</FieldName>
+            <select id={name("category")} name={name("category")} defaultValue={o.category} className={input}>
               {Object.entries(META_CATEGORIES).map(([id, text]) => <option key={id} value={id}>{t(text)}</option>)}
             </select>
             <span className="mt-1 block text-xs text-gray-500">{t("US rule: such ads must be declared, and Meta limits their audience.")}</span>
-          </label>
+          </div>
         </div>
       </details>
       <SizeCheck account={account} variant={variant} />

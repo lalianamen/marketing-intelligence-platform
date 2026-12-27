@@ -26,6 +26,9 @@ import { placeMediaAction } from "../actions";
 import { getT } from "@/server/i18n";
 import { PageHelp, ServiceInfo } from "@/components/ServiceInfo";
 import { Hint } from "@/components/Hint";
+import { AD_EXAMPLES } from "@/lib/help";
+import { FieldName } from "@/components/studio/AdHelp";
+import { AdTextFields } from "@/components/studio/AdTextFields";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +57,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
   const myPosts = posts.filter((p) => p.media_ids.includes(file!.id));
   const myCampaigns = campaigns.filter((c) => c.media_ids.includes(file!.id));
   const busy = myPosts.some((p) => ["scheduled", "publishing"].includes(p.status)) || myCampaigns.some((c) => c.status === "creating");
+  const pack = packFor(ctx.company.business_type);
   const today = localDate(new Date(), ctx.company.timezone);
   const hasYouTube = publish.some((a) => a.platform === "youtube");
   const hasGoogleAds = ads.some((a) => a.platform === "google_ads");
@@ -145,11 +149,14 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                     })}
                   </div>
                   <div className="grid gap-4 lg:grid-cols-3">
-                    <label className="block lg:col-span-2">
-                      <span className="text-sm font-medium text-gray-800">{t("Text")}</span>
-                      <textarea name="caption" rows={4} maxLength={5000} placeholder={t("What to say with the post. Hashtags and links work as usual.")} className={input} />
+                    <div className="lg:col-span-2">
+                      <span className="flex items-center gap-1.5">
+                        <label htmlFor="post-text" className="text-sm font-medium text-gray-800">{t("Text")}</label>
+                        <Hint text={`${t("Used under the picture of the post and, if you leave the ad text empty, in the ad too.")}\n\n${t("Say the main thing in the first line, then one action. A clear text brings more comments and visits to the page.")}`} />
+                      </span>
+                      <textarea id="post-text" name="caption" rows={4} maxLength={5000} placeholder={t("What to say with the post. Hashtags and links work as usual.")} className={input} />
                       <span className="mt-1 block text-xs text-gray-500">{t("The same text is used for the ads below, unless you write a separate one there.")}</span>
-                    </label>
+                    </div>
                     <div className="space-y-3">
                       {hasYouTube && (
                         <label className="block">
@@ -193,6 +200,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                 </p>
               ) : (
                 <div className="group space-y-4">
+                  <p className="hidden text-sm text-gray-600 group-has-[.ad-pick:checked]:block">{t("Tap \"?\" next to any setting: why it is there, what it raises and what it lowers. What you do not touch already has a good value.")}</p>
                   <div className="space-y-3">
                     {ads.map((a) => (
                       <div key={a.id} className={`group/acc rounded-xl p-3 ring-1 ${a.status === "expired" ? "ring-gray-200" : "ring-gray-300 has-[.ad-pick:checked]:ring-brand-500"}`} data-testid="ad-account">
@@ -207,10 +215,11 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                           <div className="mb-3"><ServiceInfo id={a.platform} t={t} /></div>
                           <AdVariants
                             account={a.id}
-                            defaults={withPlace(adDefaultsFrom(a.defaults?.ad, packFor(ctx.company.business_type).adGoal?.[a.platform]), where)}
+                            defaults={withPlace(adDefaultsFrom(a.defaults?.ad, pack.adGoal?.[a.platform]), where)}
                             today={today}
                             {...adVariantProps(t, a.platform as AdPlatform)}
                             meta={a.platform === "meta_ads"}
+                            currency={typeof a.details.currency === "string" ? a.details.currency : null}
                           />
                         </div>
                       </div>
@@ -219,31 +228,14 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                   <p className="text-xs text-gray-500 group-has-[.ad-pick:checked]:hidden">{t("Tick an ad account to set the budget, place, audience and dates.")}</p>
                   <div className="hidden space-y-4 group-has-[.ad-pick:checked]:block" data-testid="ad-fields">
                     <p className="text-sm font-medium text-gray-800">{t("The ad itself (the same for all ticked accounts)")}</p>
-                    <div className="grid gap-4 lg:grid-cols-3">
-                      <label className="block">
-                        <span className="text-sm font-medium text-gray-800">{t("Website address")}</span>
-                        <input name="link" type="text" inputMode="url" placeholder="your-site.com" className={input} />
-                      </label>
-                      <label className="block">
-                        <span className="text-sm font-medium text-gray-800">{t("Headline")}</span>
-                        <input name="headline" maxLength={200} placeholder={t("Same-day AC repair in LA")} className={input} />
-                      </label>
-                      <label className="block">
-                        <span className="text-sm font-medium text-gray-800">{t("Phone")} <span className="font-normal text-gray-500">{t("(for phone-call ads)")}</span></span>
-                        <input name="phone" type="tel" placeholder="+1 213 555 0100" className={input} />
-                      </label>
-                    </div>
+                    <AdTextFields pack={pack.id} />
                     <details className="rounded-lg border border-gray-200 px-3 py-2 text-sm">
-                      <summary className="cursor-pointer font-medium text-gray-700">{t("More: separate ad text, campaign name{logo}", { logo: hasGoogleAds ? t(", logo") : "" })}</summary>
+                      <summary className="cursor-pointer font-medium text-gray-700">{t("More: campaign name{logo}", { logo: hasGoogleAds ? t(", logo") : "" })}</summary>
                       <div className="mt-3 grid gap-4 lg:grid-cols-3">
-                        <label className="block lg:col-span-3">
-                          <span className="text-sm font-medium text-gray-800">{t("Ad text")} <span className="font-normal text-gray-500">{t("(empty = the post text)")}</span></span>
-                          <textarea name="ad_text" rows={3} maxLength={2000} className={input} />
-                        </label>
-                        <label className="block">
-                          <span className="text-sm font-medium text-gray-800">{t("Campaign name")} <span className="font-normal text-gray-500">{t("(only you see it)")}</span></span>
-                          <input name="name" maxLength={150} placeholder={t("AC repair · December")} className={input} />
-                        </label>
+                        <div>
+                          <FieldName help="name" htmlFor="ad-name" note={t("(only you see it)")}>{t("Campaign name")}</FieldName>
+                          <input id="ad-name" name="name" maxLength={150} placeholder={t(AD_EXAMPLES[pack.id].name)} className={input} />
+                        </div>
                         {hasGoogleAds && (
                           <label className="block">
                             <span className="text-sm font-medium text-gray-800">{t("Logo")} <span className="font-normal text-gray-500">{t("(Google Ads: square picture)")}</span></span>
