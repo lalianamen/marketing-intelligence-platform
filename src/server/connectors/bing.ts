@@ -23,6 +23,16 @@ const BING_TOKEN_URL = "https://www.bing.com/webmasters/oauth/token";
 export const BING_SCOPE = "webmaster.read";
 /** Marks a stored secret as an OAuth refresh token (API keys are letters and digits only). */
 export const BING_OAUTH_PREFIX = "oauth:";
+/**
+ * Bing's documentation gives no end date for a sign-in, but it stopped accepting one 30 days after it
+ * was given (2026-11-27 → 2026-12-27). The connector card reminds shortly before that day.
+ */
+export const BING_SIGN_IN_DAYS = 30;
+
+/** When a stored Bing sign-in may stop; null for an API key, which is not a sign-in. */
+export function bingSignInEnd(secret: string, givenAt: Date): string | null {
+  return secret.startsWith(BING_OAUTH_PREFIX) ? new Date(givenAt.getTime() + BING_SIGN_IN_DAYS * 86_400_000).toISOString() : null;
+}
 
 export interface BingOAuthClient {
   clientId: string;
@@ -71,10 +81,26 @@ export async function exchangeBingCode(f: FetchLike, client: BingOAuthClient, co
   return { refreshToken: json.refresh_token ?? null, accessToken: json.access_token ?? null };
 }
 
-export async function refreshBingToken(f: FetchLike, client: BingOAuthClient, refreshToken: string): Promise<string> {
-  const json = await tokenRequest(f, { client_id: client.clientId, client_secret: client.clientSecret, grant_type: "refresh_token", refresh_token: refreshToken });
-  if (!json.access_token) throw new ConnectorError("invalid_request", "bing: token answer without an access token");
-  return json.access_token;
+/**
+ * A fresh access token from the stored sign-in, and the sign-in to store for next time.
+ * Bing may hand out a new refresh token with it. People report that the new one is sometimes refused while
+ * the old one still works, so both are kept (newest first, separated by a space) and tried in turn.
+ */
+export async function refreshBingToken(f: FetchLike, client: BingOAuthClient, stored: string): Promise<{ accessToken: string; stored: string; calls: number }> {
+  const candidates = stored.split(" ").filter(Boolean);
+  for (const [i, token] of candidates.entries()) {
+    let json: Awaited<ReturnType<typeof tokenRequest>>;
+    try {
+      json = await tokenRequest(f, { client_id: client.clientId, client_secret: client.clientSecret, grant_type: "refresh_token", refresh_token: token });
+    } catch (err) {
+      if (err instanceof ConnectorError && err.code === "auth_expired" && i < candidates.length - 1) continue;
+      throw err;
+    }
+    if (!json.access_token) throw new ConnectorError("invalid_request", "bing: token answer without an access token");
+    const next = json.refresh_token && json.refresh_token !== token ? `${json.refresh_token} ${token}` : token;
+    return { accessToken: json.access_token, stored: next, calls: i + 1 };
+  }
+  throw new ConnectorError("auth_expired", "bing: no stored sign-in; reconnect with Bing");
 }
 
 /** "/Date(1316156400000-0700)/" → "2011-09-16" (the day in the offset Bing gives). */
@@ -166,9 +192,14 @@ export class BingWebmasterConnector implements Connector {
     const f = this.cfg.fetch ?? fetch;
     const secret = ctx.credentials.refreshToken;
     let key: BingAuth;
+    let apiCalls = 0;
     if (secret.startsWith(BING_OAUTH_PREFIX)) {
       if (!this.cfg.oauth) throw new ConnectorError("not_configured", "bing: sign-in with Bing is not configured on this server");
-      key = { accessToken: await refreshBingToken(f, this.cfg.oauth, secret.slice(BING_OAUTH_PREFIX.length)) };
+      const signIn = await refreshBingToken(f, this.cfg.oauth, secret.slice(BING_OAUTH_PREFIX.length));
+      const renewed = BING_OAUTH_PREFIX + signIn.stored;
+      if (renewed !== secret) await ctx.saveCredentials?.(renewed);
+      key = { accessToken: signIn.accessToken };
+      apiCalls = signIn.calls;
     } else {
       key = { key: secret };
     }
@@ -178,7 +209,6 @@ export class BingWebmasterConnector implements Connector {
     const inWindow = (d: string | null): d is string => d !== null && d >= ctx.window.from && d <= ctx.window.to;
     const records: ProviderDailyRecord[] = [];
     const notes: string[] = [];
-    let apiCalls = "accessToken" in key ? 1 : 0;
 
     const record = (values: Record<string, string | number | null>, role: ProviderDailyRecord["role"], clicks: number | null, impressions: number | null): ProviderDailyRecord => ({
       date: String(values.date),

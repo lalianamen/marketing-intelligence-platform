@@ -82,6 +82,20 @@ describe("Bing Webmaster Tools: sign in with Bing", () => {
     expect(out.apiCalls).toBe(2);
   });
 
+  it("a new refresh token is stored with the old one; when the new one is refused the old one is used", async () => {
+    const oauth = { clientId: "a", clientSecret: "b" };
+    const load = async (stored: string, answers: Response[]) => {
+      const f = vi.fn();
+      for (const a of [...answers, json({ d: [] })]) f.mockResolvedValueOnce(a);
+      const saveCredentials = vi.fn().mockResolvedValue(undefined);
+      const out = await new BingWebmasterConnector({ fetch: f, oauth }).fetchDaily({ ...ctx(), credentials: { refreshToken: stored }, saveCredentials });
+      return { saved: saveCredentials.mock.calls.map((c) => c[0]), calls: out.apiCalls };
+    };
+    expect(await load("oauth:r1", [json({ access_token: "a", refresh_token: "r2" })])).toEqual({ saved: ["oauth:r2 r1"], calls: 2 });
+    expect(await load("oauth:r2 r1", [json({ error: "invalid_grant" }, 400), json({ access_token: "a" })])).toEqual({ saved: ["oauth:r1"], calls: 3 });
+    expect(await load("oauth:r1", [json({ access_token: "a" })])).toEqual({ saved: [], calls: 2 });
+  });
+
   it("a revoked sign-in is 'authorization expired'; the code exchange keeps the refresh token", async () => {
     const revoked = vi.fn().mockResolvedValueOnce(json({ error: "invalid_grant" }, 400));
     await expect(new BingWebmasterConnector({ fetch: revoked, oauth: { clientId: "a", clientSecret: "b" } }).fetchDaily({ ...ctx(), credentials: { refreshToken: "oauth:x" } }))

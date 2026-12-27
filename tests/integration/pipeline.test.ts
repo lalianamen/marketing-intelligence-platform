@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { enqueueDueSyncs } from "@/server/scheduling/schedule";
 import { encryptSecret } from "@/server/crypto";
 import { storeValidatedUpload } from "@/server/ingestion/uploads";
 import { getDashboardData } from "@/server/metrics/dashboard";
@@ -251,7 +252,7 @@ describe("scheduled sync with checkpoints, late arrivals and recovery (simulated
     expect(outside.rows.filter((r) => r.origin === "google_ads").length).toBeGreaterThan(1);
   });
 
-  it("expired credentials mark a live connection 'expired' and stop retrying", async () => {
+  it("expired credentials mark a live connection 'expired'; the next daily load brings it back", async () => {
     const live = await pool.query<{ id: string }>(
       `insert into public.company_connections (workspace_id, company_id, provider_id, mode, status, external_account_id)
        values ($1, $2, 'ga4', 'live', 'connected', '123456') returning id`,
@@ -270,9 +271,45 @@ describe("scheduled sync with checkpoints, late arrivals and recovery (simulated
     const c = await B.client.from("company_connections").select("status,last_error").eq("id", liveId);
     expect(c.data![0]!.status).toBe("expired");
     const run = (await pool.query(`select status from public.sync_runs where connection_id = $1`, [liveId])).rows[0];
-    expect(run.status).toBe("failed"); // not retried: needs the user to reconnect
+    expect(run.status).toBe("failed"); // not retried within the same run
+
+    // The next daily slot tries again; when the source accepts the sign-in, the connector is back by itself.
+    // Dates in 2000 so that no other connector's schedule is due.
+    await pool.query(
+      `insert into public.sync_schedules (workspace_id, company_id, connection_id, frequency, local_time, timezone, buffer_minutes, next_run_at, enabled)
+       values ($1, $2, $3, 'daily', '06:00', 'UTC', 0, '2000-01-01T06:00:00Z', true)`,
+      [B.workspaceId, cb, liveId],
+    );
+    expect(await enqueueDueSyncs(pool, new Date("2000-01-01T07:00:00Z"))).toBe(1);
+    await pool.query(`delete from public.sync_schedules where connection_id = $1`, [liveId]);
+    const healthy: Connector = { ...expired, fetchDaily: async () => ({ records: [], complete: true, apiCalls: 1, notes: [] }) };
+    expect(await runSyncOnce(await workerDeps({ now, syncOverrides: { connectorOverride: () => healthy } }))).toBe("succeeded");
+    expect((await pool.query(`select status, last_error from public.company_connections where id = $1`, [liveId])).rows[0]).toEqual({ status: "connected", last_error: null });
     const secrets = (await B.client.from("connection_secrets").select("*"));
     expect(secrets.error).not.toBeNull();
+  });
+
+  it("a Bing sign-in made before the end date was recorded gets one at the next load; an API key does not", async () => {
+    const quiet: Connector = { ...new SimulatedConnector("ga4"), providerId: "bing_webmaster", origin: "bing_webmaster", mode: "live", requiredScopes: [], finalizationDays: 3, lookbackDays: 3,
+      fetchDaily: async () => ({ records: [], complete: true, apiCalls: 1, notes: [] }) };
+    const deps = await workerDeps({ now, syncOverrides: { connectorOverride: () => quiet } });
+    const load = async (secret: string, site: string) => {
+      const id = (await pool.query<{ id: string }>(
+        `insert into public.company_connections (workspace_id, company_id, provider_id, mode, status, external_account_id)
+         values ($1, $2, 'bing_webmaster', 'live', 'connected', $3) returning id`,
+        [B.workspaceId, cb, site],
+      )).rows[0]!.id;
+      await pool.query(`insert into public.connection_secrets (connection_id, workspace_id, company_id, ciphertext, updated_at) values ($1, $2, $3, $4, '2026-11-01T00:00:00Z')`, [
+        id, B.workspaceId, cb, encryptSecret(secret, deps.cfg.tokenEncryptionKey!, id),
+      ]);
+      await B.client.rpc("request_sync", { p_connection_id: id });
+      expect(await runSyncOnce(deps)).toBe("succeeded");
+      const until = (await pool.query(`select settings->>'sign_in_expires_at' as until from public.company_connections where id = $1`, [id])).rows[0].until;
+      await pool.query(`update public.company_connections set status = 'disconnected' where id = $1`, [id]);
+      return until;
+    };
+    expect(await load("oauth:r1", "https://one.example/")).toBe("2026-12-01T00:00:00.000Z");
+    expect(await load("key-123", "https://two.example/")).toBeNull();
   });
 
   it("disconnect stops schedules, deletes stored credentials, keeps warehouse data", async () => {

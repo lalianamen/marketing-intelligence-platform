@@ -4,6 +4,7 @@ import type { NormalizedRow } from "../../lib/model";
 import type { ServerConfig } from "../config";
 import { decryptSecret, encryptSecret, redact } from "../crypto";
 import type { Queryable } from "../db";
+import { bingSignInEnd } from "../connectors/bing";
 import { connectorFor } from "../connectors/factory";
 import type { FetchLike } from "../connectors/google";
 import { type Connector, ConnectorError, type FetchContext } from "../connectors/types";
@@ -178,10 +179,21 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
       let credentials: { refreshToken: string } | undefined;
       if (conn.mode === "live") {
         const secret = (
-          await db.query<{ ciphertext: string }>(`select ciphertext from public.connection_secrets where connection_id = $1`, [conn.id])
+          await db.query<{ ciphertext: string; updated_at: Date }>(`select ciphertext, updated_at from public.connection_secrets where connection_id = $1`, [conn.id])
         ).rows[0];
         if (!secret || !deps.cfg.tokenEncryptionKey) throw new ConnectorError("auth_expired", "no stored authorization");
         credentials = { refreshToken: decryptSecret(secret.ciphertext, deps.cfg.tokenEncryptionKey, conn.id) };
+        if (conn.provider_id === "bing_webmaster") {
+          // Sign-ins made before the end date was recorded: work it out once, so the reminder covers them too.
+          const until = bingSignInEnd(credentials.refreshToken, new Date(secret.updated_at));
+          if (until) {
+            await db.query(
+              `update public.company_connections set settings = coalesce(settings, '{}'::jsonb) || jsonb_build_object('sign_in_expires_at', $2::text)
+                where id = $1 and not (coalesce(settings, '{}'::jsonb) ? 'sign_in_expires_at')`,
+              [conn.id, until],
+            );
+          }
+        }
       }
       if (conn.provider_id === "ga4" && conn.mode === "live" && deps.cfg.google.clientId && deps.cfg.tokenEncryptionKey) {
         await retryPendingAccessRemoval(db, {

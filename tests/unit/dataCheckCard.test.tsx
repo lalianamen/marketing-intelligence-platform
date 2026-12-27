@@ -33,6 +33,15 @@ describe("temporary Google sign-in on the connector card", () => {
   });
 });
 
+describe("Bing sign-in reminder on the connector card", () => {
+  it("shows only in the last days, and not after a day the sign-in outlived", () => {
+    const card = (now: string) => renderToStaticMarkup(<TemporarySignIn provider="bing_webmaster" until="2027-01-26T12:00:00Z" now={new Date(now)} reconnect="/x" tz="UTC" />);
+    expect(card("2027-01-10T12:00:00Z")).toBe("");
+    expect(card("2027-01-23T12:00:00Z")).toContain("Bing may end a sign-in");
+    expect(card("2027-01-27T12:00:00Z")).toBe("");
+  });
+});
+
 describe("data check on the connector card", () => {
   it("green 'Data verified' with the date of the last check", () => {
     const html = renderToStaticMarkup(<DataCheck {...props} check={{ ...problem, status: "ok", problem_code: null, problem_message: null }} canManage />);
