@@ -42,18 +42,22 @@ export function FieldName({ help, htmlFor, meta, note, children }: { help: AdHel
   );
 }
 
-/** Under the goals: what the chosen one raises and lowers. */
-export function GoalEffect({ goal }: { goal: CampaignGoal }) {
+/**
+ * Next to one goal: whom the ad reaches, what goes up and down, whom it suits and what must be ready.
+ * On a phone the goals not chosen keep only the first two lines, so the list stays short.
+ */
+export function GoalExplain({ goal, id }: { goal: CampaignGoal; id: string }) {
   const t = useT();
   const h = GOAL_HELP[goal];
-  if (!h) return null;
+  const more = "hidden sm:block group-has-[:checked]/goal:block";
   return (
-    <div className="mt-2 space-y-1 rounded-lg border border-gray-200 bg-white p-3 text-sm text-gray-700" data-testid="goal-effect" aria-live="polite">
-      <p>{t(h.what)}</p>
-      <p><span className="font-semibold text-green-800">▲ {t("Raises")}:</span> {t(h.up!)}</p>
-      <p><span className="font-semibold text-amber-800">▼ {t("Lowers")}:</span> {t(h.down!)}</p>
-      <p><span className="font-semibold text-brand-700">{t("Advice")}:</span> {t(h.tip!)}</p>
-    </div>
+    <span id={id} className="block space-y-1 text-sm text-gray-700" data-testid="goal-explain">
+      <span className="block">{t(h.what)}</span>
+      <span className="block"><span className="font-semibold text-brand-700">{t("Suits")}:</span> {t(h.fit)}</span>
+      <span className={more}><span className="font-semibold text-green-800">▲ {t("Raises")}:</span> {t(h.up)}</span>
+      <span className={more}><span className="font-semibold text-amber-800">▼ {t("Lowers")}:</span> {t(h.down)}</span>
+      <span className={more}><span className="font-semibold text-gray-900">{t("Needed")}:</span> {t(h.need)}</span>
+    </span>
   );
 }
 

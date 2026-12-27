@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { MetaAudienceFields, MetaGoalFields } from "./MetaAdFields";
-import { AdHint, AdOutcome, FieldName, GoalEffect } from "./AdHelp";
+import { AdHint, AdOutcome, FieldName, GoalExplain } from "./AdHelp";
 import { MoneyInput } from "./MoneyInput";
 import { moneySign } from "@/lib/format";
 import { placementMode } from "@/lib/studio/targeting";
@@ -32,7 +32,6 @@ export interface AdVariantsText {
   places: string;
   placesHint: string;
   goal: string;
-  cheaperHint: string;
   audience: string;
   age: string;
   ageFrom: string;
@@ -97,7 +96,6 @@ export function AdVariants({
   currency?: string | null;
 }) {
   const [ids, setIds] = useState<number[]>([0]);
-  const [goals, setGoals] = useState<Record<number, CampaignGoal>>({});
   const d = defaults;
   const tg = d.targeting;
   const saved = placementMode(tg.placements);
@@ -233,31 +231,32 @@ export function AdVariants({
             </div>
             <fieldset>
               <legend><FieldName help="goal">{L.goal}</FieldName></legend>
-              <div className="mt-1 flex flex-wrap gap-2">
+              <div className="mt-1 space-y-2">
                 {lists.goals.map(([g, label, hint]) => (
                   <label
                     key={g}
-                    className="flex items-start gap-2 rounded-lg bg-white px-3 py-2 text-sm ring-1 ring-gray-300 has-[:checked]:bg-brand-50 has-[:checked]:ring-brand-500"
+                    className="group/goal grid cursor-pointer gap-x-5 gap-y-2 rounded-lg bg-white px-3 py-3 text-sm ring-1 ring-gray-300 has-[:checked]:bg-brand-50 has-[:checked]:ring-brand-500 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+                    data-testid="goal"
                   >
-                    <input
-                      type="radio"
-                      name={name("goal")}
-                      value={g}
-                      defaultChecked={g === d.goal}
-                      onChange={() => setGoals({ ...goals, [i]: g as CampaignGoal })}
-                      className="mt-1"
-                    />
-                    <span>
-                      <span className="font-medium">{label}</span>
-                      <span className="block text-xs text-gray-500">
-                        {hint}
+                    <span className="flex items-start gap-2">
+                      <input
+                        type="radio"
+                        name={name("goal")}
+                        value={g}
+                        defaultChecked={g === d.goal}
+                        aria-label={label}
+                        aria-describedby={name(`goal.${g}`)}
+                        className="mt-1"
+                      />
+                      <span>
+                        <span className="font-medium">{label}</span>
+                        <span className="block text-xs text-gray-500">{hint}</span>
                       </span>
                     </span>
+                    <GoalExplain goal={g as CampaignGoal} id={name(`goal.${g}`)} />
                   </label>
                 ))}
               </div>
-              <GoalEffect goal={goals[i] ?? d.goal} />
-              <p className="mt-1 text-xs text-gray-500">{L.cheaperHint}</p>
             </fieldset>
             {meta && <MetaGoalFields currency={currency} account={account} variant={i} options={d.options} />}
             {lists.placements.length > 0 && (
