@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 import { redirect } from "next/navigation";
 import { packFor } from "@/lib/packs";
 import { getCompanyContext } from "@/server/appContext";
@@ -18,6 +18,8 @@ import { AdVariants } from "@/components/studio/AdVariants";
 import { adVariantProps } from "@/components/studio/adVariantProps";
 import { youtubePlaylists } from "@/server/studio/playlists";
 import { MediaThumb, StudioHeader, fmtSize } from "@/components/studio/StudioTabs";
+import { FileFunnel } from "@/components/studio/FileResults";
+import { loadLibraryResults } from "@/server/studio/fileResults";
 import { Placements } from "@/components/studio/Placements";
 import { SubmitButton } from "@/components/SubmitButton";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -156,6 +158,12 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
       {sp.switched === "on" && <Notice tone="green">{t("The campaign is on. The platform reviews new ads first (usually within a day); then it starts spending.")}</Notice>}
       {sp.switched === "off" && <Notice tone="blue">{t("The campaign is switched off. It no longer spends.")}</Notice>}
 
+      {(myPosts.length > 0 || myCampaigns.length > 0) && (
+        <Suspense fallback={<p className="text-sm text-gray-500">{t("Counting views, clicks and sales…")}</p>}>
+          <FileFunnel id={file!.id} results={loadLibraryResults(db, cfg, ctx.company.id).catch(() => null)} />
+        </Suspense>
+      )}
+
       <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
         <div className="space-y-2">
           <MediaThumb kind={file!.kind} url={urls.get(file!.storage_path)} name={file!.file_name} className="h-64" />
@@ -227,6 +235,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                     </span>
                     <textarea id="post-text" name="caption" rows={4} maxLength={5000} placeholder={t("What to say with the post. Hashtags and links work as usual.")} className={input} />
                     <span className="mt-1 block text-xs text-gray-500">{t("The same text goes into the ad, unless you write a separate one for it.")}</span>
+                    <span className="mt-1 block text-xs text-gray-500">{t("A full link to your site (https://…) in a Facebook or YouTube post gets a short tag at the end, so you see the sales this file brings.")}</span>
                   </div>
                   <div className="space-y-3">
                     {hasYouTube && (

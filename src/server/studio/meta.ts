@@ -5,6 +5,8 @@ import { DEFAULT_AD_OPTIONS, LEAD_EVENTS, type AdOptions } from "../../lib/studi
 import type { CampaignGoal } from "../../lib/studio/platforms";
 import { AGE_MAX, LANGUAGES, metaPlacementFields, metaSchedule, type Targeting } from "../../lib/studio/targeting";
 import { errorMessage, requestJson, StudioError, type FetchLike } from "./http";
+import { placementTag } from "@/lib/studio/fileResults";
+import type { NumbersById, PlatformNumbers } from "./fileResults";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, StepResult, StudioMedia } from "./types";
 
 // Meta: the one "Connect with Facebook" (reports and posting together), then posting to Facebook Pages
@@ -303,11 +305,15 @@ function destination(goal: CampaignGoal, o: AdOptions, pageId: string): Record<s
 
 /**
  * Tags added to the ad's link, so website analytics (GA4, the Funnel) see which ad brought the visit.
- * A link that already has its own utm tags is left alone.
+ * A link that already has its own utm tags keeps them. track: the ad's own tag, by which a sale
+ * finds the file that brought it (see lib/studio/fileResults.ts).
  */
-export function metaUrlTags(link: string | null, onlyInstagram: boolean): string | undefined {
-  if (!link || /[?&]utm_/i.test(link)) return undefined;
-  return `utm_source=${onlyInstagram ? "instagram" : "facebook"}&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_id={{campaign.id}}&utm_term={{placement}}`;
+export function metaUrlTags(link: string | null, onlyInstagram: boolean, track?: { id: string; src: boolean }): string | undefined {
+  if (!link) return undefined;
+  const tag = track ? placementTag("meta_ads", track.id) : "";
+  const mine = [tag && !/[?&]utm_content=/i.test(link) ? `utm_content=${tag}` : "", tag && track!.src && !/[?&]src=/i.test(link) ? `src=${tag}` : ""].filter(Boolean).join("&");
+  if (/[?&]utm_/i.test(link)) return mine || undefined;
+  return `utm_source=${onlyInstagram ? "instagram" : "facebook"}&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_id={{campaign.id}}&utm_term={{placement}}${mine ? `&${mine}` : ""}`;
 }
 
 /** Money to the account's smallest unit (cents for USD; whole units for currencies without decimals). */
@@ -494,7 +500,7 @@ export async function buildMetaCampaign(app: MetaApp, job: CampaignJob): Promise
       : c.goal === "messages" ? { type: toInstagram ? "INSTAGRAM_MESSAGE" : "MESSAGE_PAGE", value: { app_destination: toInstagram ? "INSTAGRAM_DIRECT" : "MESSENGER" } }
       : { type: o.button, value: { link: c.linkUrl } };
     const places = c.targeting.placements;
-    const tags = c.goal === "messages" ? undefined : metaUrlTags(c.linkUrl, places.length > 0 && places.every((p) => p.startsWith("ig_")));
+    const tags = c.goal === "messages" ? undefined : metaUrlTags(c.linkUrl, places.length > 0 && places.every((p) => p.startsWith("ig_")), { id: c.id, src: c.srcTag === true });
     const ig = str(job.account.details.instagram_id);
     const story: Record<string, unknown> = { page_id: pageId, ...(ig ? { instagram_user_id: ig } : {}) };
     if (m.kind === "image") story.link_data = { image_hash: s.image_hash, link, message: c.primaryText, name: c.headline || undefined, call_to_action: cta };
@@ -624,4 +630,76 @@ export async function metaCampaignStats(f: FetchLike, app: MetaApp, token: strin
     review: status === "DISAPPROVED" ? "rejected" : status === "PENDING_REVIEW" ? "in_review" : null,
     reason: status === "DISAPPROVED" && global ? Object.entries(global).map(([k, v]) => `${k}: ${v}`).join(" ").slice(0, 400) : null,
   };
+}
+
+// ---------------------------------------------------------------------------
+// What each file brought: numbers of many ads and posts at once
+// ---------------------------------------------------------------------------
+
+/** Shown, link clicks and spend of each campaign since it started, apart for Facebook and Instagram. */
+export async function metaCampaignNumbers(f: FetchLike, app: MetaApp, account: { external_id: string; token: string }, campaigns: string[]): Promise<NumbersById> {
+  const out: NumbersById = Object.fromEntries(campaigns.map((id) => [id, []]));
+  for (let i = 0; i < campaigns.length; i += 50) {
+    let next: string | null = url(app, `/${account.external_id}/insights`, account.token, {
+      level: "campaign",
+      date_preset: "maximum",
+      breakdowns: "publisher_platform",
+      fields: "campaign_id,spend,impressions,inline_link_clicks",
+      filtering: JSON.stringify([{ field: "campaign.id", operator: "IN", value: campaigns.slice(i, i + 50) }]),
+      limit: "500",
+    });
+    for (let page = 0; next && page < 10; page++) {
+      const r: Record<string, unknown> = await requestJson(f, next, {}, metaStudioError);
+      for (const row of (r.data as Hit[] | undefined) ?? []) {
+        const where = str(row.publisher_platform);
+        const n = (k: string) => Number(row[k]) || 0;
+        out[str(row.campaign_id)]?.push({ channel: where === "facebook" || where === "instagram" ? where : "meta", views: n("impressions"), clicks: n("inline_link_clicks"), spend: n("spend") });
+      }
+      next = str((r.paging as Record<string, unknown> | undefined)?.next) || null;
+    }
+  }
+  for (const list of Object.values(out)) if (list.length === 0) list.push({ channel: "meta", views: 0, clicks: 0, spend: 0 });
+  return out;
+}
+
+/** Asks for each post, a few at a time. One deleted post must not hide the others; if none answers, the reason is shown. */
+async function eachPost(ids: string[], ask: (id: string) => Promise<PlatformNumbers>): Promise<NumbersById> {
+  const out: NumbersById = {};
+  let problem: unknown = null;
+  for (let i = 0; i < ids.length; i += 8) {
+    const part = ids.slice(i, i + 8);
+    const res = await Promise.allSettled(part.map(ask));
+    res.forEach((r, j) => {
+      if (r.status === "fulfilled") out[part[j]!] = [r.value];
+      else problem = r.reason;
+    });
+  }
+  if (problem && Object.keys(out).length === 0) throw problem;
+  return out;
+}
+
+const insight = (r: Hit, name: string): unknown => {
+  const m = ((r.data as Hit[] | undefined) ?? []).find((x) => x.name === name);
+  return (m?.values as { value?: unknown }[] | undefined)?.[0]?.value ?? (m?.total_value as { value?: unknown } | undefined)?.value;
+};
+const count = (v: unknown): number | null => (typeof v === "number" ? v : null);
+
+/** Views and link clicks of the Page's posts. */
+export async function facebookPostNumbers(f: FetchLike, app: MetaApp, account: { external_id: string; token: string }, ids: string[]): Promise<NumbersById> {
+  return eachPost(ids, async (id) => {
+    // A video is published under its video id; its numbers belong to the post made for it.
+    let post = id;
+    if (!id.includes("_")) {
+      const v = str((await get(f, app, `/${id}`, account.token, { fields: "post_id" })).post_id);
+      post = v.includes("_") ? v : `${account.external_id}_${v || id}`;
+    }
+    const r = await get(f, app, `/${post}/insights`, account.token, { metric: "post_media_view,post_clicks_by_type", period: "lifetime" });
+    const clicks = insight(r, "post_clicks_by_type");
+    return { channel: "facebook", views: count(insight(r, "post_media_view")), clicks: clicks && typeof clicks === "object" ? Number((clicks as Record<string, unknown>)["link clicks"]) || 0 : null, spend: null };
+  });
+}
+
+/** Views of Instagram posts and Reels (a link in the text cannot be tapped there, so there are no clicks). */
+export async function instagramPostNumbers(f: FetchLike, app: MetaApp, account: { token: string }, ids: string[]): Promise<NumbersById> {
+  return eachPost(ids, async (id) => ({ channel: "instagram", views: count(insight(await get(f, app, `/${id}/insights`, account.token, { metric: "views" }), "views")), clicks: null, spend: null }));
 }

@@ -4,6 +4,7 @@ import { tagList } from "../../lib/studio/postOptions";
 import { addToPlaylist } from "./youtubeManage";
 import { parseAdsAccountId } from "../connectors/google";
 import { errorMessage, errorFromStatus, requestJson, StudioError, type FetchLike } from "./http";
+import type { NumbersById } from "./fileResults";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, StepResult } from "./types";
 
 // Google for Ad Studio: YouTube (posting videos) and Google Ads (Demand Gen campaigns, which run
@@ -312,4 +313,38 @@ export async function switchGoogleCampaign(cfg: GoogleAdsCfg, sw: CampaignSwitch
     { method: "POST", headers: adsHeaders(cfg, sw.account.token, cid, login), json: { mutateOperations: [{ campaignOperation: { update: { resourceName: sw.state.campaign, status: sw.on ? "ENABLED" : "PAUSED" }, updateMask: "status" } }] } },
     googleStudioError,
   );
+}
+
+/** Shown, clicked and spent since each campaign started. refs: "customers/…/campaigns/…". */
+export async function googleCampaignNumbers(f: FetchLike, cfg: GoogleAdsCfg, account: { external_id: string; token: string }, refs: string[]): Promise<NumbersById> {
+  const { cid, login } = adsIds(account.external_id);
+  const byId = new Map(refs.map((r) => [r.split("/").pop()!, r]).filter(([id]) => /^\d+$/.test(id!)) as [string, string][]);
+  const out: NumbersById = {};
+  if (byId.size === 0) return out;
+  const r = await requestJson(
+    f,
+    `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${cid}/googleAds:search`,
+    { method: "POST", headers: adsHeaders(cfg, account.token, cid, login), json: { query: `SELECT campaign.id, metrics.impressions, metrics.clicks, metrics.cost_micros FROM campaign WHERE campaign.id IN (${[...byId.keys()].join(", ")})` } },
+    googleStudioError,
+  );
+  for (const ref of byId.values()) out[ref] = [{ channel: "google", views: 0, clicks: 0, spend: 0 }];
+  for (const row of (r.results as { campaign?: { id?: string }; metrics?: Record<string, unknown> }[] | undefined) ?? []) {
+    const ref = byId.get(String(row.campaign?.id));
+    const n = (k: string) => Number(row.metrics?.[k]) || 0;
+    if (ref) out[ref] = [{ channel: "google", views: n("impressions"), clicks: n("clicks"), spend: n("costMicros") / 1_000_000 }];
+  }
+  return out;
+}
+
+/** Views of published videos (YouTube does not tell how many people pressed the link). */
+export async function youtubeViews(f: FetchLike, token: string, ids: string[]): Promise<NumbersById> {
+  const out: NumbersById = {};
+  for (let i = 0; i < ids.length; i += 50) {
+    const r = await requestJson(f, `https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${ids.slice(i, i + 50).map(encodeURIComponent).join(",")}`, { headers: bearer(token) }, googleStudioError);
+    for (const v of (r.items as { id?: string; statistics?: { viewCount?: string } }[] | undefined) ?? []) {
+      const views = v.statistics?.viewCount;
+      out[String(v.id)] = [{ channel: "youtube", views: views === undefined ? null : Number(views) || 0, clicks: null, spend: null }];
+    }
+  }
+  return out;
 }

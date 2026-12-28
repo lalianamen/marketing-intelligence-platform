@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import pg from "pg";
-import { AppDatabaseConnector, type AppDbSecret, checkAppDb, encodeSecret, loadFunnel, loadPersonTimeline, readerScript } from "@/server/connectors/appDatabase";
+import { AppDatabaseConnector, type AppDbSecret, checkAppDb, encodeSecret, loadFunnel, loadPersonTimeline, loadTaggedResults, readerScript } from "@/server/connectors/appDatabase";
 import { normalizeProviderRecords } from "@/server/ingestion/normalize";
 import { suggestStages } from "@/lib/funnel";
 import { cfg, pool } from "./helpers";
@@ -169,5 +169,21 @@ describe("Your app's database (marketing_intel, read-only login)", () => {
     } finally {
       await pool.query(`drop view marketing_intel.payments, marketing_intel.subscription_lifecycle, marketing_intel.reconciliation_checks; delete from mi_test_app.app_events where id = 10;`);
     }
+  });
+
+  it("sales per ad or post: the first tag wins, renewals count as money, testers and untagged people do not", async () => {
+    // The LICENA site repeats a person's first source on every later event.
+    await pool.query(`
+      insert into mi_test_app.profiles values ('00000000-0000-0000-0000-0000000000d0', 'Dan', 'dan@example.test', '2026-11-06T18:00:00Z', false);
+      insert into mi_test_app.app_events values
+        (20, '2026-11-06T17:00:00Z', 'dev-dan', null, 'sample_started', '{"src":"ig-1a2b3c4d"}'),
+        (21, '2026-11-06T18:00:00Z', 'dev-dan', '00000000-0000-0000-0000-0000000000d0', 'account_created', '{"src":"ig-1a2b3c4d"}'),
+        (22, '2026-11-07T18:00:00Z', null, '00000000-0000-0000-0000-0000000000d0', 'purchase', '{"amount_paid":1999,"currency":"usd","livemode":true}'),
+        (23, '2026-12-07T18:00:00Z', null, '00000000-0000-0000-0000-0000000000d0', 'purchase', '{"amount_paid":1999,"currency":"usd","livemode":true}'),
+        (24, '2026-12-08T18:00:00Z', 'dev-dan', '00000000-0000-0000-0000-0000000000d0', 'sample_started', '{"src":"fb-1a2b3c4d"}'),
+        (25, '2026-11-06T18:00:00Z', 'dev-tess', '00000000-0000-0000-0000-00000000000c', 'purchase', '{"src":"fb-1a2b3c4d","amount_paid":999,"currency":"usd","livemode":true}');`);
+    const r = await loadTaggedResults(secret, ["1a2b3c4d", "ffffffff"], factory);
+    expect(r).toEqual({ currency: "USD", byTag: { "ig-1a2b3c4d": { visits: null, leads: 1, sales: 1, revenue: 39.98 } } });
+    expect(await loadTaggedResults(secret, ["ffffffff"], factory)).toEqual({ currency: null, byTag: {} });
   });
 });
