@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { blocks, cleanKeyword, LIMITS, parseSearchDraft, readPlan, searchOutcome, searchPrompt, simpleDraft, type DraftFacts } from "@/lib/studio/searchAds";
+import { blocks, cleanKeyword, LIMITS, ownPhrases, parseSearchDraft, readPlan, searchOutcome, searchPrompt, simpleDraft, withOwnPhrases, type DraftFacts } from "@/lib/studio/searchAds";
 import { forecastClick, TRADES, type PriceInput } from "@/lib/studio/clickPrice";
 import { DEFAULT_FINE, fineOf, readFine } from "@/lib/studio/searchFine";
 import { DEFAULT_TARGETING } from "@/lib/studio/targeting";
@@ -29,6 +29,7 @@ const job = (over: Partial<CampaignJob["campaign"]> = {}): CampaignJob =>
     },
     media: [], logo: null, youtubeIds: {}, state: {}, readFile: async () => Buffer.from(""),
   }) as CampaignJob;
+const facts: DraftFacts = { own: [], company: "Cool Air", site: "https://coolair.example/", what: "AC repair, heating installation", place: "Glendale, CA", local: true, goal: "calls", language: "en", explainIn: "Russian", page: null, queries: ["ac repair burbank"] };
 type Op = Record<string, { create: Record<string, unknown> }>;
 const circle = { places: [], languages: [], circles: [{ lat: 34.1, lng: -118.2, miles: 12 }] };
 const created = (list: Op[], name: string) => list.filter((o) => o[name]).map((o) => o[name]!.create);
@@ -61,7 +62,6 @@ describe("search ads: checking the plan", () => {
 });
 
 describe("search ads: the draft", () => {
-  const facts: DraftFacts = { company: "Cool Air", site: "https://coolair.example/", what: "AC repair, heating installation", place: "Glendale, CA", local: true, goal: "calls", language: "en", explainIn: "Russian", page: null, queries: ["ac repair burbank"] };
 
   it("keeps only what fits: long texts, phones and self-blocking stop words are left out", () => {
     const d = parseSearchDraft("Here: " + JSON.stringify({
@@ -273,5 +273,33 @@ describe("typed places", () => {
     const r = await checkPlaces(f, { apiVersion: "v26" }, { external_id: "1234567890", token: "tok" }, ["Los Angeles, CA", "Nevada", "Nowhereville, CA", "90028"]);
     expect(r).toEqual({ cities: ["Los Angeles, CA"], whole: [{ q: "Nevada", name: "Nevada, United States" }, { q: "90028", name: "90028, United States" }], missing: ["Nowhereville, CA"] });
     expect(f).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the person's own searches", () => {
+  it("reads commas and lines, in any language, and names the ones that are too long", () => {
+    const r = ownPhrases("examen de práctica de leyes y negocios del CSLB, CSLB law and business\ncslb law and business; one two three four five six seven eight nine ten eleven");
+    expect(r.phrases).toEqual(["examen de práctica de leyes y negocios del cslb", "cslb law and business"]);
+    expect(r.long).toHaveLength(1);
+  });
+
+  it("every one is in the draft once, first, and no stop word switches it off", () => {
+    const g = (name: string, keywords: string[]) => ({ ...group, name, about: "", keywords, headlines: [name, "B", "C"], descriptions: ["a", "b"] });
+    const d = withOwnPhrases({ groups: [g("AC repair", ["ac repair", "fix ac"]), g("Heating", ["heating repair", "furnace"])], negatives: ["free", "jobs"], callouts: [] }, ["free furnace check", "fix ac"]);
+    expect(d.groups.map((x) => x.keywords)).toEqual([["fix ac", "ac repair"], ["free furnace check", "heating repair", "furnace"]]);
+    expect(d.negatives).toEqual(["jobs"]);
+    expect(d.left).toBeUndefined();
+  });
+
+  it("says which ones had no room", () => {
+    const own = Array.from({ length: 32 }, (_, i) => `ac repair ${i}`);
+    const d = withOwnPhrases({ groups: [{ ...group, about: "" }], negatives: [], callouts: [] }, own);
+    expect(d.groups[0]!.keywords).toHaveLength(30);
+    expect(d.left).toEqual(["ac repair 30", "ac repair 31"]);
+  });
+
+  it("the AI is told to keep them as written", () => {
+    expect(searchPrompt({ ...facts, own: ["examen cslb"] })).toMatch(/exactly as written[\s\S]*own phrases: examen cslb/);
+    expect(searchPrompt(facts)).not.toContain("own phrases");
   });
 });

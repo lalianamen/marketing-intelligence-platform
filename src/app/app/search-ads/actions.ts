@@ -13,7 +13,7 @@ import { StudioError } from "@/server/studio/http";
 import type { OwnPrice } from "@/lib/studio/clickPrice";
 import { accountClickPrice, checkTypedPlaces, draftSearchAd, insertSearchCampaign } from "@/server/studio/searchAds";
 import type { PlacesCheck } from "@/server/studio/googleSearch";
-import { isSearchGoal, isSearchLanguage, readPlan, type Problem, type SearchDraft } from "@/lib/studio/searchAds";
+import { isSearchGoal, isSearchLanguage, LIMITS, ownPhrases, readPlan, type Problem, type SearchDraft } from "@/lib/studio/searchAds";
 import { parseTargeting, type Targeting } from "@/lib/studio/targeting";
 
 // Google Search ads: the assistant's draft, and saving the checked ad (built on Google switched off).
@@ -32,6 +32,7 @@ export interface WhereForm {
 export interface DraftRequest {
   link: string;
   what: string;
+  own: string;
   goal: string;
   language: string;
   provider: string;
@@ -79,12 +80,14 @@ export async function draftSearchAdAction(x: DraftRequest): Promise<{ ok: true; 
   if (!isSearchGoal(x.goal)) return no("Choose what the ad should bring.");
   const where = readWhere(x.where);
   if (!where.ok) return no(where.error);
+  const own = ownPhrases(String(x.own ?? "").slice(0, 10_000));
+  if (own.phrases.length > LIMITS.own) return { ok: false, problem: { text: "At most {n} phrases of your own.", vars: { n: LIMITS.own } } };
   const rl = await db.query<{ ok: boolean }>("select private.rate_limit_hit($1, 30, 3600) as ok", [`search-draft:${ctx.userId}`]);
   if (!rl.rows[0]?.ok) return no("Too many attempts. Please try again later.");
   const ai = await listingAiProviders(db, ctx.userId);
   const provider = ai.find((p) => p.id === x.provider)?.id ?? ai[0]?.id ?? null;
   const r = await draftSearchAd(db, cfg.tokenEncryptionKey, { userId: ctx.userId, company: ctx.company }, {
-    link: link.link, what: String(x.what ?? "").replace(/\s+/g, " ").trim().slice(0, 500), targeting: where.value, goal: x.goal,
+    link: link.link, what: String(x.what ?? "").replace(/\s+/g, " ").trim().slice(0, 1000), own: own.phrases, targeting: where.value, goal: x.goal,
     language: provider && isSearchLanguage(x.language) ? x.language : "en", locale: await getLocale(), provider,
   });
   return r.ok ? r : no(r.error);

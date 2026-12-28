@@ -20,6 +20,7 @@ export const LIMITS = {
   descriptions: 4,
   descriptionChars: 90,
   negatives: 100,
+  own: 100,
   callouts: 10,
   calloutChars: 25,
 } as const;
@@ -55,6 +56,8 @@ export interface SearchDraft {
   callouts: string[];
   /** The trade the AI recognised, for the price forecast. */
   trade?: TradeId;
+  /** The person's own phrases for which no group had room. */
+  left?: string[];
 }
 
 export const SEARCH_GOALS = ["calls", "traffic", "conversions"] as const satisfies readonly CampaignGoal[];
@@ -83,6 +86,12 @@ export const cleanKeyword = (s: string) => squeeze(s.toLowerCase().replace(/[’
 const fitsKeyword = (s: string) => s.length > 0 && s.length <= LIMITS.keywordChars && s.split(" ").length <= LIMITS.keywordWords;
 
 const unique = (list: string[]) => list.filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
+
+/** The person's own search phrases: one per line, or with commas between them. */
+export function ownPhrases(raw: string): { phrases: string[]; long: string[] } {
+  const all = unique(raw.split(/[\n,;]+/).map(cleanKeyword).filter(Boolean));
+  return { phrases: all.filter(fitsKeyword), long: all.filter((s) => !fitsKeyword(s)) };
+}
 
 /** Lines of a text box, or a list from JSON. */
 const lines = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : typeof v === "string" ? v.split(/\n/) : []).map(squeeze).filter(Boolean);
@@ -171,6 +180,8 @@ export interface DraftFacts {
   site: string;
   /** What the person typed: what to advertise. */
   what: string;
+  /** The person's own search phrases, cleaned. */
+  own: string[];
   /** Where the ad is shown, in words ("Glendale, CA"). */
   place: string;
   /** People are served in this place (a city name belongs in the words); false: the whole state or country. */
@@ -195,6 +206,8 @@ export function searchPrompt(f: DraftFacts): string {
     "Rules:",
     "- groups: 1 to 4 groups, one per service or intent that the business really offers (see the facts). Fewer good groups are better than many.",
     `- keywords: 8 to 15 per group, the phrases people type when they are ready to buy, call or sign up. 2 to 6 words each. No single general words, no phrases of people who only want to learn or do it themselves, no other companies' names.${f.local ? ` Mix phrases with the city (${f.place}), with "near me" and without a place.` : " No city names."}`,
+    f.own.length > 0 &&
+      `- The owner's own phrases (in the facts) go into the keywords, every one, exactly as written: do not translate, shorten or drop them; the rules for length and city names are not for them. Put each into the one group it fits. Phrases in another language than ${lang} get their own groups, and the other keywords, headlines and descriptions of those groups are in that language.`,
     `- headlines: 10 to 12 per group, each at most ${LIMITS.headlineChars} characters INCLUDING spaces (count them). At least 3 contain the words of the group. The rest: what the person gets, a fact, an action. No exclamation marks, no phone numbers, no ALL CAPS words.`,
     `- descriptions: exactly 4 per group, each at most ${LIMITS.descriptionChars} characters including spaces, full sentences ending with one action. No phone numbers.`,
     `- negatives: 15 to 30 stop words (1 to 3 words each) for searches that would waste money: jobs, free things, do it yourself and so on, chosen for THIS business. None of them may be a part of your keywords.`,
@@ -210,6 +223,7 @@ export function searchPrompt(f: DraftFacts): string {
     `- Page the ad opens: ${f.site}`,
     `- Where the ad is shown: ${f.place}`,
     f.what && `- What the owner wants to advertise: ${f.what}`,
+    f.own.length > 0 && `- The owner's own phrases: ${f.own.join("; ")}`,
     f.queries.length > 0 && `- Searches in which the site was already seen in Google (some may not fit): ${f.queries.join("; ")}`,
     f.page && `- Page title: ${f.page.title}`,
     f.page?.description && `- Page description: ${f.page.description}`,
@@ -245,6 +259,24 @@ function tidy(groups: (SearchGroup & { about: string })[], negatives: string[], 
   };
 }
 
+/** Makes sure every phrase the person typed is in the draft: first in the group it is in, or in the group with the most words in common. */
+export function withOwnPhrases(d: SearchDraft, own: string[]): SearchDraft {
+  if (own.length === 0) return d;
+  const mine: string[][] = d.groups.map(() => []);
+  const left: string[] = [];
+  const words = d.groups.map((g) => new Set([g.name.toLowerCase(), ...g.keywords, ...g.headlines, ...g.descriptions].flatMap((k) => k.toLowerCase().split(/[^\p{L}\p{N}]+/u))));
+  for (const phrase of own) {
+    const free = d.groups.map((_, i) => i).filter((i) => mine[i]!.length < LIMITS.keywords);
+    const score = (i: number) => (d.groups[i]!.keywords.includes(phrase) ? 1000 : phrase.split(" ").filter((w) => words[i]!.has(w)).length);
+    const best = free.sort((a, b) => score(b) - score(a))[0];
+    if (best === undefined) left.push(phrase);
+    else mine[best]!.push(phrase);
+  }
+  const groups = d.groups.map((g, i) => ({ ...g, keywords: [...mine[i]!, ...g.keywords.filter((k) => !own.includes(k))].slice(0, LIMITS.keywords) }));
+  const all = groups.flatMap((g) => g.keywords);
+  return { ...d, groups, negatives: d.negatives.filter((n) => !all.some((k) => blocks(n, k))), ...(left.length ? { left } : {}) };
+}
+
 /** The AI's answer → a draft, or null when it is not usable. */
 export function parseSearchDraft(answer: string): SearchDraft | null {
   const start = answer.indexOf("{");
@@ -274,7 +306,7 @@ const COMMON_NEGATIVES = ["jobs", "job", "salary", "hiring", "career", "free", "
 const title = (s: string) => s.replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase());
 
 export function simpleDraft(f: DraftFacts): SearchDraft | null {
-  const services = unique(f.what.split(/[\n,;]+/).map(cleanKeyword).filter(fitsKeyword)).slice(0, 4);
+  const services = (f.what ? ownPhrases(f.what).phrases : f.own.slice(0, 1)).slice(0, 4);
   const city = f.local ? f.place.split(",")[0]!.trim() : "";
   const groups = services.map((s) => {
     const words = s.split(" ").filter((w) => w.length > 3);

@@ -5,7 +5,7 @@ import type { ProviderId } from "@/lib/assistant/providers";
 import { AREAS } from "@/lib/studio/platforms";
 import type { Targeting } from "@/lib/studio/targeting";
 import type { OwnPrice } from "@/lib/studio/clickPrice";
-import { parseSearchDraft, searchPrompt, simpleDraft, type DraftFacts, type SearchDraft, type SearchGoal, type SearchLanguage, type SearchPlan } from "@/lib/studio/searchAds";
+import { parseSearchDraft, searchPrompt, simpleDraft, withOwnPhrases, type DraftFacts, type SearchDraft, type SearchGoal, type SearchLanguage, type SearchPlan } from "@/lib/studio/searchAds";
 import type { Queryable } from "../db";
 import { askAi } from "../listingAi";
 import { loadConfig } from "../config";
@@ -51,6 +51,8 @@ const soon = <T>(p: Promise<T>, ms: number, instead: T): Promise<T> =>
 export interface DraftInput {
   link: string;
   what: string;
+  /** The person\'s own search phrases, cleaned. */
+  own: string[];
   targeting: Targeting;
   goal: SearchGoal;
   language: SearchLanguage;
@@ -63,12 +65,13 @@ export type DraftResult = { ok: true; draft: SearchDraft; pageRead: boolean; pho
 
 export async function draftSearchAd(db: Queryable, encKey: string, who: { userId: string; company: { id: string; name: string } }, x: DraftInput): Promise<DraftResult> {
   const [page, queries] = await Promise.all([readSitePage(x.link), soon(knownQueries(db, who.company.id), 12_000, [])]);
-  if (!page && !x.what) return { ok: false, error: "The page did not open. Check the address, or write what you want to advertise." };
+  if (!page && !x.what && x.own.length === 0) return { ok: false, error: "The page did not open. Check the address, or write what you want to advertise." };
   const t = x.targeting;
   const facts: DraftFacts = {
     company: who.company.name,
     site: x.link,
     what: x.what,
+    own: x.own,
     place: t.area === "custom" ? t.places.slice(0, 5).map((p) => p.q).join("; ") + (t.places.length > 5 ? ` and ${t.places.length - 5} more places` : "") : t.area === "la_radius" || t.area === "los_angeles" ? "Los Angeles, CA" : AREAS[t.area].label,
     // A typed "Glendale, CA" is a city; a state, ZIP code or country is not a word people add to a search.
     // With many cities the words would name only the first ones, so they name none.
@@ -80,14 +83,14 @@ export async function draftSearchAd(db: Queryable, encKey: string, who: { userId
     queries,
   };
   if (!x.provider) {
-    if (!x.what) return { ok: false, error: "Write what you want to advertise: without AI the words are made from it." };
+    if (!x.what && x.own.length === 0) return { ok: false, error: "Write what you want to advertise: without AI the words are made from it." };
     const draft = simpleDraft(facts);
-    return draft ? { ok: true, draft, pageRead: Boolean(page), phone: page?.phone ?? null } : { ok: false, error: "Write the service shorter, for example: AC repair." };
+    return draft ? { ok: true, draft: withOwnPhrases(draft, x.own), pageRead: Boolean(page), phone: page?.phone ?? null } : { ok: false, error: "Write the service shorter, for example: AC repair." };
   }
   const r = await askAi(db, encKey, who.userId, x.provider, searchPrompt(facts));
   if (!r.ok) return { ok: false, error: r.message };
   const draft = parseSearchDraft(r.text);
-  return draft ? { ok: true, draft, pageRead: Boolean(page), phone: page?.phone ?? null } : { ok: false, error: "The AI did not answer in the expected form. Please try again." };
+  return draft ? { ok: true, draft: withOwnPhrases(draft, x.own), pageRead: Boolean(page), phone: page?.phone ?? null } : { ok: false, error: "The AI did not answer in the expected form. Please try again." };
 }
 
 export interface SearchCampaignInput {

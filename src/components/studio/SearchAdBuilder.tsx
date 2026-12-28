@@ -8,7 +8,7 @@ import { Card, Notice } from "@/components/ui";
 import { fmtMoney } from "@/lib/format";
 import { SEARCH_GOAL } from "@/lib/help/searchAds";
 import { AREA_IDS, AREAS } from "@/lib/studio/platforms";
-import { LIMITS, SEARCH_GOALS, SEARCH_LANGUAGES, searchOutcome, type MatchType, type Problem, type SearchGoal, type SearchLanguage } from "@/lib/studio/searchAds";
+import { LIMITS, SEARCH_GOALS, SEARCH_LANGUAGES, ownPhrases, searchOutcome, type MatchType, type Problem, type SearchGoal, type SearchLanguage } from "@/lib/studio/searchAds";
 import { WEEKDAYS } from "@/lib/studio/targeting";
 import { DEFAULT_FINE, readFine } from "@/lib/studio/searchFine";
 import type { OwnPrice, TradeId } from "@/lib/studio/clickPrice";
@@ -86,6 +86,8 @@ export function SearchAdBuilder({
   const [account, setAccount] = useState(accounts[0]!.id);
   const [link, setLink] = useState(website);
   const [what, setWhat] = useState("");
+  const [own, setOwnText] = useState("");
+  const [left, setLeft] = useState<string[]>([]);
   const [goal, setGoal] = useState<SearchGoal>(start.goal);
   const [phone, setPhone] = useState("");
   const [language, setLanguage] = useState<SearchLanguage>("en");
@@ -101,7 +103,7 @@ export function SearchAdBuilder({
   const [fine, setFine] = useState<FineForm>({ ...DEFAULT_FINE, exclude: "", resultPrice: "" });
   const [trade, setTrade] = useState<TradeId>(start.trade);
   const [tradePicked, setTradePicked] = useState(false);
-  const [own, setOwn] = useState<{ account: string; price: OwnPrice | null } | null>(null);
+  const [ownPrice, setOwnPrice] = useState<{ account: string; price: OwnPrice | null } | null>(null);
   const [pageRead, setPageRead] = useState(true);
   const [problem, setProblem] = useState<(Problem & { at: "draft" | "create" }) | null>(null);
   const [drafting, startDraft] = useTransition();
@@ -110,7 +112,7 @@ export function SearchAdBuilder({
   useEffect(() => {
     let on = true;
     ownClickPriceAction(account)
-      .then((price) => on && setOwn({ account, price }))
+      .then((price) => on && setOwnPrice({ account, price }))
       .catch(() => undefined); // the forecast then stands on the published prices
     return () => {
       on = false;
@@ -122,6 +124,8 @@ export function SearchAdBuilder({
   const edit = (id: number, patch: Partial<GroupText>) => setGroups((g) => g!.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const broken = (at: "draft" | "create", p?: Problem) => setProblem({ ...(p ?? { text: "Something went wrong. Please try again." }), at });
   const num = (s: string) => Number(s.replace(",", ".")) || 0;
+  const typed = ownPhrases(own);
+  const looksLikeList = !own.trim() && ownPhrases(what).phrases.length >= 4;
   const read = readFine(fine);
   const outcome = searchOutcome({ goal, budget: num(budget), maxClick: num(maxClick), hours: where.hours, phone: Boolean(phone.trim()), fine: read.ok ? read.value : undefined });
 
@@ -129,13 +133,14 @@ export function SearchAdBuilder({
     startDraft(async () => {
       setProblem(null);
       try {
-        const r = await draftSearchAdAction({ link, what, goal, language, provider, where });
+        const r = await draftSearchAdAction({ link, what, own, goal, language, provider, where });
         if (!r.ok) return broken("draft", r.problem);
         setGroups(r.draft.groups.map((g, id) => ({ id, name: g.name, about: g.about, keywords: g.keywords.join("\n"), headlines: g.headlines.join("\n"), descriptions: g.descriptions.join("\n") })));
         setNegatives(r.draft.negatives.join("\n"));
         setCallouts(r.draft.callouts.join("\n"));
         if (r.draft.trade && !tradePicked) setTrade(r.draft.trade);
         setPageRead(r.pageRead);
+        setLeft(r.draft.left ?? []);
         if (r.phone) setPhone((p) => p || r.phone!);
       } catch {
         broken("draft");
@@ -172,9 +177,26 @@ export function SearchAdBuilder({
             </div>
             <div>
               <SearchName help="what" htmlFor="s-what" note={ai.length ? t("(optional)") : undefined}>{t("What to advertise")}</SearchName>
-              <input id="s-what" value={what} onChange={(e) => setWhat(e.target.value)} maxLength={500} placeholder={start.goal === "calls" ? "AC repair, heating installation" : "contractor license exam prep"} className={input} />
+              <textarea id="s-what" rows={2} value={what} onChange={(e) => setWhat(e.target.value)} maxLength={1000} placeholder={start.goal === "calls" ? "AC repair, heating installation" : "contractor license exam prep"} className={input} />
               {ai.length > 0 && <span className="mt-1 block text-xs text-gray-500">{t("Empty: the assistant decides from your page.")}</span>}
+              {looksLikeList && (
+                <button type="button" onClick={() => { setOwnText(what); setWhat(""); }} className="mt-1 text-left text-sm font-medium text-brand-700 hover:underline">
+                  {t("This looks like a list of searches. Move it to the field below")}
+                </button>
+              )}
             </div>
+          </div>
+
+          <div data-testid="search-own">
+            <SearchName help="own" htmlFor="s-own" note={t("(optional)")}>{t("Your own searches: what people type in Google")}</SearchName>
+            <textarea id="s-own" rows={7} value={own} onChange={(e) => setOwnText(e.target.value)} maxLength={10000} placeholder={start.goal === "calls" ? "ac repair near me\nheating installation cost" : "cslb practice test\ncontractor license exam prep"} className={input} />
+            <span className="mt-1 block text-xs text-gray-500">{t("One per line or with commas, in any language. All of them go into the ad.")}</span>
+            {typed.phrases.length > 0 && (
+              <p className={`mt-1 text-sm ${typed.phrases.length > LIMITS.own ? "text-red-700" : "text-green-800"}`} aria-live="polite">
+                {typed.phrases.length > LIMITS.own ? t("At most {n} phrases of your own.", { n: LIMITS.own }) : `✓ ${t("Phrases counted: {n}", { n: typed.phrases.length })}`}
+              </p>
+            )}
+            {typed.long.length > 0 && <p className="mt-1 text-sm text-red-700">{t("Too long for Google (up to 10 words and 80 characters), will not be used: {list}", { list: typed.long.join("; ") })}</p>}
           </div>
 
           <fieldset>
@@ -297,7 +319,7 @@ export function SearchAdBuilder({
           <SearchFineFields account={account} currency={acc.currency} goal={goal} fine={fine} set={(patch) => setFine((f) => ({ ...f, ...patch }))} />
 
           <ClickPrice
-            x={{ trade, own: own?.account === account ? own.price : null, goal, match, area: where.area, hours: where.hours, fine: read.ok ? read.value : DEFAULT_FINE, maxClick: num(maxClick), budget: num(budget) }}
+            x={{ trade, own: ownPrice?.account === account ? ownPrice.price : null, goal, match, area: where.area, hours: where.hours, fine: read.ok ? read.value : DEFAULT_FINE, maxClick: num(maxClick), budget: num(budget) }}
             currency={acc.currency}
             onTrade={(id) => { setTrade(id); setTradePicked(true); }}
           />
@@ -335,6 +357,7 @@ export function SearchAdBuilder({
         <Card title={t("2. Check the words and texts")}>
           <div className="space-y-6" data-testid="search-review">
             {!pageRead && <Notice tone="amber">{t("The page did not open for the assistant, so the texts are written without it. Check the address and every fact.")}</Notice>}
+            {left.length > 0 && <Notice tone="amber">{t("There was no room for these phrases of yours: {list}. One group holds up to 30.", { list: left.join("; ") })}</Notice>}
             <p className="text-sm text-gray-700">{t("Change anything you like, one item per line. Check above all that every promise in the texts is true: Google and customers hold you to it.")}</p>
             {groups.map((g, i) => (
               <section key={g.id} className="space-y-4 rounded-xl border border-gray-200 bg-gray-50/60 p-3 sm:p-4" data-testid="search-group">
