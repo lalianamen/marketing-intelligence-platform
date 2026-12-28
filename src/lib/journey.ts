@@ -1,3 +1,4 @@
+import type { PaymentsData } from "./channelMoney";
 import { tk } from "./i18n";
 
 // Buyer journey: where people first saw the business and where they came from when they bought
@@ -34,6 +35,14 @@ export interface JourneyData {
   currency: string | null;
   /** Ad spend in the period per channel (ad platforms and CSV rows with spend). */
   spend: Record<string, number>;
+  /** Currency of the ad spend; null: nothing spent. */
+  spendCurrency: string | null;
+  /** Ad accounts in several currencies: the spend is not compared with the money. */
+  spendMixed: boolean;
+  /** Channels of the connected ad platforms, shown even before they spend or sell. */
+  adChannels: string[];
+  /** Sales from the company's own payments; null when no app database is connected. */
+  payments: PaymentsData | null;
   /** null when the company has no GA4 connector. */
   ga4: { connectionId: string; setOn: boolean; hasData: boolean } | null;
   truncated: boolean;
@@ -51,6 +60,9 @@ export function spendChannel(origin: string, source: string): string {
 export const CHANNELS = {
   direct: tk("Direct (typed the address, bookmark)"),
   googleAds: tk("Google Ads"),
+  facebookAds: tk("Facebook ads"),
+  instagramAds: tk("Instagram ads"),
+  /** Meta ads when nobody tells which of the two (or Messenger and partner apps). */
   metaAds: tk("Facebook / Instagram ads"),
   tiktokAds: tk("TikTok ads"),
   msAds: tk("Microsoft / Bing ads"),
@@ -61,6 +73,8 @@ export const CHANNELS = {
   otherSearch: tk("Other search engines"),
   maps: tk("Google Maps / Business Profile"),
   ai: tk("AI assistants (ChatGPT etc.)"),
+  facebook: tk("Facebook"),
+  instagram: tk("Instagram"),
   meta: tk("Facebook / Instagram"),
   youtube: tk("YouTube"),
   tiktok: tk("TikTok"),
@@ -82,6 +96,8 @@ export function channelOf(sourceRaw: string, mediumRaw: string): string {
   if (notSet(source) && notSet(medium)) return CHANNELS.unknown;
 
   const isMeta = /(^|[.\s_-])(facebook|fb|instagram|ig|meta|messenger)([.\s_-]|$)|facebook\.com|instagram\.com/.test(source);
+  const isInstagram = /(^|[.\s_-])(instagram|ig)([.\s_-]|$)/.test(source);
+  const isFacebook = /(^|[.\s_-])(facebook|fb)([.\s_-]|$)/.test(source);
   const isGoogle = /(^|\.)google(\.|$)|^google[\s_-]?ads$|^adwords$|googleadservices|doubleclick/.test(source);
   const isYoutube = /youtube|youtu\.be/.test(source);
   const isTiktok = /tiktok/.test(source);
@@ -97,7 +113,10 @@ export function channelOf(sourceRaw: string, mediumRaw: string): string {
 
   const paid = /^(cpc|ppc|paid|paidsearch|paid[\s_-]|cpm|cpv|cpa|display|banner|ads?$|paid_social|paidsocial|social[\s_-]?paid)/.test(medium) || /(^|[\s_-])paid($|[\s_-])/.test(medium);
   if (paid) {
-    if (isMeta) return CHANNELS.metaAds;
+    // Our own Meta ads name the network themselves: fb, ig, msg (Messenger), an (partner apps), th (Threads).
+    if (isInstagram && !isFacebook) return CHANNELS.instagramAds;
+    if (isFacebook && !isInstagram) return CHANNELS.facebookAds;
+    if (isMeta || /^(msg|an|th)$/.test(source)) return CHANNELS.metaAds;
     if (isGoogle || isYoutube) return CHANNELS.googleAds;
     if (isTiktok) return CHANNELS.tiktokAds;
     if (isMs) return CHANNELS.msAds;
@@ -110,6 +129,8 @@ export function channelOf(sourceRaw: string, mediumRaw: string): string {
     if (isMs) return CHANNELS.bingSearch;
     return CHANNELS.otherSearch;
   }
+  if (isInstagram && !isFacebook) return CHANNELS.instagram;
+  if (isFacebook && !isInstagram) return CHANNELS.facebook;
   if (isMeta) return CHANNELS.meta;
   if (isYoutube) return CHANNELS.youtube;
   if (isTiktok) return CHANNELS.tiktok;

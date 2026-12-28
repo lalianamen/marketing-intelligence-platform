@@ -36,7 +36,7 @@ const BLOCK_HELP: Record<string, string> = {
   zones: tk("Each city shows ads, leads, calls and your place in Google together, with advice on what to do there."),
   overview: tk("The main totals of the period."),
   journey: tk("Where people first saw you and where they came from when they bought. The first contact and the purchase are often in different channels."),
-  channels: tk("Which channel the buyer came from on the visit with the purchase."),
+  channels: tk("What each channel cost and what it sold: spent, bought, paid, profit. Facebook, Instagram and Google Ads are separate lines."),
 };
 
 /** A metric's explanation in the interface language ("Money spent on ads (gads.spend + …)" loses its technical part). */
