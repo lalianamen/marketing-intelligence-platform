@@ -487,7 +487,7 @@ export function AdVariants({
                 </fieldset>
               </div>
             </details>
-            {meta && <MetaAudienceFields account={account} variant={i} options={d.options} open={single} />}
+            {meta && <MetaAudienceFields account={account} variant={i} options={d.options} open={single} currency={currency ?? null} />}
             {google && <GoogleAudienceFields account={account} variant={i} options={d.options} open={single} />}
             {!single && <AdOutcome account={account} variant={i} meta={meta} currency={currency} />}
             {!single && (
