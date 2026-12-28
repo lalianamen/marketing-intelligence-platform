@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import pg from "pg";
-import { AppDatabaseConnector, type AppDbSecret, checkAppDb, encodeSecret, loadFunnel, loadPersonTimeline, loadTaggedResults, readerScript } from "@/server/connectors/appDatabase";
+import { AppDatabaseConnector, type AppDbSecret, checkAppDb, encodeSecret, loadFunnel, loadPaymentTouches, loadPersonTimeline, loadTaggedResults, readerScript } from "@/server/connectors/appDatabase";
 import { normalizeProviderRecords } from "@/server/ingestion/normalize";
 import { suggestStages } from "@/lib/funnel";
 import { cfg, pool } from "./helpers";
@@ -185,5 +185,32 @@ describe("Your app's database (marketing_intel, read-only login)", () => {
     const r = await loadTaggedResults(secret, ["1a2b3c4d", "ffffffff"], factory);
     expect(r).toEqual({ currency: "USD", byTag: { "ig-1a2b3c4d": { visits: null, leads: 1, sales: 1, revenue: 39.98 } } });
     expect(await loadTaggedResults(secret, ["ffffffff"], factory)).toEqual({ currency: null, byTag: {} });
+  });
+
+  it("payments by first touch: from events, and from payment_sources when the company has it", async () => {
+    const nov = { from: "2026-11-01", to: "2026-11-30", timezone: "America/Los_Angeles", ownHost: "licena.us" };
+    const blank = { src: null, medium: null, campaign: null, content: null, clid: null, ref: null, currency: "USD" };
+    const sort = (l: { revenue: number; ref: string | null }[]) => [...l].sort((a, b) => String(a.ref).localeCompare(String(b.ref)));
+    // Ann from Google, Dan from an Instagram ad; Tess is a tester.
+    expect(sort(await loadPaymentTouches(secret, nov, factory))).toEqual([
+      { ...blank, ref: "google.com", buyers: 1, payments: 1, revenue: 19.99 },
+      { ...blank, src: "ig-1a2b3c4d", buyers: 1, payments: 1, revenue: 19.99 },
+    ]);
+    // December: Dan's renewal is money, not a new buyer.
+    expect(await loadPaymentTouches(secret, { ...nov, from: "2026-12-01", to: "2026-12-31" }, factory)).toEqual([{ ...blank, src: "ig-1a2b3c4d", buyers: 0, payments: 1, revenue: 19.99 }]);
+    await pool.query(`
+      create view marketing_intel.payment_sources as
+        select * from (values
+          ('2026-11-04T18:00:00Z'::timestamptz, 'first', 9.99, 'usd', true, false, null, null, 'Brand', null, 'gclid', 'google.com'),
+          ('2026-11-05T18:00:00Z'::timestamptz, 'renewal', 19.99, 'usd', true, false, null, null, 'Brand', null, 'gclid', 'google.com'),
+          ('2026-11-05T18:00:00Z'::timestamptz, 'first', 9.99, 'usd', true, true, null, null, null, null, null, null),
+          ('2026-11-05T18:00:00Z'::timestamptz, 'first', 9.99, 'usd', false, false, null, null, null, null, null, null)
+        ) v(paid_at, payment_kind, amount, currency, livemode, is_tester, src, utm_medium, utm_campaign, utm_content, clid_src, ref_host);
+      grant select on marketing_intel.payment_sources to mi_reader;`);
+    try {
+      expect(await loadPaymentTouches(secret, nov, factory)).toEqual([{ ...blank, campaign: "Brand", clid: "gclid", ref: "google.com", buyers: 1, payments: 2, revenue: 29.98 }]);
+    } finally {
+      await pool.query(`drop view marketing_intel.payment_sources`);
+    }
   });
 });

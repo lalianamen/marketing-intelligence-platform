@@ -306,6 +306,7 @@ function destination(goal: CampaignGoal, o: AdOptions, pageId: string): Record<s
 
 /**
  * Tags added to the ad's link, so website analytics (GA4, the Funnel) see which ad brought the visit.
+ * Meta fills in the network itself (fb, ig, msg, an), so Facebook and Instagram are counted apart.
  * A link that already has its own utm tags keeps them. track: the ad's own tag, by which a sale
  * finds the file that brought it (see lib/studio/fileResults.ts).
  */
@@ -314,7 +315,7 @@ export function metaUrlTags(link: string | null, onlyInstagram: boolean, track?:
   const tag = track ? placementTag("meta_ads", track.id) : "";
   const mine = [tag && !/[?&]utm_content=/i.test(link) ? `utm_content=${tag}` : "", tag && track!.src && !/[?&]src=/i.test(link) ? `src=${tag}` : ""].filter(Boolean).join("&");
   if (/[?&]utm_/i.test(link)) return mine || undefined;
-  return `utm_source=${onlyInstagram ? "instagram" : "facebook"}&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_id={{campaign.id}}&utm_term={{placement}}${mine ? `&${mine}` : ""}`;
+  return `utm_source=${onlyInstagram ? "instagram" : "{{site_source_name}}"}&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_id={{campaign.id}}&utm_term={{placement}}${mine ? `&${mine}` : ""}`;
 }
 
 /** Money to the account's smallest unit (cents for USD; whole units for currencies without decimals). */

@@ -51,7 +51,10 @@ describe("Meta Ads connector", () => {
     expect(new URL(String(f.mock.calls[2]![0])).searchParams.get("breakdowns")).toBe("publisher_platform");
     const n = normalizeProviderRecords(out.records, { syncRunId: "r", origin: "meta_ads", isSimulated: false, today: "2026-11-27", finalizationDays: 7, now: new Date() });
     expect(n.normalized.map((r) => r.spend)).toEqual([12.5]);
-    expect(out.records.filter((r) => r.role === "table").map((r) => [r.raw.platform, r.raw.spend])).toEqual([["instagram", 5], ["facebook", 7.5]]);
+    // Facebook and Instagram apart for the dashboard, from the same answer: no extra call to Meta.
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(out.records.filter((r) => r.rawSource === "meta_ads_split").map((r) => [r.raw.platform, r.raw.spend])).toEqual([["instagram", 5], ["facebook", 7.5]]);
+    expect(out.records.filter((r) => r.role === "table" && !r.rawSource).map((r) => [r.raw.platform, r.raw.spend])).toEqual([["instagram", 5], ["facebook", 7.5]]);
     expect(columnCatalog("meta_ads")!.problem(["platform", "country"])).toMatch(/at most 1 breakdowns/);
   });
 

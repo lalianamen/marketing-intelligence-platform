@@ -6,10 +6,11 @@ describe("buyer journey channels", () => {
     expect(channelOf("(direct)", "(none)")).toBe(CHANNELS.direct);
     expect(channelOf("google", "cpc")).toBe(CHANNELS.googleAds);
     expect(channelOf("google", "organic")).toBe(CHANNELS.googleSearch);
-    expect(channelOf("facebook", "paid")).toBe(CHANNELS.metaAds);
-    expect(channelOf("ig", "paid_social")).toBe(CHANNELS.metaAds);
-    expect(channelOf("m.facebook.com", "referral")).toBe(CHANNELS.meta);
-    expect(channelOf("l.instagram.com", "referral")).toBe(CHANNELS.meta);
+    expect(channelOf("facebook", "paid")).toBe(CHANNELS.facebookAds);
+    expect(channelOf("ig", "paid_social")).toBe(CHANNELS.instagramAds);
+    expect(channelOf("an", "paid_social")).toBe(CHANNELS.metaAds);
+    expect(channelOf("m.facebook.com", "referral")).toBe(CHANNELS.facebook);
+    expect(channelOf("l.instagram.com", "referral")).toBe(CHANNELS.instagram);
     expect(channelOf("chatgpt.com", "referral")).toBe(CHANNELS.ai);
     expect(channelOf("bing", "organic")).toBe(CHANNELS.bingSearch);
     expect(channelOf("gmb", "organic")).toBe(CHANNELS.maps);
@@ -32,7 +33,7 @@ describe("buyer journey channels", () => {
     const s = summarize(rows, "purchases");
     expect(s.total).toBe(4);
     expect(s.same).toBe(1);
-    expect(s.byFirst[0]).toEqual({ channel: CHANNELS.metaAds, value: 3 });
+    expect(s.byFirst[0]).toEqual({ channel: CHANNELS.facebookAds, value: 3 });
     expect(s.byLast).toEqual([{ channel: CHANNELS.googleSearch, value: 4 }]);
     expect(summarize(rows, "revenue", { first: CHANNELS.googleSearch }).total).toBe(50);
     expect(defaultMetric(rows)).toBe("purchases");
@@ -59,7 +60,7 @@ describe("purchases by channel", () => {
     const last = channelTotals(rows, "last");
     expect(last[0]).toMatchObject({ channel: CHANNELS.googleSearch, m: { purchases: 3, revenue: 250, visits: 30 } });
     expect(last[1]!.channel).toBe(CHANNELS.ai);
-    expect(channelTotals(rows, "first")[0]!.channel).toBe(CHANNELS.metaAds);
+    expect(channelTotals(rows, "first")[0]!.channel).toBe(CHANNELS.facebookAds);
     expect(spendChannel("meta_ads", "meta_ads")).toBe(CHANNELS.metaAds);
     expect(spendChannel("google_ads", "google_ads")).toBe(CHANNELS.googleAds);
     expect(spendChannel("csv", "tiktok")).toBe(CHANNELS.tiktokAds);
