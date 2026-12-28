@@ -13,6 +13,7 @@ import { optionsFromForm, optName, variantIndexes, vName, type AdDefaults } from
 import { checkCampaign, checkPost, insertCampaign, insertPost, PlaceError, uuids, type CampaignPlan, type PlaceContext, type PostPlan } from "@/server/studio/place";
 import { objectInfo, removeObjects, signedUploadUrl } from "@/server/studio/storage";
 import { listStudioAccounts, markAccountExpired, saveAccountDefaults, usableAccount } from "@/server/studio/accounts";
+import { mediaKind } from "@/lib/studio/mediaFilter";
 import { AD_PLATFORMS, PLATFORMS } from "@/lib/studio/platforms";
 import { cleanOptions } from "@/lib/studio/postOptions";
 import { kickStudio } from "@/server/studio/data";
@@ -92,7 +93,10 @@ export async function deleteMediaAction(form: FormData): Promise<void> {
   const db = getPool();
   const row = (await db.query<{ storage_path: string }>(`delete from public.studio_media where id = $1 and company_id = $2 returning storage_path`, [id, ctx.company.id])).rows[0];
   if (row) await removeObjects([row.storage_path]).catch(() => undefined);
-  go("/app/studio", { removed: "1" });
+  // Stay in the same filter: someone clearing out videos goes on with videos.
+  const kind = mediaKind(form.get("kind"));
+  const where = String(form.get("where") ?? "").slice(0, 120);
+  go("/app/studio", { removed: "1", ...(kind ? { kind } : {}), ...(where ? { where } : {}) });
 }
 
 // ---------------------------------------------------------------------------

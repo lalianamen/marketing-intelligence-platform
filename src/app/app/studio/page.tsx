@@ -10,7 +10,9 @@ import { ConfirmButton } from "@/components/ConfirmButton";
 import { EmptyState, Notice } from "@/components/ui";
 import { deleteMediaAction } from "./actions";
 import { getT } from "@/server/i18n";
-import { tk } from "@/lib/i18n";
+import { AppLink } from "@/components/AppLink";
+import { KindBadge, MediaFilter } from "@/components/studio/MediaFilter";
+import { libraryHref, mediaKind } from "@/lib/studio/mediaFilter";
 import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
@@ -26,8 +28,9 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
   const all = ready ? await listMedia(getPool(), ctx.company.id) : [];
   // From the reach map: "Advertise here" carries the place into Place.
   const where = (sp.where ?? "").trim().slice(0, 120);
-  const kind = sp.kind === "image" || sp.kind === "video" ? sp.kind : null;
+  const kind = mediaKind(sp.kind);
   const media = kind ? all.filter((m) => m.kind === kind) : all;
+  const videos = all.filter((m) => m.kind === "video").length;
   const [urls, posts, campaigns] = ready
     ? await Promise.all([
         signedDownloadUrls(media.map((m) => m.storage_path)).catch(() => new Map<string, string>()),
@@ -53,33 +56,27 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
       {!ready && <Notice tone="amber">{t("File storage is not set up on this server yet (the administrator adds the Supabase service key).")}</Notice>}
       {sp.removed && <Notice tone="blue">{t("The file was removed from the library.")}</Notice>}
       {ready && manage && <MediaUploader maxMb={cfg.studio.maxUploadMb} />}
-      {ready && (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="text-gray-600">{t("{n} files", { n: all.length })}</span>
-          {[
-            { k: null, label: tk("All") },
-            { k: "image", label: tk("Pictures") },
-            { k: "video", label: tk("Videos") },
-          ].map((f) => (
-            <a key={f.label} href={f.k ? `/app/studio?kind=${f.k}` : "/app/studio"} className={`rounded-full px-3 py-1 ${kind === f.k ? "bg-brand-50 font-medium text-brand-700" : "text-gray-600 hover:bg-gray-100"}`}>
-              {t(f.label)}
-            </a>
-          ))}
-        </div>
-      )}
-      {ready && media.length === 0 && (
+      {all.length > 0 && <MediaFilter kind={kind} where={where} counts={{ all: all.length, image: all.length - videos, video: videos }} />}
+      {ready && all.length === 0 && (
         <EmptyState title={t("The library is empty")}>{t("Add your ad pictures and videos above. Then press Place under a file to publish it or turn it into an ad.")}</EmptyState>
+      )}
+      {all.length > 0 && media.length === 0 && (
+        <EmptyState title={kind === "video" ? t("No videos yet") : t("No photos yet")}>
+          <AppLink href={libraryHref(null, where)} className="font-medium text-brand-700 hover:underline">{t("Show all files")}</AppLink>
+        </EmptyState>
       )}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5" data-testid="media-grid">
         {media.map((m) => (
           <figure key={m.id} className="space-y-2 rounded-xl border border-gray-200 bg-white p-2 shadow-sm">
-            <MediaThumb kind={m.kind} url={urls.get(m.storage_path)} name={m.file_name} className="h-36" />
+            <div className="relative">
+              <MediaThumb kind={m.kind} url={urls.get(m.storage_path)} name={m.file_name} className="h-36" />
+              <KindBadge kind={m.kind} seconds={m.duration_sec} />
+            </div>
             <figcaption className="space-y-1 px-1 text-xs">
               <p className="truncate font-medium text-gray-900" title={m.file_name}>{m.file_name}</p>
               <p className="text-gray-500">
-                {m.kind === "video" ? t("Video") : t("Picture")} · {fmtSize(m.size_bytes)}
+                {fmtSize(m.size_bytes)}
                 {m.width && m.height ? ` · ${m.width}×${m.height}` : ""}
-                {m.duration_sec ? ` · ${Math.round(m.duration_sec)} ${t("s")}` : ""}
               </p>
               {(() => {
                 const pl = placed(m.id);
@@ -99,7 +96,7 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
                 <div className="flex items-center justify-end gap-2 pt-1">
                   <ConfirmButton
                     action={deleteMediaAction}
-                    fields={{ media: m.id }}
+                    fields={{ media: m.id, kind: kind ?? "", where }}
                     label={t("Remove")}
                     title={t("Remove this file?")}
                     lines={[t("It is removed from the library and from storage."), t("Posts already published stay on the platforms.")]}
