@@ -1,4 +1,5 @@
 import "server-only";
+import { publishedOnYouTube, youtubeWait } from "./youtubeVideo";
 import type { Queryable } from "../db";
 import { zonedTimeToUtc } from "@/lib/dates";
 import { googleAdOptions, metaAdProblem, type AdOptions } from "@/lib/studio/adOptions";
@@ -234,6 +235,17 @@ export async function checkCampaign(db: Queryable, ctx: PlaceContext, input: Cam
       JSON.stringify({ id: t.area, radius_miles: t.radiusMiles }), ctx.userId, JSON.stringify(t), input.budgetType, JSON.stringify(a.platform === "meta_ads" ? input.options : a.platform === "google_ads" ? googleAdOptions(input.options) : {}),
     ],
   };
+}
+
+/** Google shows a video only from YouTube: it is already there, on its way, or being published in the same go. */
+export async function checkGoogleVideo(db: Queryable, ctx: PlaceContext, mediaId: string, post: PostPlan | null): Promise<void> {
+  const file = (await db.query<{ kind: string }>(`select kind from public.studio_media where company_id = $1 and id = $2`, [ctx.company.id, mediaId])).rows[0];
+  if (file?.kind !== "video") return;
+  const now = post?.accounts.filter((a) => a.platform === "youtube") ?? [];
+  if (now.some((a) => post!.options[a.id]?.privacy !== "private")) return;
+  if ((await publishedOnYouTube(db, ctx.company.id, [mediaId]))[mediaId] || (await youtubeWait(db, ctx.company.id, mediaId)) !== null) return;
+  if (now.length) fail("Google cannot show a private video. In the YouTube settings choose Public or Unlisted.");
+  fail("This video is not on your YouTube channel yet. Tick YouTube too: the video goes there first, then the ad is built by itself.");
 }
 
 export async function insertCampaign(db: Queryable, ctx: PlaceContext, plan: CampaignPlan): Promise<void> {

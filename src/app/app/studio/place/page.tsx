@@ -62,6 +62,9 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
   const myPosts = posts.filter((p) => p.media_ids.includes(file!.id));
   const myCampaigns = campaigns.filter((c) => c.media_ids.includes(file!.id));
   const busy = myPosts.some((p) => ["scheduled", "publishing"].includes(p.status)) || myCampaigns.some((c) => c.status === "creating");
+  const isVideo = file!.kind === "video";
+  const ytTargets = myPosts.flatMap((p) => p.targets.filter((x) => x.platform === "youtube").map((x) => x.status));
+  const onYouTube = ytTargets.includes("published") ? "yes" : ytTargets.some((x) => x === "pending" || x === "working") ? "soon" : "no";
   const pack = packFor(ctx.company.business_type);
   const today = localDate(new Date(), ctx.company.timezone);
   const hasYouTube = publish.some((a) => a.platform === "youtube");
@@ -262,7 +265,28 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                     </div>
                   )}
                 </PlaceSection>
-                <PlaceSection paid t={t}>
+                <PlaceSection paid fold={isVideo ? t("Google Ads: show this video on YouTube, in Gmail and Discover") : t("Google Ads: show this picture on YouTube, in Gmail and Discover")} open={Boolean(where)} t={t}>
+                  <div className="space-y-3 text-sm text-gray-700" data-testid="google-ad-why">
+                    <p>
+                      <Rich text={isVideo
+                        ? t("**This ad:** people who are not looking for you yet watch YouTube and see your video there (Google also shows it in Gmail and in Discover, the feed of articles and videos in the Google app on a phone). Good for getting known.")
+                        : t("**This ad:** people who are not looking for you yet see your picture on YouTube, in Gmail and in Discover (the feed of articles and videos in the Google app on a phone). Good for getting known.")} />
+                    </p>
+                    <p data-testid="to-search-ads"><Rich text={t("**The other one, [Google Search ads](/app/search-ads):** a person types what they need into Google and sees your text. No video or picture there, so it has its own page.")} /></p>
+                    {isVideo && (
+                      <ol className="list-decimal space-y-1 pl-5" data-testid="video-steps">
+                        <li>
+                          {t("The video goes to your YouTube channel. Free.")}{" "}
+                          {onYouTube === "yes" ? <Badge tone="green">{t("Already there")}</Badge>
+                            : onYouTube === "soon" ? <Badge tone="blue">{t("On its way")}</Badge>
+                            : <strong>{hasYouTube ? t("Tick YouTube above.") : t("Connect YouTube above.")}</strong>}
+                        </li>
+                        <li>{t("Google shows the same video as an ad to the people you choose. This costs money.")}</li>
+                      </ol>
+                    )}
+                    {isVideo && onYouTube === "no" && <p>{t("You can tick both at once: the ad waits for the video and is built by itself. The video must be Public or Unlisted: Google cannot show a private one.")}</p>}
+                    {isVideo && admin && <p data-testid="youtube-check"><Rich text={t("Until YouTube checks this platform, it keeps every video uploaded from here private, and the ad cannot show it. The request is sent once: [YouTube check](/app/platform#google).")} /></p>}
+                  </div>
                   {googleAds.length === 0 && (ready.googleAds ? (
                     <div className="space-y-1">
                       {connectGoogle("google_ads", t("Connect Google Ads"))}
@@ -274,7 +298,6 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                     </p>
                   ))}
                   {googleAds.map(adAccount)}
-                  <p className="text-sm text-gray-600" data-testid="to-search-ads"><Rich text={t("This is an ad with your picture or video. Want people who search for you themselves? That needs no file: [Google Search ads](/app/search-ads).")} /></p>
                 </PlaceSection>
               </div>
             </Card>
@@ -369,20 +392,35 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
 }
 
 /** Free posts and paid ads of one block, told apart by colour and by a "Free" / "Paid" mark. */
-function PlaceSection({ paid, id, t, children }: { paid: boolean; id?: string; t: Awaited<ReturnType<typeof getT>>; children: ReactNode }) {
+/** One part of a channel's block. With `fold` it is a single line that opens on a tap. */
+function PlaceSection({ paid, id, fold, open, t, children }: { paid: boolean; id?: string; fold?: string; open?: boolean; t: Awaited<ReturnType<typeof getT>>; children: ReactNode }) {
+  const box = `scroll-mt-20 rounded-xl border-l-4 bg-gray-50 p-3 sm:p-4 ${paid ? "border-amber-400" : "border-green-500"}`;
+  const badge = <Badge tone={paid ? "amber" : "green"}>{paid ? t("Costs money") : t("Free")}</Badge>;
+  const foot = paid && <p className="text-xs text-gray-500">{t("Tick an ad account to open its settings. The ad is created switched off: nothing is spent until you press Switch on.")}</p>;
+  if (fold) {
+    return (
+      <details id={id} open={open} className={`group/fold ${box}`} data-testid={paid ? "paid-section" : "free-section"}>
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-base font-semibold text-gray-900 [&::-webkit-details-marker]:hidden">
+          {fold}
+          {badge}
+          <span className="ml-auto text-gray-400 transition group-open/fold:rotate-180" aria-hidden>▾</span>
+        </summary>
+        <div className="mt-3 space-y-3">
+          {children}
+          {foot}
+        </div>
+      </details>
+    );
+  }
   return (
-    <section
-      id={id}
-      className={`scroll-mt-20 space-y-3 rounded-xl border-l-4 bg-gray-50 p-3 sm:p-4 ${paid ? "border-amber-400" : "border-green-500"}`}
-      data-testid={paid ? "paid-section" : "free-section"}
-    >
+    <section id={id} className={`space-y-3 ${box}`} data-testid={paid ? "paid-section" : "free-section"}>
       <h3 className="flex flex-wrap items-center gap-2 text-base font-semibold text-gray-900">
         {paid ? t("Advertise") : t("Publish a post")}
-        <Badge tone={paid ? "amber" : "green"}>{paid ? t("Costs money") : t("Free")}</Badge>
+        {badge}
         <Hint text={paid ? t("A paid ad that is shown to new people in the place you choose. You pay the ad platform from the card in your ad account.") : t("A regular post on your page. Free. Mostly your followers see it.")} />
       </h3>
       {children}
-      {paid && <p className="text-xs text-gray-500">{t("Tick an ad account to open its settings. The ad is created switched off: nothing is spent until you press Switch on.")}</p>}
+      {foot}
     </section>
   );
 }

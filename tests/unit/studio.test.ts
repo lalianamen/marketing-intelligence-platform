@@ -315,7 +315,7 @@ describe("Ad Studio: YouTube and Google Ads", () => {
 
   it("explains what is missing instead of failing at Google", async () => {
     const cfg = { apiVersion: "v26" };
-    await expect(buildGoogleCampaign(cfg, gJob({ youtubeIds: {} }))).rejects.toThrow(/YouTube channel from Ad Studio first/);
+    await expect(buildGoogleCampaign(cfg, gJob({ youtubeIds: {} }))).rejects.toThrow(/not on your YouTube channel yet/);
     await expect(buildGoogleCampaign(cfg, gJob({ logo: null }))).rejects.toThrow(/logo/);
     await expect(buildGoogleCampaign(cfg, gJob({ media: [img(undefined, { width: 1000, height: 700 })] }))).rejects.toThrow(/1\.91:1/);
   });

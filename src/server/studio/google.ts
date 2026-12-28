@@ -392,7 +392,7 @@ export async function buildGoogleCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
   if (!c.linkUrl) throw new StudioError("invalid", "add the website address the ad opens");
   if (!job.logo) throw new StudioError("invalid", "google ads: choose a square logo picture (at least 128×128)");
   if (Math.abs(ratio(job.logo.width, job.logo.height) - 1) > 0.02) throw new StudioError("invalid", "google ads: the logo must be square");
-  if (m.kind === "video" && !job.youtubeIds[m.id]) throw new StudioError("invalid", "google ads: publish this video to your YouTube channel from Ad Studio first, then create the ad");
+  if (m.kind === "video" && !job.youtubeIds[m.id]) throw new StudioError("invalid", "google ads: the video is not on your YouTube channel yet. Publish it on YouTube from the media library, then press Try again");
   if (m.kind === "image" && !imageSlot(m.width, m.height)) throw new StudioError("invalid", "google ads: the picture must be landscape 1.91:1 (e.g. 1200×628), square (1:1), portrait 4:5 or tall 9:16");
   if (job.state.campaign) return { done: true, externalId: String(job.state.campaign), url: null, state: job.state };
 
