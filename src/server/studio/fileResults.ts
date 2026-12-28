@@ -191,6 +191,61 @@ export function joinResults(
   return Object.fromEntries(Object.entries(files).map(([id, f]) => [id, { channels: byChannel(f.rows), total: addUp(f.rows), shared: f.shared, untracked: f.untracked }]));
 }
 
+export interface SiteResults {
+  visits: SiteAnswer | null;
+  sales: SiteAnswer | null;
+  from: SalesSource;
+}
+
+/** What tagged links brought to the website: visits from GA4, sales from the company's own app or GA4. */
+export async function loadSiteResults(
+  db: Queryable,
+  cfg: ServerConfig,
+  companyId: string,
+  tracked: { key: string; tags: string[]; since: string }[],
+  opts: { fetch?: FetchLike; cache?: ResultsCache; failed: (who: string, err: unknown) => void },
+): Promise<SiteResults> {
+  const f = opts.fetch ?? quickFetch;
+  const cache = opts.cache ?? nextCache;
+  const failed = opts.failed;
+  const site: SiteResults = { visits: null, sales: null, from: "none" };
+  const key = cfg.tokenEncryptionKey;
+  if (!key || tracked.length === 0) return site;
+  const conns = (
+    await db.query<SourceConn>(
+      `select distinct on (c.provider_id) c.id, c.provider_id, c.external_account_id, s.ciphertext
+         from public.company_connections c join public.connection_secrets s on s.connection_id = c.id
+        where c.company_id = $1 and c.provider_id in ('ga4', 'app_database') and c.mode = 'live' and c.status in ('connected', 'error')
+        order by c.provider_id, c.created_at`,
+      [companyId],
+    )
+  ).rows;
+  const keys = tracked.map((p) => p.key);
+  const ga4 = conns.find((c) => c.provider_id === "ga4");
+  const app = conns.find((c) => c.provider_id === "app_database");
+  const [fromGa4, fromApp] = await Promise.all([
+    ga4 && cfg.google.clientId && cfg.google.clientSecret
+      ? cache([companyId, ga4.id, ...keys], () =>
+          ga4TagResults(
+            f,
+            { clientId: cfg.google.clientId!, clientSecret: cfg.google.clientSecret! },
+            decryptSecret(ga4.ciphertext, key, ga4.id),
+            ga4.external_account_id ?? "",
+            tracked.flatMap((p) => p.tags),
+            tracked.reduce((a, p) => (p.since < a ? p.since : a), tracked[0]!.since),
+          ),
+        ).catch((err) => (failed("Google Analytics", err), null))
+      : null,
+    app ? cache([companyId, app.id, ...keys], () => loadTaggedResults(decodeSecret(decryptSecret(app.ciphertext, key, app.id)), keys)).catch((err) => (failed("Supabase", err), null)) : null,
+  ]);
+  site.visits = fromGa4;
+  // The app's own payments are the real money: when that database is connected but silent, we say
+  // so instead of quietly showing GA4's smaller number.
+  site.sales = app ? fromApp : fromGa4;
+  site.from = app ? "payments" : ga4 ? "ga4" : "none";
+  return site;
+}
+
 export async function loadLibraryResults(
   db: Queryable,
   cfg: ServerConfig,
@@ -220,43 +275,10 @@ export async function loadLibraryResults(
     }
   });
 
-  const tracked = placements.filter((p) => p.tracked);
-  const site: { visits: SiteAnswer | null; sales: SiteAnswer | null; from: SalesSource } = { visits: null, sales: null, from: "none" };
+  const tracked = placements.filter((p) => p.tracked).map((p) => ({ key: p.key, tags: possibleTags(p.platform, p.key), since: p.since }));
+  let site: SiteResults = { visits: null, sales: null, from: "none" };
   const askSite = async () => {
-    const key = cfg.tokenEncryptionKey;
-    if (!key || tracked.length === 0) return;
-    const conns = (
-      await db.query<SourceConn>(
-        `select distinct on (c.provider_id) c.id, c.provider_id, c.external_account_id, s.ciphertext
-           from public.company_connections c join public.connection_secrets s on s.connection_id = c.id
-          where c.company_id = $1 and c.provider_id in ('ga4', 'app_database') and c.mode = 'live' and c.status in ('connected', 'error')
-          order by c.provider_id, c.created_at`,
-        [companyId],
-      )
-    ).rows;
-    const keys = tracked.map((p) => p.key);
-    const ga4 = conns.find((c) => c.provider_id === "ga4");
-    const app = conns.find((c) => c.provider_id === "app_database");
-    const [fromGa4, fromApp] = await Promise.all([
-      ga4 && cfg.google.clientId && cfg.google.clientSecret
-        ? cache([companyId, ga4.id, ...keys], () =>
-            ga4TagResults(
-              f,
-              { clientId: cfg.google.clientId!, clientSecret: cfg.google.clientSecret! },
-              decryptSecret(ga4.ciphertext, key, ga4.id),
-              ga4.external_account_id ?? "",
-              tracked.flatMap((p) => possibleTags(p.platform, p.key)),
-              tracked.reduce((a, p) => (p.since < a ? p.since : a), tracked[0]!.since),
-            ),
-          ).catch((err) => (failed("Google Analytics", err), null))
-        : null,
-      app ? cache([companyId, app.id, ...keys], () => loadTaggedResults(decodeSecret(decryptSecret(app.ciphertext, key, app.id)), keys)).catch((err) => (failed("Supabase", err), null)) : null,
-    ]);
-    site.visits = fromGa4;
-    // The app's own payments are the real money: when that database is connected but silent, we say
-    // so instead of quietly showing GA4's smaller number.
-    site.sales = app ? fromApp : fromGa4;
-    site.from = app ? "payments" : ga4 ? "ga4" : "none";
+    site = await loadSiteResults(db, cfg, companyId, tracked, { fetch: f, cache, failed });
   };
   await Promise.all([...askAccounts, askSite().catch((err) => failed("Google Analytics", err))]);
 

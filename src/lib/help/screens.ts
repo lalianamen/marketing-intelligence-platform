@@ -51,6 +51,15 @@ export const SCREENS = {
     ],
     cost: tk("You pay Google for clicks and calls from the ad, from the card in your ad account. The platform charges nothing."),
   },
+  telegram: {
+    what: tk("One ad for many Telegram groups and channels. Your bot posts it in your own channel; every other place opens with the text already typed in, and you press Send."),
+    how: [
+      tk("Find groups where ads are free, or channels that sell ads, and read their rules."),
+      tk("A group that allows ads goes to “My places” at once. For a channel ask the admin first and add it after a yes."),
+      tk("Write the ad, tick the places and go through them one by one. Each place gets its own link, so you see which one brings buyers."),
+    ],
+    cost: tk("Telegram charges nothing for posts. A search costs about 2–4 cents from your DataForSEO balance. An admin may ask for money: you agree and pay them yourself."),
+  },
   studio_channels: {
     what: tk("Your pages and ad accounts: where files are posted and where ads run."),
     how: [tk("Connect only the networks you use. One is enough to start."), tk("Sign in on the network's own page and tick what the platform may use. You can disconnect at any time.")],
