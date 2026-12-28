@@ -2,6 +2,7 @@ import pg from "pg";
 import { createHash, randomBytes } from "node:crypto";
 import { addDays, zonedTimeToUtc } from "../../lib/dates";
 import { channelOf, type FunnelStage, PAGE_VIEW } from "../../lib/funnel";
+import type { PaymentTouch } from "../../lib/channelMoney";
 import { type AppDbSnapshot, SYSTEM_SCHEMAS } from "../../lib/appDbNews";
 import { type Connector, ConnectorError, type FetchContext, type FetchResult, type ProviderDailyRecord } from "./types";
 
@@ -643,6 +644,74 @@ export async function loadTaggedResults(secret: AppDbSecret, keys: string[], fac
     currency: rows.find((r) => r.currency)?.currency?.toUpperCase() ?? null,
     byTag: Object.fromEntries(rows.map((r) => [r.tag, { visits: null, leads: Number(r.leads), sales: Number(r.sales), revenue: Number(r.revenue ?? 0) }])),
   };
+}
+
+/** Columns `payment_sources` must have to be used (LICENA's view: each payment with its buyer's first touch). */
+const PAYMENT_SOURCES = ["paid_at", "payment_kind", "amount", "currency", "livemode", "is_tester", "src", "utm_medium", "utm_campaign", "utm_content", "clid_src", "ref_host"];
+
+/**
+ * Real payments of the period, added up by where the buyer first came from. No person leaves the
+ * database. Uses the view payment_sources when the company has it (it also knows utm tags and ad click
+ * ids), otherwise the purchases and first touches in events and page_views. Testers and test payments are out.
+ */
+export async function loadPaymentTouches(
+  secret: AppDbSecret,
+  args: { from: string; to: string; timezone: string; ownHost?: string | null },
+  factory?: ClientFactory,
+): Promise<PaymentTouch[]> {
+  const from = zonedTimeToUtc(args.from, "00:00", args.timezone).toISOString();
+  const to = zonedTimeToUtc(addDays(args.to, 1), "00:00", args.timezone).toISOString();
+  const own = (args.ownHost ?? "").toLowerCase().replace(/^www\./, "") || "-";
+  type Row = { src: string | null; medium: string | null; campaign: string | null; content: string | null; clid: string | null; ref: string | null; currency: string | null; buyers: string; payments: string; revenue: string };
+  const rows = await withAppDb(
+    secret,
+    async (c) => {
+      const cols = Number((await c.query<{ n: string }>(`select count(*) n from information_schema.columns where table_schema = $1 and table_name = 'payment_sources' and column_name = any($2::text[])`, [SCHEMA, PAYMENT_SOURCES])).rows[0]?.n ?? 0);
+      if (cols === PAYMENT_SOURCES.length) {
+        return (
+          await c.query<Row>(
+            `select src, utm_medium as medium, utm_campaign as campaign, utm_content as content, clid_src as clid, nullif(ref_host, $3) as ref, upper(currency) as currency,
+                    count(*) filter (where payment_kind = 'first') as buyers, count(*) as payments, sum(amount)::text as revenue
+               from ${SCHEMA}.payment_sources
+              where paid_at >= $1 and paid_at < $2 and livemode and not is_tester and amount > 0
+              group by 1, 2, 3, 4, 5, 6, 7`,
+            [from, to, own],
+          )
+        ).rows;
+      }
+      return (
+        await c.query<Row>(
+          `with idmap as (select device_id, min(person_id::text) as person_id from ${SCHEMA}.identities group by device_id),
+           touch as (
+             select coalesce(e.person_id::text, i.person_id, 'd:' || e.device_id) as who, e.at, e.ref_host, e.src,
+                    case when e.event = 'purchase' and coalesce(e.livemode, true) and e.amount > 0 then e.amount end as amount, e.currency
+               from ${SCHEMA}.events e left join idmap i on i.device_id = e.device_id
+              where e.person_id is not null or e.device_id is not null
+             union all
+             select coalesce(p.person_id::text, i.person_id, 'd:' || p.device_id), p.at, p.ref_host, null, null, null
+               from ${SCHEMA}.page_views p left join idmap i on i.device_id = p.device_id
+              where p.person_id is not null or p.device_id is not null
+           ),
+           person as (
+             select who, min(at) filter (where amount is not null) as first_paid,
+                    array_agg(array[ref_host, src] order by at) filter (
+                      where (ref_host is not null and ref_host not in ('direct', 'checkout.stripe.com', 'billing.stripe.com', $3)) or src is not null
+                    ) as came
+               from touch group by who having bool_or(amount is not null)
+           )
+           select p.came[1][2] as src, null as medium, null as campaign, null as content, null as clid, nullif(p.came[1][1], $3) as ref, upper(t.currency) as currency,
+                  count(*) filter (where t.at = p.first_paid) as buyers, count(*) as payments, sum(t.amount)::text as revenue
+             from touch t join person p using (who)
+            where t.amount is not null and t.at >= $1 and t.at < $2
+              and t.who not in (select person_id::text from ${SCHEMA}.people where is_tester)
+            group by 1, 6, 7`,
+          [from, to, own],
+        )
+      ).rows;
+    },
+    factory,
+  );
+  return rows.map((r) => ({ ...r, buyers: Number(r.buyers), payments: Number(r.payments), revenue: Number(r.revenue) }));
 }
 
 /** Path without query or fragment (no personal data in links), max 120 characters. */

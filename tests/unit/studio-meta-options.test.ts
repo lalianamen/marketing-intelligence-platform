@@ -115,7 +115,7 @@ describe("Meta ad settings: what is sent to Meta", () => {
   it("the link is tagged for website analytics unless it already is", async () => {
     expect(metaUrlTags("https://a.example/?utm_source=x", false)).toBeUndefined();
     expect(metaUrlTags("https://a.example/", true)).toContain("utm_source=instagram&utm_medium=paid_social");
-    expect((await build({})).adcreatives).toMatchObject({ url_tags: expect.stringContaining("utm_source=facebook") });
+    expect((await build({})).adcreatives).toMatchObject({ url_tags: expect.stringContaining("utm_source={{site_source_name}}&utm_medium=paid_social") });
   });
 });
 

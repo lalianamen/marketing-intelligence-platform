@@ -209,7 +209,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     ready ? loadBoardData(db, wh, ctx.userId, company.id, range, dash.blocks) : null,
     needsSources && ready ? loadAnalytics(ctx.userId, company, { from: range.from, to: range.to }, wh) : null,
     needsMap && ready ? loadReachMap(db, wh, ctx.userId, company.id, range) : null,
-    needsJourney && ready ? loadJourney(db, wh, ctx.userId, company.id, range) : null,
+    needsJourney && ready ? loadJourney(db, wh, ctx.userId, company.id, range, { encryptionKey: cfg.tokenEncryptionKey }) : null,
     canEdit ? listResults(db, ctx.userId, company.id) : [],
   ]);
   const busy = space.status === "pending" || space.status === "preparing" || conns.runs.some((r) => r.status === "queued" || r.status === "running");

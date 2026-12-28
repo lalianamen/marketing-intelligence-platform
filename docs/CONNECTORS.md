@@ -325,6 +325,9 @@ Google user can read and connects it:
   (course swaps left out); dashboard conversions become **first payments only** (renewals are not new customers,
   testers left out); every check whose `status <> 'ok'` becomes a data-quality note on the sync run. Any missing view
   is skipped, so other customers are unaffected.
+- **Payments by first touch (`loadPaymentTouches`, dashboard "Purchases by channel")**: optional view `payment_sources(paid_at,
+  payment_kind, amount, currency, livemode, is_tester, src, utm_medium, utm_campaign, utm_content, clid_src, ref_host)`: one row per
+  payment with its buyer's first touch. Without it the first touch comes from `events` and `page_views`. Only sums leave the database.
 - **New in your app's data** (after every successful load, never fails it): the connector reads event names (with their
   first day) from `marketing_intel.events` and the **names** of tables and columns outside Supabase's own schemas from
   the Postgres catalog (`pg_class` / `pg_attribute`, readable by every login; no rows are read and `mi_reader` still

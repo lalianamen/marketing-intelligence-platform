@@ -136,7 +136,7 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
         </div>
         {kind === "channels" && (
           <p className="text-xs text-gray-600" data-testid="channels-hint">
-            {t("From Google Analytics: which channel each purchase came from (the visit with the purchase), with revenue and visits. Switch to \"where they first saw you\" right in the block.")}
+            {t("For every channel: ad spend, buyers, what they paid and the profit. Sales come from your own payments when your database is connected, otherwise from Google Analytics.")}
           </p>
         )}
         {kind === "journey" && (

@@ -19,6 +19,8 @@ import { type Connector, ConnectorError, type FetchContext, type FetchResult, ty
 export const META_SCOPE = "ads_read";
 /** What the reports need from "Connect with Facebook": ad accounts, Pages and Instagram, read only. */
 export const META_REPORT_SCOPES = [META_SCOPE, "business_management", "pages_show_list", "pages_read_engagement", "read_insights", "instagram_basic", "instagram_manage_insights"];
+/** Raw rows per campaign, day and network (facebook, instagram, messenger…), kept apart from the connector's table. */
+export const META_SPLIT_SOURCE = "meta_ads_split";
 const PAGE_LIMIT = 500;
 const MAX_PAGES = 200;
 
@@ -186,14 +188,30 @@ export class MetaAdsConnector implements Connector {
     }
     const notes: string[] = [];
     let complete = totals.complete;
+    let split: Record<string, unknown>[] | null = null;
     if (breakdown) {
       const detail = await insights(META_BREAKDOWNS[breakdown]!);
+      if (breakdown === "platform") split = detail.rows;
       for (const r of detail.rows) {
         const v = { ...values(r), [breakdown]: String(r[META_BREAKDOWNS[breakdown]!] ?? "") };
         if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date) || !v.campaign_id) continue;
         records.push(record(v, "table", false));
       }
       complete = complete && detail.complete;
+    }
+    // Facebook and Instagram apart, for "which ads sell" on the dashboard. A small set of its own: a
+    // problem here never stops the main numbers.
+    if (totals.rows.some((r) => n(r.spend) > 0)) {
+      try {
+        split ??= (await insights(META_BREAKDOWNS.platform!)).rows;
+        for (const r of split) {
+          const v = { ...values(r), platform: String(r.publisher_platform ?? "") };
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date) || !v.campaign_id) continue;
+          records.push({ ...record(v, "table", false), rawSource: META_SPLIT_SOURCE, rawKey: `split\u001f${v.platform}` });
+        }
+      } catch (err) {
+        notes.push(`Facebook and Instagram could not be split: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
     if (!complete) notes.push(`Meta returned more than ${MAX_PAGES * PAGE_LIMIT} rows; load a shorter period.`);
     return { records, apiCalls, complete, notes };
