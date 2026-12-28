@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { MetaAudienceFields, MetaGoalFields } from "./MetaAdFields";
-import { AdHint, AdOutcome, FieldName, GoalExplain } from "./AdHelp";
+import { GoogleAudienceFields, GoogleGoalFields } from "./GoogleAdFields";
+import { GoogleForm, AdHint, AdOutcome, FieldName, GoalExplain } from "./AdHelp";
 import { MoneyInput } from "./MoneyInput";
 import { moneySign } from "@/lib/format";
 import { placementMode } from "@/lib/studio/targeting";
@@ -81,6 +82,7 @@ export function AdVariants({
   lists,
   single = false,
   meta = false,
+  google = false,
   currency = null,
 }: {
   account: string;
@@ -92,6 +94,8 @@ export function AdVariants({
   single?: boolean;
   /** Facebook + Instagram ads: adds the settings only Meta has. */
   meta?: boolean;
+  /** Google Ads: the settings Google has, explained for Google. */
+  google?: boolean;
   /** The ad account's currency: its sign stands at every amount. */
   currency?: string | null;
 }) {
@@ -101,6 +105,7 @@ export function AdVariants({
   const saved = placementMode(tg.placements);
   const mode = !meta && saved !== "auto" ? "choose" : saved;
   return (
+    <GoogleForm value={google}>
     <div className="space-y-3" data-testid={`variants-${account}`}>
       {ids.map((i, n) => {
         const name = (f: string) => vName(account, i, f);
@@ -259,6 +264,7 @@ export function AdVariants({
               </div>
             </fieldset>
             {meta && <MetaGoalFields currency={currency} account={account} variant={i} options={d.options} />}
+            {google && <GoogleGoalFields currency={currency} account={account} variant={i} options={d.options} />}
             {lists.placements.length > 0 && (
               <fieldset className="group/pl">
                 <legend><FieldName help="placements">{L.placements}</FieldName></legend>
@@ -324,7 +330,7 @@ export function AdVariants({
                       <input
                         name={name("age_min")}
                         type="number"
-                        min={13}
+                        min={google ? 18 : 13}
                         max={65}
                         defaultValue={tg.ageMin}
                         aria-label={L.ageFrom}
@@ -334,7 +340,7 @@ export function AdVariants({
                       <input
                         name={name("age_max")}
                         type="number"
-                        min={13}
+                        min={google ? 18 : 13}
                         max={65}
                         defaultValue={tg.ageMax}
                         aria-label={L.ageTo}
@@ -482,6 +488,7 @@ export function AdVariants({
               </div>
             </details>
             {meta && <MetaAudienceFields account={account} variant={i} options={d.options} open={single} />}
+            {google && <GoogleAudienceFields account={account} variant={i} options={d.options} open={single} />}
             {!single && <AdOutcome account={account} variant={i} meta={meta} currency={currency} />}
             {!single && (
               <label className="flex items-center gap-2 text-xs text-gray-600">
@@ -507,5 +514,6 @@ export function AdVariants({
         </span>
       )}
     </div>
+    </GoogleForm>
   );
 }

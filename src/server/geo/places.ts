@@ -91,3 +91,20 @@ export function placeOf(country: string, region = "", city = ""): Placed | null 
 export function countryName(code: string): string {
   return P.countries[code.toUpperCase()]?.[0] ?? code;
 }
+
+const US_STATES: Record<string, string> = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia",
+  HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan",
+  MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina",
+  ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah",
+  VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+};
+
+/** The centre of a US city typed as "Glendale, CA" or "Glendale, California"; null for anything else. */
+export function usCityPoint(typed: string): { lat: number; lng: number } | null {
+  const m = /^([^,]+),\s*([A-Za-z .]+?)(?:,\s*(?:US|USA|United States))?$/.exec(typed.trim());
+  if (!m) return null;
+  const state = US_STATES[m[2]!.toUpperCase()] ?? Object.values(US_STATES).find((s) => s.toLowerCase() === m[2]!.toLowerCase());
+  const p = state ? placeOf("US", state, m[1]!) : null;
+  return p?.precision === "city" ? { lat: p.lat, lng: p.lng } : null;
+}

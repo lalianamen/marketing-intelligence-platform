@@ -5,6 +5,7 @@ import { createLiveConnection, type LiveProvider } from "../oauth/connect";
 import { updateSchedule } from "../connections/manage";
 import { redact } from "../crypto";
 import { META_REPORT_SCOPES } from "../connectors/meta";
+import { GBP_SCOPE } from "../connectors/businessProfile";
 import { GOOGLE_ADS_SCOPE } from "../connectors/google";
 import { historyWindow } from "@/lib/studio/history";
 import type { DiscoveredStudioAccount } from "./types";
@@ -18,6 +19,7 @@ export const DATA_PROVIDER: Partial<Record<DiscoveredStudioAccount["platform"], 
   meta_ads: { provider: "meta_ads", scopes: META_REPORT_SCOPES },
   facebook_page: { provider: "facebook_page", scopes: META_REPORT_SCOPES },
   instagram: { provider: "instagram", scopes: META_REPORT_SCOPES },
+  google_business: { provider: "google_business_profile", scopes: [GBP_SCOPE] },
   google_ads: { provider: "google_ads", scopes: [GOOGLE_ADS_SCOPE] },
 };
 

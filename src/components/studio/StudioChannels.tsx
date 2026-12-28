@@ -15,12 +15,12 @@ import { tk } from "@/lib/i18n";
 import { ServiceInfo } from "@/components/ServiceInfo";
 
 const CONNECT: {
-  provider: "google" | "tiktok" | "tiktok_ads";
+  provider: "google" | "google_business" | "tiktok" | "tiktok_ads";
   title: string;
   brings: string;
   how: string;
   need: string;
-  key: "google" | "tiktok" | "tiktokAds";
+  key: "google" | "googleBusiness" | "tiktok" | "tiktokAds";
   anchor: string;
   /** "I already have…" label for the Connect button. */
   have?: string;
@@ -32,6 +32,12 @@ const CONNECT: {
     brings: tk("Publish videos to your YouTube channel (and, when switched on, run Google Ads)."),
     how: tk("Have a channel? Press Connect and choose the Google account or the business channel. No channel yet? Press Create a new channel: YouTube opens, and the new channel connects by itself. If Google says the app is not verified, press Advanced → Continue."),
     need: tk("Until YouTube reviews this platform, videos published from here stay private; you can make them public in YouTube Studio."),
+  },
+  {
+    provider: "google_business", key: "googleBusiness", anchor: "google-business", title: "Google Business Profile",
+    brings: tk("Put photos, videos and posts on your Google Maps card, fill in the profile and answer reviews."),
+    how: tk("Press Connect and choose the Google account that manages the profile. After that the profile has its own page here: what is missing and how to fix it."),
+    need: tk("Google lets a platform in only after a request. Until it answers, the sign-in ends with a message about it. Photos go up to 5 MB, videos up to 30 seconds."),
   },
   {
     provider: "tiktok", key: "tiktok", anchor: "tiktok", title: "TikTok",
@@ -53,13 +59,15 @@ const CONNECT: {
 // Which connected accounts belong to each Connect button, and its label once one is connected.
 const PROVIDER_PLATFORMS: Record<string, StudioPlatform[]> = {
   google: ["youtube", "google_ads"],
+  google_business: ["google_business"],
   tiktok: ["tiktok"],
   tiktok_ads: ["tiktok_ads"],
 };
 /** Explanation and price shown on each card (src/lib/help/services.ts). */
-const INFO = { google: "youtube", tiktok: "tiktok", tiktok_ads: "tiktok_ads" } as const;
+const INFO = { google: "youtube", google_business: "google_business_profile", tiktok: "tiktok", tiktok_ads: "tiktok_ads" } as const;
 const ANOTHER: Record<string, string> = {
   google: tk("+ Add another channel"),
+  google_business: tk("+ Add another profile"),
   tiktok: tk("+ Add another TikTok"),
   tiktok_ads: tk("+ Add another ad account"),
 };
@@ -86,7 +94,7 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
   const connectedOf = (provider: string) => accounts.filter((a) => PROVIDER_PLATFORMS[provider]?.includes(a.platform));
   // Connected on the Connectors page (reports and posting together); the library only uses it.
   const metaOn = accounts.filter((a) => (a.platform === "facebook_page" || a.platform === "instagram" || a.platform === "meta_ads") && a.status === "connected");
-  const order: StudioPlatform[] = ["facebook_page", "instagram", "tiktok", "youtube", "meta_ads", "tiktok_ads", "google_ads"];
+  const order: StudioPlatform[] = ["facebook_page", "instagram", "tiktok", "youtube", "google_business", "meta_ads", "tiktok_ads", "google_ads"];
 
   return (
     <section id="channels" className="scroll-mt-20 space-y-4">
@@ -183,6 +191,11 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
               {a.platform === "youtube" && (
                 <a href={`/app/studio/channels/youtube/manage?ch=${a.id}`} className="text-xs font-medium text-brand-700 hover:underline" data-testid="yt-manage">
                   {t("Manage channel")}
+                </a>
+              )}
+              {a.platform === "google_business" && (
+                <a href={`/app/studio/channels/google-business/manage?account=${a.id}`} className="text-xs font-medium text-brand-700 hover:underline" data-testid="gbp-manage">
+                  {t("Improve the profile and answer reviews")}
                 </a>
               )}
               {(a.platform === "meta_ads" || a.platform === "google_ads") && (

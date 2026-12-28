@@ -128,6 +128,8 @@ export interface DiscoveredAccount {
   name: string;
   /** Parent account name (GA4 account) when known. */
   group: string | null;
+  /** The ad account's currency (Google Ads). */
+  currency?: string;
   /** Set when Google gave only a temporary sign-in: the moment it stops working. */
   signInExpiresAt?: string | null;
 }
@@ -229,7 +231,7 @@ export function adsFetch(f: FetchLike): FetchLike {
 }
 
 const ADS_CLIENTS_GAQL =
-  "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.status, customer_client.level " +
+  "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.status, customer_client.level, customer_client.currency_code " +
   "FROM customer_client WHERE customer_client.manager = false AND customer_client.status = 'ENABLED' AND customer_client.level <= 5";
 
 /**
@@ -265,8 +267,10 @@ export async function listAdsCustomers(
   for (const id of ids.slice(0, 50)) {
     let name = `Google Ads ${fmtAdsId(id)}`;
     let manager = false;
+    let currency: string | null = null;
     try {
-      const c = (await search(id, id, "SELECT customer.descriptive_name, customer.manager FROM customer LIMIT 1"))[0]?.customer as { descriptiveName?: string; manager?: boolean } | undefined;
+      const c = (await search(id, id, "SELECT customer.descriptive_name, customer.manager, customer.currency_code FROM customer LIMIT 1"))[0]?.customer as { descriptiveName?: string; manager?: boolean; currencyCode?: string } | undefined;
+      currency = c?.currencyCode ?? null;
       manager = Boolean(c?.manager);
       if (c?.descriptiveName) name = c.descriptiveName.slice(0, 150);
     } catch (err) {
@@ -274,7 +278,7 @@ export async function listAdsCustomers(
       if (err instanceof ConnectorError && (err.message === ADS_ERRORS.apiOff || err.message === ADS_ERRORS.testOnly)) throw err;
     }
     if (manager) managers.push({ id, name });
-    else direct.push({ id, name, group: null });
+    else direct.push({ id, name, group: null, ...(currency ? { currency } : {}) });
   }
 
   const seen = new Set(direct.map((a) => a.id));
@@ -287,11 +291,11 @@ export async function listAdsCustomers(
       continue; // one unreadable manager does not hide the other accounts
     }
     for (const r of rows) {
-      const c = r.customerClient as { id?: string | number; descriptiveName?: string; manager?: boolean } | undefined;
+      const c = r.customerClient as { id?: string | number; descriptiveName?: string; manager?: boolean; currencyCode?: string } | undefined;
       const cid = c?.id !== undefined ? String(c.id) : "";
       if (!/^\d{10}$/.test(cid) || c?.manager || seen.has(cid)) continue;
       seen.add(cid);
-      viaManager.push({ id: adsAccountId(cid, m.id), name: (c?.descriptiveName || `Google Ads ${fmtAdsId(cid)}`).slice(0, 150), group: m.name });
+      viaManager.push({ id: adsAccountId(cid, m.id), name: (c?.descriptiveName || `Google Ads ${fmtAdsId(cid)}`).slice(0, 150), group: m.name, ...(c?.currencyCode ? { currency: c.currencyCode } : {}) });
       if (direct.length + viaManager.length >= 500) break;
     }
   }

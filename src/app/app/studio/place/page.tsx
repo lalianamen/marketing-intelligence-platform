@@ -4,7 +4,7 @@ import { packFor } from "@/lib/packs";
 import { getCompanyContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { studioProviders, studioStorageConfigured } from "@/server/config";
-import { loadConfigWithKeys } from "@/server/platformKeys";
+import { isPlatformAdmin, loadConfigWithKeys } from "@/server/platformKeys";
 import { listCampaigns, listMedia, listPosts } from "@/server/studio/data";
 import { listStudioAccounts } from "@/server/studio/accounts";
 import { signedDownloadUrls } from "@/server/studio/storage";
@@ -75,9 +75,14 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
 
   const isMeta = (p: string) => p === "facebook_page" || p === "instagram" || p === "meta_ads";
   const metaPosts = publish.filter((a) => isMeta(a.platform));
-  const otherPosts = publish.filter((a) => !isMeta(a.platform));
+  const isGoogle = (p: string) => p === "youtube" || p === "google_business" || p === "google_ads";
+  const googlePosts = publish.filter((a) => isGoogle(a.platform));
+  const googleAds = ads.filter((a) => isGoogle(a.platform));
+  const otherPosts = publish.filter((a) => !isMeta(a.platform) && !isGoogle(a.platform));
   const metaAds = ads.filter((a) => isMeta(a.platform));
-  const otherAds = ads.filter((a) => !isMeta(a.platform));
+  const otherAds = ads.filter((a) => !isMeta(a.platform) && !isGoogle(a.platform));
+  const ready = studioProviders(cfg);
+  const admin = manage && (await isPlatformAdmin(db, ctx.userId));
 
   const connectMeta = (
     <a
@@ -86,6 +91,15 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
       data-testid="place-connect-meta"
     >
       {t("Connect Facebook and Instagram")}
+    </a>
+  );
+  const connectGoogle = (provider: "google" | "google_ads" | "google_business", label: string) => (
+    <a
+      href={`/api/studio/oauth/${provider}/start?company=${ctx.company.id}&media=${file!.id}`}
+      className="inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+      data-testid={`place-connect-${provider}`}
+    >
+      {label}
     </a>
   );
   // One page to post on, with its own settings behind the gear.
@@ -111,7 +125,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                 <a href="#ads" className="font-medium text-brand-700 underline">{t("set up an ad below")}</a>
               </p>
             )}
-            <PostOptionFields account={a.id} platform={a.platform} defaults={d} playlists={playlists.get(a.id) ?? []} />
+            <PostOptionFields account={a.id} platform={a.platform} defaults={d} playlists={playlists.get(a.id) ?? []} video={file!.kind === "video"} />
             <label className="flex items-center gap-2 text-xs text-gray-600 lg:col-span-2">
               <input type="checkbox" name={optName(a.id, "save_default")} /> {t("Save as this channel's default")}
             </label>
@@ -139,6 +153,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
           today={today}
           {...adVariantProps(t, a.platform as AdPlatform)}
           meta={a.platform === "meta_ads"}
+          google={a.platform === "google_ads"}
           currency={typeof a.details.currency === "string" ? a.details.currency : null}
         />
       </div>
@@ -214,6 +229,52 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
               </div>
             </Card>
 
+            <Card title="Google">
+              <div className="space-y-4" data-testid="google-block">
+                <PlaceSection paid={false} t={t}>
+                  {googlePosts.map(postAccount)}
+                  {ready.google && !googlePosts.some((a) => a.platform === "youtube") && (
+                    <div className="space-y-1">
+                      {connectGoogle("google", t("Connect YouTube"))}
+                      <p className="text-sm text-gray-600">{t("Your video channel. Videos keep bringing views for years.")}</p>
+                    </div>
+                  )}
+                  {!googlePosts.some((a) => a.platform === "google_business") && (
+                    <div className="space-y-2" data-testid="place-google-business">
+                      {ready.googleBusiness && connectGoogle("google_business", t("Connect Google Business Profile"))}
+                      <p className="text-sm text-gray-600">{t("Your card on Google Maps: photos, videos and posts that people see when they look for your service nearby.")}</p>
+                      {admin && <p className="text-sm text-gray-600"><Rich text={t("Google lets a platform in only after a request: [send it once](/app/platform#google-business).")} /></p>}
+                      <details className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm">
+                        <summary className="cursor-pointer font-medium text-gray-700">{t("Put it up by hand meanwhile (1 minute)")}</summary>
+                        <ol className="mt-2 list-decimal space-y-1 pl-5 text-gray-700">
+                          <li>
+                            <a href={urls.get(file!.storage_path)} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 underline">{t("Open this file")}</a> {t("and save it to your device.")}
+                          </li>
+                          <li>
+                            <a href="https://business.google.com/locations" target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 underline">{t("Open your Business Profile")}</a>{" "}
+                            {file!.kind === "video" ? t("and press Add photo, then choose the video (up to 30 seconds).") : t("and press Add photo, or Add update for a post with text.")}
+                          </li>
+                        </ol>
+                      </details>
+                    </div>
+                  )}
+                </PlaceSection>
+                <PlaceSection paid t={t}>
+                  {googleAds.length === 0 && (ready.googleAds ? (
+                    <div className="space-y-1">
+                      {connectGoogle("google_ads", t("Connect Google Ads"))}
+                      <p className="text-sm text-gray-600">{t("After the sign-in the settings appear here: goal, budget, place and radius, age, interests, days and hours. Nothing is spent until you switch an ad on.")}</p>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-gray-600" data-testid="google-ads-off">
+                      {admin ? <Rich text={t("Google Ads is not switched on for the platform yet: [switch it on once](/app/platform#google-ads). Then the budget and audience settings appear here.")} /> : t("Google Ads is not switched on yet. The platform team will do it.")}
+                    </p>
+                  ))}
+                  {googleAds.map(adAccount)}
+                </PlaceSection>
+              </div>
+            </Card>
+
             {otherPosts.length + otherAds.length > 0 ? (
               <Card title={t("Other channels")}>
                 <div className="space-y-4" data-testid="other-block">
@@ -222,7 +283,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                 </div>
               </Card>
             ) : (
-              <p className="text-sm text-gray-600"><Rich text={t("Also want YouTube, TikTok or Google Ads? [Connect them](/app/studio/channels).")} /></p>
+              <p className="text-sm text-gray-600"><Rich text={t("Also want TikTok? [Connect it](/app/studio/channels).")} /></p>
             )}
 
             {(publish.length > 0 || ads.length > 0) && (

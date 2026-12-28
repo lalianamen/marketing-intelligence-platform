@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 import {
   DEFAULT_TARGETING,
   googleChannels,
@@ -47,7 +48,8 @@ describe("Ad settings: reading the form", () => {
     expect(targetingProblems("google_ads", "Google Ads", DEFAULT_TARGETING, "daily", "video", "video_views")[0]).toMatch(/not available/);
     expect(targetingProblems("meta_ads", "Meta", DEFAULT_TARGETING, "daily", "image", "video_views")[0]).toMatch(/need a video/);
     expect(targetingProblems("tiktok_ads", "TikTok", { ...DEFAULT_TARGETING, devices: "desktop" }, "daily", "video", "traffic")[0]).toMatch(/phones only/);
-    expect(targetingProblems("google_ads", "Google Ads", DEFAULT_TARGETING, "total", "image", "traffic")[0]).toMatch(/daily budget/);
+    expect(targetingProblems("google_ads", "Google Ads", DEFAULT_TARGETING, "total", "image", "conversions")).toEqual([]);
+    expect(targetingProblems("google_ads", "Google Ads", { ...DEFAULT_TARGETING, ageMin: 16 }, "daily", "image", "traffic")[0]).toMatch(/only from 18/);
     expect(targetingProblems("meta_ads", "Meta", DEFAULT_TARGETING, "total", "video", "video_views")).toEqual([]);
   });
 });
@@ -98,14 +100,13 @@ describe("Ad settings: platform fields", () => {
     });
     expect(JSON.parse(String((f.mock.calls[2]![1] as RequestInit).body))).toMatchObject({ search_type: "FUZZY_SEARCH", keywords: ["90028"], geo_types: ["ZIP_CODE"], region_codes: ["US"] });
   });
-  it("Google: places via suggestions, languages via the language list, channels on the ad group", async () => {
+  it("Google: a city with its state is a circle, other places via suggestions, languages via the language list", async () => {
     const cfg = { apiVersion: "v22", developerToken: "dev", loginCustomerId: "" };
     const f = vi.fn()
-      .mockResolvedValueOnce(json({ geoTargetConstantSuggestions: [{ geoTargetConstant: { resourceName: "geoTargetConstants/1013962", status: "ENABLED" } }] }))
       .mockResolvedValueOnce(json({ geoTargetConstantSuggestions: [{ geoTargetConstant: { resourceName: "geoTargetConstants/9031000", status: "ENABLED" } }] }))
       .mockResolvedValueOnce(json({ results: [{ languageConstant: { resourceName: "languageConstants/1000" } }] }));
     const ids = await googleTargetIds(f, cfg as never, "acc", "123", custom({ languages: ["en"] }));
-    expect(ids).toEqual({ places: ["geoTargetConstants/1013962", "geoTargetConstants/9031000"], languages: ["languageConstants/1000"] });
+    expect(ids).toEqual({ places: ["geoTargetConstants/9031000"], circles: [{ lat: expect.closeTo(34.05, 0), lng: expect.closeTo(-118.24, 0), miles: expect.any(Number) }], languages: ["languageConstants/1000"] });
     const vid: StudioMedia = { id: "11111111-1111-4111-8111-111111111111", kind: "video", file_name: "v.mp4", mime: "video/mp4", size_bytes: 1, width: 1080, height: 1920, duration_seconds: 10, url: "https://f.example/v" } as unknown as StudioMedia;
     const job = {
       account: { id: "a", platform: "google_ads", external_id: "123", name: "G", details: {}, token: "acc" },
@@ -116,12 +117,14 @@ describe("Ad settings: platform fields", () => {
       media: [vid], logo: null, youtubeIds: { [vid.id]: "yt1" }, state: {}, readFile: async () => Buffer.from(""),
     } as CampaignJob;
     const ops = demandGenOperations(job, { logo: "TE9HTw==" }, ids) as Record<string, { create: Record<string, unknown> }>[];
-    expect(ops[2]!.adGroupOperation!.create).toMatchObject({ demandGenAdGroupSettings: { channelControls: { selectedChannels: { youtubeShorts: true, gmail: false } } } });
-    expect(ops.filter((o) => o.adGroupCriterionOperation).map((o) => o.adGroupCriterionOperation!.create)).toEqual([
-      { adGroup: "customers/123/adGroups/-3", location: { geoTargetConstant: "geoTargetConstants/1013962" } },
-      { adGroup: "customers/123/adGroups/-3", location: { geoTargetConstant: "geoTargetConstants/9031000" } },
-      { adGroup: "customers/123/adGroups/-3", language: { languageConstant: "languageConstants/1000" } },
+    expect(ops.find((o) => o.adGroupOperation)!.adGroupOperation!.create).toMatchObject({ demandGenAdGroupSettings: { channelControls: { selectedChannels: { youtubeShorts: true, gmail: false } } } });
+    // Google takes a radius only on the campaign, so all of it stands there.
+    expect(ops.filter((o) => o.campaignCriterionOperation).map((o) => o.campaignCriterionOperation!.create)).toEqual([
+      { campaign: "customers/123/campaigns/-2", location: { geoTargetConstant: "geoTargetConstants/9031000" } },
+      { campaign: "customers/123/campaigns/-2", proximity: { geoPoint: { latitudeInMicroDegrees: expect.any(Number), longitudeInMicroDegrees: expect.any(Number) }, radius: ids.circles![0]!.miles, radiusUnits: "MILES" } },
+      { campaign: "customers/123/campaigns/-2", language: { languageConstant: "languageConstants/1000" } },
     ]);
+    expect(ops.some((o) => o.adGroupCriterionOperation || o.audienceOperation)).toBe(false);
   });
   it("Meta video views with a budget for the whole period", async () => {
     const f = vi.fn().mockResolvedValueOnce(json({ id: "cmp" })).mockResolvedValueOnce(json({ id: "set" })).mockResolvedValueOnce(json({ id: "cre" })).mockResolvedValueOnce(json({ id: "ad" }));

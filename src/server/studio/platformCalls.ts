@@ -5,6 +5,7 @@ import { buildMetaCampaign, publishFacebookPage, publishInstagram, switchMetaCam
 import { publishTikTok } from "./tiktok";
 import { buildTikTokCampaign, switchTikTokCampaign } from "./tiktokAds";
 import { buildGoogleCampaign, publishYouTube, switchGoogleCampaign, type GoogleAdsCfg } from "./google";
+import { publishGoogleBusiness } from "./googleBusiness";
 import type { CampaignJob, CampaignSwitch, PublishJob, StepResult } from "./types";
 
 // One switchboard: which platform module handles a post, a campaign build, or an on/off switch.
@@ -32,6 +33,8 @@ export function publishStep(cfg: ServerConfig, job: PublishJob): Promise<StepRes
     }
     case "youtube":
       return publishYouTube(job);
+    case "google_business":
+      return publishGoogleBusiness(job);
     default:
       throw new StudioError("invalid", "this account is for ads, not for posts");
   }

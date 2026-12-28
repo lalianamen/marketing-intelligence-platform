@@ -5,6 +5,8 @@ import { tk } from "../i18n";
 
 export interface OutcomeInput {
   meta: boolean;
+  google?: boolean;
+  currency?: string | null;
   goal: string;
   budget: number;
   budgetType: "daily" | "total";
@@ -36,6 +38,7 @@ export interface OutcomeLine {
 }
 
 const LEARNING = 50;
+const GOOGLE_MIN_USD = 5;
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400_000) + 1;
 
 export function adOutcome(x: OutcomeInput): OutcomeLine[] {
@@ -49,6 +52,16 @@ export function adOutcome(x: OutcomeInput): OutcomeLine[] {
     out.push({ tone: "info", text: tk("Runs until you switch it off.") });
   } else if (run > 0) out.push({ tone: "info", text: tk("At most {money} for the whole period, about {day} a day."), money: { money: x.budget, day: perDay } });
   else out.push({ tone: "warn", text: tk("At most {money} for the whole period. Set the end date."), money: { money: x.budget } });
+
+  if (x.google && perDay > 0 && perDay < GOOGLE_MIN_USD && (x.currency ?? "USD") === "USD") out.push({ tone: "warn", text: tk("Google takes at least $5 a day for these ads. Raise the budget or shorten the run.") });
+  if (x.google && x.price > 0 && perDay > 0) {
+    const n = Math.floor(perDay / x.price);
+    out.push(
+      n < 1
+        ? { tone: "warn", text: tk("The price limit is higher than the budget for one day. Raise the budget or lower the limit.") }
+        : { tone: "info", text: tk("With this price limit the budget is enough for about {n} results a day."), vars: { n } },
+    );
+  }
 
   if (run > 0 && run < 7) out.push({ tone: "warn", text: tk("Short run: give the ad at least 7 days, otherwise it will not have time to learn.") });
 

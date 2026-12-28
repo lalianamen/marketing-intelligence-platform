@@ -1,10 +1,10 @@
 // Ad Studio: what each platform takes. Shared by the pages and the server (no secrets here).
 
-export type StudioPlatform = "facebook_page" | "instagram" | "tiktok" | "youtube" | "meta_ads" | "tiktok_ads" | "google_ads";
+export type StudioPlatform = "facebook_page" | "instagram" | "tiktok" | "youtube" | "google_business" | "meta_ads" | "tiktok_ads" | "google_ads";
 export type MediaKind = "image" | "video";
 export type CampaignGoal = "traffic" | "awareness" | "calls" | "video_views" | "engagement" | "conversions" | "messages";
 
-export const PUBLISH_PLATFORMS = ["facebook_page", "instagram", "tiktok", "youtube"] as const;
+export const PUBLISH_PLATFORMS = ["facebook_page", "instagram", "tiktok", "youtube", "google_business"] as const;
 export const AD_PLATFORMS = ["meta_ads", "tiktok_ads", "google_ads"] as const;
 
 export interface PlatformInfo {
@@ -44,6 +44,13 @@ export const PLATFORMS: Record<StudioPlatform, PlatformInfo> = {
     accepts: { images: null, video: true, mixed: false },
     maxCaption: 5000,
     note: "Videos only. Needs a title.",
+  },
+  google_business: {
+    label: "Google Business Profile",
+    provider: "google",
+    accepts: { images: { min: 1, max: 1 }, video: true, mixed: false },
+    maxCaption: 1500,
+    note: "New photos and videos appear after Google's check, usually within 1–2 days.",
   },
   meta_ads: {
     label: "Meta ads (Facebook + Instagram)",
@@ -91,6 +98,17 @@ export const AREAS = {
 export type AreaId = keyof typeof AREAS;
 export const AREA_IDS = Object.keys(AREAS) as AreaId[];
 export const isAreaId = (v: string): v is AreaId => v in AREAS;
+
+/** What the file itself must be (only Google Business Profile has limits a library file often breaks). */
+export function fileProblem(platform: StudioPlatform, f: { kind: MediaKind; size_bytes: number; width: number | null; height: number | null; duration_sec: number | null }): string | null {
+  if (platform !== "google_business") return null;
+  const side = f.width && f.height ? Math.min(f.width, f.height) : null;
+  if (f.kind === "image") return side !== null && side < 250 ? "Google Business Profile: the photo is too small, at least 250×250 is needed." : null;
+  if (f.duration_sec !== null && Math.floor(Number(f.duration_sec)) > 30) return "Google Business Profile takes videos up to 30 seconds. Upload a shorter version.";
+  if (Number(f.size_bytes) > 75 * 1024 * 1024) return "Google Business Profile takes videos up to 75 MB. Upload a smaller version.";
+  if (side !== null && side < 720) return "Google Business Profile needs a video of at least 720p.";
+  return null;
+}
 
 /** Checks that the chosen files fit the platform. Returns a sentence for the person, or null. */
 export function mediaProblem(platform: StudioPlatform, kinds: MediaKind[]): string | null {

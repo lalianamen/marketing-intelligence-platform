@@ -16,6 +16,8 @@ export interface SettingHelp {
   tip?: string;
   /** Only true for Facebook and Instagram ads. */
   meta?: string;
+  /** Google Ads: replaces the lines that are different there. */
+  google?: { what?: string; up?: string; down?: string; tip?: string };
 }
 
 export const AD_HELP = {
@@ -25,6 +27,7 @@ export const AD_HELP = {
     down: tk("A smaller budget: less risk, but fewer results, and it takes longer to see whether the ad works."),
     tip: tk("Start with an amount you are ready to lose on a test, and let it run 7 days without changes: every big change makes the platform learn again."),
     meta: tk("Meta learns best with about 50 results a week. A good daily budget: the price you accept for one result × 50 ÷ 7. On some days Meta may spend up to 75% more than the daily budget, but never more than 7 daily budgets in a week."),
+    google: { tip: tk("Google takes at least $5 a day. On a good day it may spend up to twice the daily budget, but never more than 30.4 daily budgets in a month. Let the ad run 2 weeks without changes: every big change makes Google learn again.") },
   },
   dates: {
     what: tk("When the ad starts and when it stops by itself."),
@@ -43,6 +46,7 @@ export const AD_HELP = {
     up: tk("A bigger radius: more people, cheaper views, but longer trips to the customer."),
     down: tk("A smaller radius: customers are closer, but there are fewer of them and the ad may get expensive."),
     tip: tk("It only matters for a city or \"Around Los Angeles\". For a state or the whole country leave it as it is."),
+    google: { tip: tk("It works for \"Around Los Angeles\" and for a city typed with its state, like \"Glendale, CA\". For home visits choose how far you are ready to drive.") },
   },
   goal: {
     what: tk("The most important choice. The platform shows the ad to the people who are most likely to do exactly this."),
@@ -59,6 +63,7 @@ export const AD_HELP = {
     up: tk("A wider range: more people, cheaper views."),
     down: tk("A narrower range: less money goes to those who never buy, but one view costs more."),
     tip: tk("Cut off only the ages that surely do not buy. For repair at home, for example, start from 25–30: they own or rent a home."),
+    google: { down: tk("Google knows age only in groups: 18–24, 25–34, 35–44, 45–54, 55–64, 65+. Your range is widened to the nearest groups. People whose age Google does not know will not see the ad.") },
   },
   gender: {
     what: tk("Show the ad to everyone, or only to women or only to men."),
@@ -94,6 +99,7 @@ export const AD_HELP = {
     up: tk("A higher limit: more views and results, each may cost more."),
     down: tk("A lower limit: cheaper results, but fewer of them. Too low, and the ad is not shown at all."),
     tip: tk("Leave it empty for the first 1–2 weeks. When you know your real price, put a limit a little above it."),
+    google: { what: tk("The average price you want to pay for one click, or for one sign-up or purchase if that is the goal. Google tries to stay near it, but does not promise it.") },
   },
   pixel: {
     what: tk("A small code on your website that tells Meta who signed up or paid after the ad."),
@@ -115,6 +121,7 @@ export const AD_HELP = {
     up: tk("With fitting interests: more of the viewers are the right people."),
     down: tk("Fewer people see the ad, and one view usually costs more. The narrower the topic, the stronger this is."),
     tip: tk("Add 2–5 close topics, not one. If you only work in a small area, leave this empty: there are few people as it is."),
+    google: { what: tk("Show the ad to people from Google's own lists: \"looking to buy now\" (they compare and search for it these days) or \"keen on the topic\" (a lasting interest).") , tip: tk("For services choose \"looking to buy now\": these people need it soon. The lists are in English: type a word like \"heating\" or \"home\".") },
   },
   include: {
     what: tk("Show the ad only to people from a list: visitors of your site, past customers, or people similar to them."),
@@ -138,6 +145,10 @@ export const AD_HELP = {
     up: tk("\"As a hint\": more people, and often a cheaper result, because Meta looks for buyers itself."),
     down: tk("\"Exactly\": nobody outside your description sees the ad, but there are fewer people and the price is usually higher."),
     tip: tk("Not sure who your customer is? Choose \"As a hint\". The ad is only for certain people? Choose \"Exactly\"."),
+    google: {
+      what: tk("May Google go beyond the age, gender and interests you chose."),
+      up: tk("\"As a hint\": more people, and often a cheaper result, because Google looks for buyers itself."),
+    },
   },
   category: {
     what: tk("In the US, ads about loans, insurance, jobs and housing have special rules against discrimination."),
@@ -240,6 +251,24 @@ export const GOAL_HELP: Record<CampaignGoal, GoalHelp> = {
     down: tk("The price of one reaction. It hardly affects sales: those who like rarely buy."),
     fit: tk("For a new page that still looks empty."),
     need: tk("A post people want to react to: before and after, a question, a funny case."),
+  },
+};
+
+/** The same goals on Google Ads, where they work differently. */
+export const GOOGLE_GOAL_HELP: Partial<Record<CampaignGoal, GoalHelp>> = {
+  traffic: {
+    what: tk("Google shows the ad on YouTube, in Gmail and in the Google app to people who are likely to tap and open your page."),
+    up: tk("Visits to the site."),
+    down: tk("The price of one click. But many only look: a visit is not a sale yet."),
+    fit: tk("For a start and for a new site: nothing has to be set up in advance."),
+    need: tk("A page that says at once what you offer, with a phone number or a form in sight."),
+  },
+  conversions: {
+    what: tk("Google looks for people who are likely to sign up, send a request or pay. It learns from those who already did it on your site."),
+    up: tk("Sign-ups, requests and sales."),
+    down: tk("Empty visits. There are fewer clicks and each costs more, but one customer usually costs less."),
+    fit: tk("When the site already brings requests or sales every week."),
+    need: tk("Conversions set up in Google Ads (Goals → Conversions), so Google knows who became a customer. Without them the ad is not created."),
   },
 };
 

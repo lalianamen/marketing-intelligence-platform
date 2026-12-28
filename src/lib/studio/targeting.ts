@@ -146,10 +146,10 @@ export function placementMode(list: PlacementId[]): "auto" | "facebook" | "insta
 export const GOAL_SUPPORT: Record<CampaignGoal, AdPlatform[]> = {
   traffic: ["meta_ads", "tiktok_ads", "google_ads"],
   calls: ["meta_ads"],
-  awareness: ["meta_ads", "tiktok_ads", "google_ads"],
+  awareness: ["meta_ads", "tiktok_ads"],
   video_views: ["meta_ads", "tiktok_ads"],
   engagement: ["meta_ads"],
-  conversions: ["meta_ads"],
+  conversions: ["meta_ads", "google_ads"],
   messages: ["meta_ads"],
 };
 
@@ -159,7 +159,7 @@ export function targetingProblems(platform: AdPlatform, label: string, t: Target
   if (!GOAL_SUPPORT[goal].includes(platform)) out.push(`${label}: this goal is not available here. Untick it or choose another goal.`);
   if (goal === "video_views" && mediaKind !== "video") out.push(`${label}: video views need a video.`);
   if (platform === "tiktok_ads" && t.devices === "desktop") out.push(`${label}: TikTok shows ads on phones only. Choose "All devices" or "Phones only".`);
-  if (platform === "google_ads" && budgetType === "total") out.push(`${label}: Google Ads takes a daily budget here. Choose "per day".`);
+  if (platform === "google_ads" && t.ageMin < 18) out.push(`${label}: Google shows these ads by age only from 18. Set the age from 18.`);
   if (platform === "meta_ads" && t.schedule && budgetType === "daily") out.push(`${label}: Meta shows ads at chosen hours only with a budget for the whole period. Choose "for the whole period" or "All the time".`);
   return out;
 }
@@ -177,6 +177,14 @@ export function tiktokAgeGroups(min: number, max: number): string[] | null {
   if (min <= 18 && max >= AGE_MAX) return null;
   const hi = max >= AGE_MAX ? 100 : max;
   return buckets.filter(([, a, b]) => b >= min && a <= hi).map(([k]) => k);
+}
+
+/** Google knows people's age only in groups: the chosen range is widened to the nearest ones (null = everyone 18+). */
+export function googleAges(min: number, max: number): { minAge: number; maxAge?: number } | null {
+  if (min <= 18 && max >= AGE_MAX) return null;
+  const minAge = [65, 55, 45, 35, 25, 18].find((a) => a <= min) ?? 18;
+  const maxAge = max >= AGE_MAX ? undefined : [24, 34, 44, 54, 64].find((a) => a >= max);
+  return maxAge ? { minAge, maxAge } : { minAge };
 }
 
 /** Meta placement fields. Adds the feeds Meta requires for some positions (e.g. Stories need a feed). */

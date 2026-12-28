@@ -146,6 +146,8 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
   const googleAdsOn = Boolean(saved.google_ads) || cfg.google.adsEnabled;
   const ebayReady = Boolean(saved.ebay);
   const etsyReady = Boolean(saved.etsy);
+  // Google's approval is not told to us; a connected profile proves it.
+  const businessOn = Boolean((await db.query("select 1 from public.studio_accounts where platform = 'google_business' and status = 'connected' limit 1")).rows[0]);
   const merchantReady = Boolean(saved.google_merchant);
   const fromEnv = (p: PlatformKeyProvider, ready: boolean) => ready && !saved[p] ? <p className="mb-3 text-xs text-gray-500">{t("Keys currently come from the server settings. Saving keys here replaces them.")}</p> : null;
 
@@ -166,6 +168,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
           { id: "meta", label: "Facebook & Instagram", ready: metaReady },
           { id: "google", label: "YouTube", ready: googleReady },
           { id: "google-ads", label: "Google Ads", ready: googleReady && googleAdsOn },
+          { id: "google-business", label: "Google Business Profile", ready: businessOn },
           { id: "tiktok", label: "TikTok", ready: tiktokReady },
           { id: "tiktok-ads", label: t("TikTok ads"), ready: tiktokAdsReady },
           { id: "merchant", label: "Google Merchant Center", ready: googleReady && merchantReady },
@@ -280,6 +283,40 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
             <span className="text-amber-800">{t("The Google sign-in client (GOOGLE_OAUTH_CLIENT_ID / SECRET) is not in the server settings yet.")}</span>
           )}
         </div>
+      </Section>
+
+      <Section
+        t={t}
+        id="google-business"
+        title="Google Business Profile"
+        ready={businessOn}
+        minutes={t("about 10 minutes, then wait for Google’s answer")}
+        intro={t("Lets every business put photos, videos and posts on its Google Maps card, fix the profile and answer reviews from here. Google opens this only to platforms it has approved.")}
+      >
+        <Steps
+          steps={[
+            { text: <Rich text={t("Have your own Business Profile that is **verified** and at least **60 days old**, with a website in it. Google refuses younger ones.")} />, link: { href: "https://business.google.com/locations", label: "Google Business Profile" } },
+            {
+              text: <Rich text={t("Find the **project number** of the platform’s Google Cloud project: open the link, check the project name at the top, copy the number.")} />,
+              link: { href: "https://console.cloud.google.com/iam-admin/settings", label: t("Google Cloud → Settings") },
+            },
+            {
+              text: <Rich text={t("Open the form, choose **Application for Basic API Access** and send it from the Google account that owns or manages the profile.")} />,
+              link: { href: "https://support.google.com/business/contact/api_default", label: t("Request form") },
+              copy: [{ label: t("Text for “how will you use the API”"), value: `Marketing Intelligence (${site}) is a marketing dashboard for small businesses. Each business owner signs in with Google (OAuth) and connects the Business Profile they manage. On the owner's request the platform publishes their photos, videos and posts, updates the description, phone, website and hours, shows reviews and publishes the owner's replies, and shows daily performance numbers (views, calls, website clicks). Data is used only inside the owner's own account. Privacy policy: ${site}/privacy.` }],
+            },
+            { text: <Rich text={t("When Google’s approval email arrives, open each link and press **Enable**.")} />, link: { href: "https://console.cloud.google.com/apis/library/mybusinessaccountmanagement.googleapis.com", label: "Account Management API" } },
+            { text: <Rich text={t("Press **Enable** here too.")} />, link: { href: "https://console.cloud.google.com/apis/library/mybusinessbusinessinformation.googleapis.com", label: "Business Information API" } },
+            { text: <Rich text={t("Press **Enable** here too.")} />, link: { href: "https://console.cloud.google.com/apis/library/businessprofileperformance.googleapis.com", label: "Business Profile Performance API" } },
+            { text: <Rich text={t("Press **Enable** here too.")} />, link: { href: "https://console.cloud.google.com/apis/library/mybusiness.googleapis.com", label: "Google My Business API" } },
+            {
+              text: <Rich text={t("Open **Data Access** → **Add or remove scopes**, paste this scope into “Manually add scopes”, press Add to table, Update, then Save.")} />,
+              link: { href: "https://console.cloud.google.com/auth/scopes", label: t("Google Auth Platform → Data Access") },
+              copy: [{ label: t("Scope"), value: "https://www.googleapis.com/auth/business.manage" }],
+            },
+            { text: <Rich text={t("Done. Open **Media library** → **Connectors** → **Google Business Profile** and press Connect.")} /> },
+          ]}
+        />
       </Section>
 
       <Section

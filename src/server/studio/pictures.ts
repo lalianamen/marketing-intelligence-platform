@@ -10,6 +10,11 @@ const MAX_WIDTH = 1440;
 const MAX_BYTES = 8 * 1000 * 1000;
 const WHITE = { r: 255, g: 255, b: 255 };
 
+/** Google Business Profile takes JPG and PNG, 10 KB – 5 MB. Nothing is cut off and no margins are added. */
+export async function forGoogleBusiness(input: Buffer): Promise<Buffer> {
+  return sharp(input).rotate().resize(2048, 2048, { fit: "inside", withoutEnlargement: true }).flatten({ background: WHITE }).toColorspace("srgb").jpeg({ quality: 88 }).toBuffer();
+}
+
 export async function forInstagram(input: Buffer): Promise<Buffer> {
   const meta = await sharp(input).metadata();
   const turned = (meta.orientation ?? 1) >= 5; // a phone photo stored on its side

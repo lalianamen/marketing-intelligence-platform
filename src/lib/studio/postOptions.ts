@@ -24,7 +24,34 @@ export interface PostOptions {
   allowComments?: boolean;
   allowDuet?: boolean;
   allowStitch?: boolean;
+  /** Google Business Profile: a photo goes to the gallery, into a post, or both (a video: gallery only). */
+  googleWhere?: "both" | "post" | "gallery";
+  googleCategory?: GoogleCategory;
+  googleButton?: GoogleButton;
+  /** Where the post's button leads (not needed for "Call"). */
+  googleLink?: string;
 }
+
+export const GOOGLE_CATEGORIES = {
+  ADDITIONAL: tk("Other"),
+  AT_WORK: tk("At work"),
+  TEAMS: tk("Team"),
+  PRODUCT: tk("Products"),
+  EXTERIOR: tk("Outside"),
+  INTERIOR: tk("Inside"),
+} as const;
+export type GoogleCategory = keyof typeof GOOGLE_CATEGORIES;
+
+export const GOOGLE_BUTTONS = {
+  NONE: tk("No button"),
+  CALL: tk("Call"),
+  LEARN_MORE: tk("Learn more"),
+  BOOK: tk("Book now"),
+  ORDER: tk("Order online"),
+  SHOP: tk("Shop now"),
+  SIGN_UP: tk("Sign up"),
+} as const;
+export type GoogleButton = keyof typeof GOOGLE_BUTTONS;
 
 export const YOUTUBE_CATEGORIES: [string, string][] = [
   ["22", tk("People & Blogs")],
@@ -50,6 +77,7 @@ export const TIKTOK_PRIVACY: [NonNullable<PostOptions["tiktokPrivacy"]>, string]
 export function optionFields(p: StudioPlatform): (keyof PostOptions)[] {
   if (p === "youtube") return ["title", "caption", "privacy", "playlist", "tags", "category", "madeForKids"];
   if (p === "tiktok") return ["caption", "tiktokPrivacy", "allowComments", "allowDuet", "allowStitch"];
+  if (p === "google_business") return ["caption", "googleWhere", "googleCategory", "googleButton", "googleLink"];
   return ["caption"];
 }
 
@@ -72,6 +100,11 @@ export function cleanOptions(p: StudioPlatform, raw: Record<string, unknown>): P
   if (fields.has("category") && YOUTUBE_CATEGORIES.some(([id]) => id === raw.category)) o.category = String(raw.category);
   if (fields.has("madeForKids") && raw.madeForKids !== undefined) o.madeForKids = bool(raw.madeForKids);
   if (fields.has("tiktokPrivacy") && TIKTOK_PRIVACY.some(([v]) => v === raw.tiktokPrivacy)) o.tiktokPrivacy = raw.tiktokPrivacy as PostOptions["tiktokPrivacy"];
+  if (fields.has("googleWhere") && ["both", "post", "gallery"].includes(String(raw.googleWhere))) o.googleWhere = raw.googleWhere as PostOptions["googleWhere"];
+  if (fields.has("googleCategory") && Object.hasOwn(GOOGLE_CATEGORIES, String(raw.googleCategory))) o.googleCategory = raw.googleCategory as GoogleCategory;
+  if (fields.has("googleButton") && Object.hasOwn(GOOGLE_BUTTONS, String(raw.googleButton))) o.googleButton = raw.googleButton as GoogleButton;
+  const link = str(raw.googleLink, 1000);
+  if (fields.has("googleLink") && link) o.googleLink = /^https?:\/\//i.test(link) ? link : `https://${link}`;
   // Checkboxes: present in the form = on. A hidden "_seen" marks that the gear's form was sent.
   for (const k of ["allowComments", "allowDuet", "allowStitch"] as const) {
     if (fields.has(k) && (raw[k] !== undefined || raw._seen)) o[k] = bool(raw[k]);

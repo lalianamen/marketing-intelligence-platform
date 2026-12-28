@@ -308,9 +308,9 @@ describe("Ad Studio: YouTube and Google Ads", () => {
     const ops = demandGenOperations(gJob(), { logo: "TE9HTw==" }) as Record<string, { create: Record<string, unknown> }>[];
     expect(ops[0]!.campaignBudgetOperation!.create).toMatchObject({ amountMicros: "25000000", explicitlyShared: false });
     expect(ops[1]!.campaignOperation!.create).toMatchObject({ status: "PAUSED", advertisingChannelType: "DEMAND_GEN", containsEuPoliticalAdvertising: "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING" });
-    expect(ops[3]!.adGroupCriterionOperation!.create).toMatchObject({ location: { geoTargetConstant: "geoTargetConstants/1013962" } });
-    expect(ops[5]!.assetOperation!.create).toMatchObject({ youtubeVideoAsset: { youtubeVideoId: "yt123" } });
-    expect(ops[6]!.adGroupAdOperation!.create).toMatchObject({ ad: { finalUrls: ["https://coolair.example/"], demandGenVideoResponsiveAd: { businessName: { text: "Cool Air HVAC" }, headlines: [{ text: "Same-day AC repair" }] } } });
+    expect(ops.find((o) => o.campaignCriterionOperation)!.campaignCriterionOperation!.create).toMatchObject({ location: { geoTargetConstant: "geoTargetConstants/1013962" } });
+    expect(ops.some((o) => (o.assetOperation?.create.youtubeVideoAsset as { youtubeVideoId?: string } | undefined)?.youtubeVideoId === "yt123")).toBe(true);
+    expect(ops.at(-1)!.adGroupAdOperation!.create).toMatchObject({ ad: { finalUrls: ["https://coolair.example/"], demandGenVideoResponsiveAd: { businessName: { text: "Cool Air HVAC" }, headlines: [{ text: "Same-day AC repair" }] } } });
   });
 
   it("explains what is missing instead of failing at Google", async () => {

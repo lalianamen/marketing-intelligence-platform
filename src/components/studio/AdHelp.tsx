@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Hint } from "@/components/Hint";
 import { useT } from "@/components/I18nProvider";
-import { AD_HELP, GOAL_HELP, type AdHelpId, type SettingHelp } from "@/lib/help/adForm";
+import { AD_HELP, GOAL_HELP, GOOGLE_GOAL_HELP, type AdHelpId, type SettingHelp } from "@/lib/help/adForm";
 import { fmtMoney } from "@/lib/format";
 import { adOutcome, type OutcomeLine } from "@/lib/studio/adOutcome";
 import { AGE_MAX } from "@/lib/studio/targeting";
@@ -13,8 +13,13 @@ import type { CampaignGoal } from "@/lib/studio/platforms";
 // The explanations of the ad form: the "?" next to a setting, the box under the chosen goal and
 // the live summary of what the settings lead to.
 
-function HelpBody({ help: h, meta }: { help: SettingHelp; meta: boolean }) {
+/** Inside a Google Ads form the explanations speak about Google. */
+export const GoogleForm = createContext(false);
+
+function HelpBody({ help, meta }: { help: SettingHelp; meta: boolean }) {
   const t = useT();
+  const google = useContext(GoogleForm);
+  const h: SettingHelp = google ? { ...help, ...help.google } : help;
   return (
     <span className="block space-y-2">
       <span className="block">{t(h.what)}</span>
@@ -48,7 +53,8 @@ export function FieldName({ help, htmlFor, meta, note, children }: { help: AdHel
  */
 export function GoalExplain({ goal, id }: { goal: CampaignGoal; id: string }) {
   const t = useT();
-  const h = GOAL_HELP[goal];
+  const google = useContext(GoogleForm);
+  const h = (google ? GOOGLE_GOAL_HELP[goal] : undefined) ?? GOAL_HELP[goal];
   const more = "hidden sm:block group-has-[:checked]/goal:block";
   return (
     <span id={id} className="block space-y-1 text-sm text-gray-700" data-testid="goal-explain">
@@ -67,6 +73,7 @@ const MARK = { info: "•", good: "✓", warn: "!" } as const;
 /** Follows the form of one variant and says what its settings lead to. */
 export function AdOutcome({ account, variant, meta, currency }: { account: string; variant: number; meta: boolean; currency: string | null }) {
   const t = useT();
+  const google = useContext(GoogleForm);
   const box = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState<OutcomeLine[]>([]);
   useEffect(() => {
@@ -80,6 +87,8 @@ export function AdOutcome({ account, variant, meta, currency }: { account: strin
       const num = (k: string) => Number(get(k).replace(",", ".")) || 0;
       setLines(adOutcome({
         meta,
+        google,
+        currency,
         goal: get("goal"),
         budget: num("budget"),
         budgetType: get("budget_type") === "total" ? "total" : "daily",
@@ -106,7 +115,7 @@ export function AdOutcome({ account, variant, meta, currency }: { account: strin
       root.removeEventListener("input", read);
       seen.disconnect();
     };
-  }, [account, variant, meta]);
+  }, [account, variant, meta, google, currency]);
   const fill = (l: OutcomeLine) =>
     t(l.text, {
       ...l.vars,

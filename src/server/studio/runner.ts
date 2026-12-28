@@ -105,6 +105,9 @@ async function runOneTarget(db: Queryable, cfg: ServerConfig): Promise<boolean> 
     // Links to the company's own website get the post's tag, so its visits and sales can be counted.
     const site = (await db.query<{ website: string | null }>(`select website from public.companies where id = $1`, [t.company_id])).rows[0]?.website;
     const text = tagCaption(options.caption ?? post.caption, siteHost(site), account.platform, t.id, { src: await hasAppDatabase(db, t.company_id), max: PLATFORMS[account.platform].maxCaption });
+    // The button of a Google Business Profile post: a link to the own site gets the same tag.
+    const button = options.googleLink && siteHost(options.googleLink) === siteHost(site) ? tagUrl(options.googleLink, account.platform, t.id, { paid: false, src: await hasAppDatabase(db, t.company_id) }) : null;
+    if (button) options.googleLink = button;
     const res: StepResult = await publishStep(cfg, {
       account,
       media,
@@ -117,7 +120,7 @@ async function runOneTarget(db: Queryable, cfg: ServerConfig): Promise<boolean> 
     if (res.done) {
       await db.query(
         `update public.studio_post_targets set status = 'published', state = $2, external_id = $3, external_url = $4, error = null, lease_until = null, published_at = now() where id = $1`,
-        [t.id, JSON.stringify({ ...(res.state ?? t.state ?? {}), tracked: text.tracked }), res.externalId.slice(0, 200) || null, res.url?.slice(0, 500) ?? null],
+        [t.id, JSON.stringify({ ...(res.state ?? t.state ?? {}), tracked: text.tracked || Boolean(button && res.state?.post) }), res.externalId.slice(0, 200) || null, res.url?.slice(0, 500) ?? null],
       );
     } else {
       // Waiting for the platform (video processing): not an attempt that failed.
