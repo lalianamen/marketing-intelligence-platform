@@ -606,6 +606,45 @@ export async function loadPersonTimeline(secret: AppDbSecret, key: string, facto
   );
 }
 
+/**
+ * People who first came through one of our tagged links (src = "fb-1a2b3c4d"): how many signed up,
+ * how many paid, and all the money they have paid since, renewals included. Each person belongs to
+ * the first tag they came with, so nobody is counted for two files. Testers and test payments are out.
+ */
+export async function loadTaggedResults(secret: AppDbSecret, keys: string[], factory?: ClientFactory): Promise<{ currency: string | null; byTag: Record<string, { visits: null; leads: number; sales: number; revenue: number }> }> {
+  const rows = await withAppDb(
+    secret,
+    async (c) =>
+      (
+        await c.query<{ tag: string; leads: string; sales: string; revenue: string | null; currency: string | null }>(
+          `with idmap as (select device_id, min(person_id::text) as person_id from ${SCHEMA}.identities group by device_id),
+           ev as (
+             select coalesce(e.person_id::text, i.person_id, 'd:' || e.device_id) as who, e.at, e.event, e.src,
+                    case when e.event = 'purchase' and coalesce(e.livemode, true) then e.amount end as amount, e.currency
+               from ${SCHEMA}.events e left join idmap i on i.device_id = e.device_id
+              where e.person_id is not null or e.device_id is not null
+           ),
+           tagged as (
+             select who, min(at) as since, (array_agg(src order by at))[1] as tag
+               from ev where src ~ '^[a-z]{2,4}-[0-9a-f]{8}$' and right(src, 8) = any($1::text[]) group by who
+           )
+           select t.tag, count(distinct ev.who) filter (where ev.event = any($2::text[])) as leads,
+                  count(distinct ev.who) filter (where ev.amount > 0) as sales, sum(ev.amount)::text as revenue,
+                  max(ev.currency) filter (where ev.amount > 0) as currency
+             from tagged t join ev on ev.who = t.who and ev.at >= t.since
+            where t.who not in (select person_id::text from ${SCHEMA}.people where is_tester)
+            group by t.tag`,
+          [keys, SIGNUP_EVENTS],
+        )
+      ).rows,
+    factory,
+  );
+  return {
+    currency: rows.find((r) => r.currency)?.currency?.toUpperCase() ?? null,
+    byTag: Object.fromEntries(rows.map((r) => [r.tag, { visits: null, leads: Number(r.leads), sales: Number(r.sales), revenue: Number(r.revenue ?? 0) }])),
+  };
+}
+
 /** Path without query or fragment (no personal data in links), max 120 characters. */
 export function cleanPath(path: string): string {
   return (path.split(/[?#]/)[0] || "/").slice(0, 120);

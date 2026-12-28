@@ -14,7 +14,7 @@ export function metaApp(cfg: ServerConfig): MetaApp {
   return { appId: cfg.meta.appId, appSecret: cfg.meta.appSecret, apiVersion: cfg.meta.apiVersion, redirectUri: cfg.meta.redirectUri };
 }
 
-function adsCfg(cfg: ServerConfig): GoogleAdsCfg {
+export function googleAdsCfg(cfg: ServerConfig): GoogleAdsCfg {
   if (!cfg.google.adsEnabled) throw new StudioError("not_configured", "Google Ads is not switched on for this server yet");
   return { apiVersion: cfg.google.adsApiVersion, developerToken: cfg.google.adsDeveloperToken, loginCustomerId: cfg.google.adsLoginCustomerId };
 }
@@ -44,7 +44,7 @@ export function campaignStep(cfg: ServerConfig, job: CampaignJob): Promise<StepR
     case "tiktok_ads":
       return buildTikTokCampaign(job);
     case "google_ads":
-      return buildGoogleCampaign(adsCfg(cfg), job);
+      return buildGoogleCampaign(googleAdsCfg(cfg), job);
     default:
       throw new StudioError("invalid", "this account is for posts, not for ads");
   }
@@ -57,7 +57,7 @@ export function switchCampaign(cfg: ServerConfig, sw: CampaignSwitch): Promise<v
     case "tiktok_ads":
       return switchTikTokCampaign(sw);
     case "google_ads":
-      return switchGoogleCampaign(adsCfg(cfg), sw);
+      return switchGoogleCampaign(googleAdsCfg(cfg), sw);
     default:
       throw new StudioError("invalid", "not an ad account");
   }

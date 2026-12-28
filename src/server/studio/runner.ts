@@ -6,10 +6,13 @@ import { loadConfigWithKeys } from "../platformKeys";
 import { redact } from "../crypto";
 import type { CampaignGoal } from "../../lib/studio/platforms";
 import { adOptionsFromStored } from "../../lib/studio/adOptions";
+import { siteHost, tagCaption, tagUrl } from "../../lib/studio/fileResults";
+import { PLATFORMS } from "../../lib/studio/platforms";
 import { cleanOptions } from "../../lib/studio/postOptions";
 import { targetingFromStored, type BudgetType, type Targeting } from "../../lib/studio/targeting";
 import { markAccountExpired, usableAccount } from "./accounts";
 import { fileLink } from "./fileLink";
+import { hasAppDatabase } from "./fileResults";
 import { StudioError } from "./http";
 import { campaignStep, publishStep, switchCampaign } from "./platformCalls";
 import { download } from "./storage";
@@ -99,10 +102,13 @@ async function runOneTarget(db: Queryable, cfg: ServerConfig): Promise<boolean> 
     if (media.length !== post.media_ids.length) throw new StudioError("invalid", "a file of this post was removed from the library");
     const account = await usableAccount(db, cfg, t.company_id, t.account_id);
     const options = cleanOptions(account.platform, (t.options ?? {}) as Record<string, unknown>);
+    // Links to the company's own website get the post's tag, so its visits and sales can be counted.
+    const site = (await db.query<{ website: string | null }>(`select website from public.companies where id = $1`, [t.company_id])).rows[0]?.website;
+    const text = tagCaption(options.caption ?? post.caption, siteHost(site), account.platform, t.id, { src: await hasAppDatabase(db, t.company_id), max: PLATFORMS[account.platform].maxCaption });
     const res: StepResult = await publishStep(cfg, {
       account,
       media,
-      caption: options.caption ?? post.caption,
+      caption: text.text,
       title: options.title ?? post.title,
       options,
       state: t.state ?? {},
@@ -111,7 +117,7 @@ async function runOneTarget(db: Queryable, cfg: ServerConfig): Promise<boolean> 
     if (res.done) {
       await db.query(
         `update public.studio_post_targets set status = 'published', state = $2, external_id = $3, external_url = $4, error = null, lease_until = null, published_at = now() where id = $1`,
-        [t.id, JSON.stringify(res.state ?? t.state ?? {}), res.externalId.slice(0, 200) || null, res.url?.slice(0, 500) ?? null],
+        [t.id, JSON.stringify({ ...(res.state ?? t.state ?? {}), tracked: text.tracked }), res.externalId.slice(0, 200) || null, res.url?.slice(0, 500) ?? null],
       );
     } else {
       // Waiting for the platform (video processing): not an attempt that failed.
@@ -184,6 +190,10 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
     );
     const company = (await db.query<{ name: string }>(`select name from public.companies where id = $1`, [c.company_id])).rows[0];
     const account = await usableAccount(db, cfg, c.company_id, c.account_id);
+    // The ad's tag in its link: by it a visit or a sale finds this ad and its file.
+    const src = await hasAppDatabase(db, c.company_id);
+    const opensSite = c.goal !== "calls" && c.goal !== "messages";
+    const tagged = c.link_url && opensSite ? tagUrl(c.link_url, account.platform, c.id, { paid: true, src }) : null;
     const res = await campaignStep(cfg, {
       account,
       campaign: {
@@ -193,7 +203,9 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
         businessName: company?.name ?? c.name,
         headline: c.headline,
         primaryText: c.primary_text,
-        linkUrl: c.link_url,
+        // Meta takes the tags in a field of their own and fills in Facebook or Instagram itself.
+        linkUrl: account.platform === "meta_ads" ? c.link_url : (tagged ?? c.link_url),
+        srcTag: src,
         phone: c.phone,
         dailyBudget: Number(c.daily_budget),
         currency: c.currency ?? (typeof account.details.currency === "string" ? account.details.currency : null),
@@ -212,7 +224,7 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
     if (res.done) {
       await db.query(
         `update public.studio_campaigns set status = 'paused', state = $2 || jsonb_build_object('external_id', $3::text, 'url', $4::text), error = null, lease_until = null, updated_at = now() where id = $1`,
-        [c.id, JSON.stringify(res.state ?? c.state ?? {}), res.externalId, res.url ?? null],
+        [c.id, JSON.stringify({ ...(res.state ?? c.state ?? {}), tracked: Boolean(tagged) }), res.externalId, res.url ?? null],
       );
     } else {
       await db.query(

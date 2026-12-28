@@ -60,6 +60,8 @@ export interface CampaignJob {
     headline: string;
     primaryText: string;
     linkUrl: string | null;
+    /** The company's own app stores ?src=, so Meta links carry the ad's tag there too. */
+    srcTag?: boolean;
     phone: string | null;
     dailyBudget: number;
     currency: string | null;
