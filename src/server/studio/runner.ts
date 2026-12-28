@@ -1,4 +1,5 @@
 import "server-only";
+import { publishedOnYouTube, youtubeWait } from "./youtubeVideo";
 import type { Queryable } from "../db";
 import { getPool } from "../db";
 import { type ServerConfig } from "../config";
@@ -185,14 +186,20 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
     const media = await loadStudioMedia(db, cfg, c.company_id, c.media_ids);
     if (media.length !== c.media_ids.length) throw new StudioError("invalid", "a file of this campaign was removed from the library");
     const logo = c.logo_media_id ? ((await loadStudioMedia(db, cfg, c.company_id, [c.logo_media_id]))[0] ?? null) : null;
-    const yt = await db.query<{ media_id: string; external_id: string }>(
-      `select distinct on (m) m as media_id, t.external_id
-         from public.studio_post_targets t join public.studio_posts p on p.id = t.post_id join public.studio_accounts a on a.id = t.account_id
-        cross join unnest(p.media_ids) m
-        where t.company_id = $1 and a.platform = 'youtube' and t.status = 'published' and t.external_id is not null and m = any($2::uuid[])
-        order by m, t.published_at desc`,
-      [c.company_id, c.media_ids],
-    );
+    const video = media.find((m) => m.kind === "video");
+    const platform = (await db.query<{ platform: string }>(`select platform from public.studio_accounts where id = $1`, [c.account_id])).rows[0]?.platform;
+    // Asked before "is it published", so a video that lands between the two questions is not missed.
+    const wait = video && platform === "google_ads" ? await youtubeWait(db, c.company_id, video.id) : null;
+    const youtubeIds = await publishedOnYouTube(db, c.company_id, c.media_ids);
+    if (video && wait !== null && !youtubeIds[video.id]) {
+      // Published and advertised in one go: the ad is built once the video is on the channel.
+      await db.query(
+        `update public.studio_campaigns set state = state || '{"waiting":"youtube"}', next_attempt_at = now() + make_interval(secs => $2), lease_until = null, attempts = greatest(0, attempts - 1) where id = $1`,
+        [c.id, wait],
+      );
+      return true;
+    }
+    delete c.state?.waiting;
     const company = (await db.query<{ name: string }>(`select name from public.companies where id = $1`, [c.company_id])).rows[0];
     const account = await usableAccount(db, cfg, c.company_id, c.account_id);
     // The ad's tag in its link: by it a visit or a sale finds this ad and its file.
@@ -224,7 +231,7 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
       },
       media,
       logo,
-      youtubeIds: Object.fromEntries(yt.rows.map((r) => [r.media_id, r.external_id])),
+      youtubeIds,
       state: c.state ?? {},
       readFile: readStudioFile,
     });

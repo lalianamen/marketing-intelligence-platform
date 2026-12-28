@@ -70,7 +70,7 @@ export const PLATFORMS: Record<StudioPlatform, PlatformInfo> = {
     provider: "google",
     accepts: { images: { min: 1, max: 1 }, video: true, mixed: false },
     maxCaption: 90,
-    note: "Demand Gen campaign. A video must be on your YouTube channel first (publish it from Ad Studio). Needs a square logo.",
+    note: "Shows your picture or video as an ad on YouTube, in Gmail and in Discover (the feed of articles and videos in the Google app on a phone). A video goes to your YouTube channel first: tick YouTube too. Needs a square logo.",
   },
 };
 

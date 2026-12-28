@@ -11,7 +11,7 @@ import type { PaymentInfo } from "@/lib/studio/payment";
 import type { MetaChoices } from "@/server/studio/meta";
 import { audienceSize, interestSearch, loadMetaChoices, paymentInfo, type AudienceSize } from "@/server/studio/metaForm";
 import { optionsFromForm, optName, variantIndexes, vName, type AdDefaults } from "@/lib/studio/placeForm";
-import { checkCampaign, checkPost, insertCampaign, insertPost, PlaceError, uuids, type CampaignPlan, type PlaceContext, type PostPlan } from "@/server/studio/place";
+import { checkCampaign, checkGoogleVideo, checkPost, insertCampaign, insertPost, PlaceError, uuids, type CampaignPlan, type PlaceContext, type PostPlan } from "@/server/studio/place";
 import { objectInfo, removeObjects, signedUploadUrl } from "@/server/studio/storage";
 import { listStudioAccounts, markAccountExpired, saveAccountDefaults, usableAccount } from "@/server/studio/accounts";
 import { mediaKind, mediaShape } from "@/lib/studio/mediaFilter";
@@ -166,6 +166,7 @@ export async function placeMediaAction(form: FormData): Promise<void> {
         }
       }
     }
+    if (campaigns.some((c) => c.account.platform === "google_ads")) await checkGoogleVideo(db, pc, mediaId, post);
     if (post) await insertPost(db, pc, post);
     for (const c of campaigns) await insertCampaign(db, pc, c);
     for (const d of adDefaults) await saveAccountDefaults(db, ctx.company.id, d.accountId, "ad", d.value as unknown as Record<string, unknown>);

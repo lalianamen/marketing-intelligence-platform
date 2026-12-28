@@ -88,6 +88,7 @@ export async function Placements({ posts, campaigns, manage, tz, back, company }
             {placeLine(c, t)} · {t("from")} {fmtDateTime(c.start_at, tz)}
             {c.end_at ? ` ${t("to")} ${fmtDateTime(c.end_at, tz)}` : `, ${t("no end date")}`}
           </p>
+          {c.waits_video && <p className="text-gray-600">{t("Waits until the video is on your YouTube channel. Then the ad is built by itself.")}</p>}
           {c.error && <p className="text-red-700">{t(c.error)}</p>}
           {manage && hasPaymentCheck(c.platform) && c.account_status === "connected" && ["creating", "paused", "active"].includes(c.status) && (
             <PaymentCheck account={c.account_id} platform={c.platform} externalId={c.account_external_id} name={c.account_name} onlyProblems />

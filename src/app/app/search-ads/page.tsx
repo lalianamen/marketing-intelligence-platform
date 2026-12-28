@@ -43,6 +43,7 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold">{t("Google Search ads")}</h1>
         <p className="text-sm text-gray-600">{t("Your ad appears when a person types what you do into Google. No pictures or videos needed: only words, texts and a budget.")}</p>
+        <p className="text-sm text-gray-600" data-testid="to-video-ads"><Rich text={t("Have a video or a picture? That is another kind of ad: people who are not looking for you yet see it on YouTube. It starts from the file: [Media library](/app/studio) → Place → “Google Ads”.")} /></p>
       </div>
       <PageHelp id="search_ads" t={t} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
