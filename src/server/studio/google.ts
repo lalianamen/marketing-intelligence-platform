@@ -432,6 +432,21 @@ export async function searchGoogleInterests(f: FetchLike, cfg: GoogleAdsCfg, acc
     .map((u) => ({ id: String(u.userInterestId), name: String(u.name ?? ""), path: u.taxonomyType === "IN_MARKET" ? tk("looking to buy now") : tk("keen on the topic") }));
 }
 
+/** One typed place ("Nevada", "90028", "Fresno, CA") as Google's own geoTargetConstants/… name. */
+export async function googlePlace(f: FetchLike, cfg: GoogleAdsCfg, token: string, cid: string, q: string, login?: string | null): Promise<string> {
+  const r = await requestJson(
+    f,
+    `https://googleads.googleapis.com/${cfg.apiVersion}/geoTargetConstants:suggest`,
+    { method: "POST", headers: adsHeaders(cfg, token, cid, login), json: { locale: "en", ...(/^\d{5}$/.test(q) ? { countryCode: "US" } : {}), locationNames: { names: [q] } } },
+    googleStudioError,
+  );
+  const hit = ((r.geoTargetConstantSuggestions as { geoTargetConstant?: { resourceName?: string; status?: string } }[] | undefined) ?? [])
+    .map((x) => x.geoTargetConstant)
+    .find((g) => g?.resourceName && (g.status ?? "ENABLED") === "ENABLED")?.resourceName;
+  if (!hit) throw new StudioError("invalid", `google ads did not find the place "${q}"`);
+  return hit;
+}
+
 /** Looks up typed places (Google's own place suggestions) and language constants. */
 export async function googleTargetIds(f: FetchLike, cfg: GoogleAdsCfg, token: string, cid: string, t: Targeting, login?: string | null): Promise<GoogleTargetIds> {
   const places: string[] = [];
@@ -445,18 +460,7 @@ export async function googleTargetIds(f: FetchLike, cfg: GoogleAdsCfg, token: st
         circles.push({ ...city, miles: t.radiusMiles });
         continue;
       }
-      const r = await requestJson(
-        f,
-        `https://googleads.googleapis.com/${cfg.apiVersion}/geoTargetConstants:suggest`,
-        { method: "POST", headers: adsHeaders(cfg, token, cid, login), json: { locale: "en", ...(/^\d{5}$/.test(p.q) ? { countryCode: "US" } : {}), locationNames: { names: [p.q] } } },
-        googleStudioError,
-      );
-      const list = ((r.geoTargetConstantSuggestions as { geoTargetConstant?: { resourceName?: string; status?: string } }[] | undefined) ?? [])
-        .map((x) => x.geoTargetConstant)
-        .filter((g) => g?.resourceName && (g.status ?? "ENABLED") === "ENABLED");
-      const hit = list[0]?.resourceName;
-      if (!hit) throw new StudioError("invalid", `google ads did not find the place "${p.q}"`);
-      places.push(hit);
+      places.push(await googlePlace(f, cfg, token, cid, p.q, login));
     }
   }
   const languages: string[] = [];

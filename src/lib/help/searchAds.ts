@@ -79,6 +79,63 @@ export const SEARCH_HELP = {
     what: tk("Short lines under the ad, for example “Licensed and Insured”. They make it larger at no extra cost."),
     tip: tk("Up to 25 characters each. Write only what is true. It can be left empty."),
   },
+  ages: {
+    what: tk("Which ages see the ad. Google knows age only in these groups."),
+    up: tk("All groups: the most searches."),
+    down: tk("Fewer groups: fewer views, and a click may cost more."),
+    tip: tk("Untick only the ages that surely do not buy. Ads about housing, jobs and loans in the US may not choose by age, gender or ZIP code."),
+  },
+  gender: {
+    what: tk("Show the ad to everyone, or only to women or only to men."),
+    down: tk("One gender: about half of the searches are lost."),
+    tip: tk("Leave Everyone: a person who types your words already needs the service."),
+  },
+  income: {
+    what: tk("Household income compared with other homes. Google guesses it mostly from the area where the person lives."),
+    up: tk("All groups: the most searches."),
+    down: tk("Fewer groups: fewer views, and a click may cost more."),
+    tip: tk("Useful for expensive services. For ordinary repair and courses leave all."),
+  },
+  unknown: {
+    what: tk("Google does not know the age, gender or income of many people. This is about them."),
+    up: tk("Ticked: you do not lose customers whom Google simply does not know."),
+    down: tk("Unticked: only people about whom Google is sure, and there are far fewer of them."),
+    tip: tk("Leave it ticked. Google itself advises this too."),
+  },
+  devices: {
+    what: tk("Show the ad on phones, on computers or everywhere."),
+    up: tk("All devices: the most searches. For calls, phones matter most."),
+    down: tk("One kind of device: part of the customers never sees the ad."),
+    tip: tk("Leave All devices. Choose computers only when your site works badly on a phone."),
+  },
+  exclude: {
+    what: tk("Cities, ZIP codes or states where the ad is not shown, even if they are inside your place."),
+    up: tk("No money goes to places you do not serve."),
+    tip: tk("For example, the state is California, but not “Fresno, CA”. One per line."),
+  },
+  fromAfar: {
+    what: tk("Who counts as “in this place”: only people who are there, or also those who search for it from elsewhere."),
+    up: tk("“Also from elsewhere”: you catch those who are moving or looking for a relative."),
+    down: tk("Some clicks come from people who are far away."),
+    tip: tk("For repair and visits choose only people who are there."),
+  },
+  interests: {
+    what: tk("Show the ad only to people from Google's own lists, for example those who are choosing a course these days."),
+    down: tk("In search this cuts off most people, and a click may cost more."),
+    tip: tk("Better leave it empty: the words already find those who need you."),
+  },
+  partners: {
+    what: tk("Google also shows ads in the search of its partner sites."),
+    up: tk("More views, and a click there is often cheaper."),
+    down: tk("Visitors from there buy less often."),
+    tip: tk("Leave it off at first. Turn it on when the ad works and you want more."),
+  },
+  resultPrice: {
+    what: tk("The average price of one sign-up or sale you want to pay. Google tries to stay near it, but does not promise it."),
+    up: tk("A higher price: more views and results."),
+    down: tk("Too low: the ad is hardly shown."),
+    tip: tk("Leave it empty for the first weeks, until you know your real price."),
+  },
 } satisfies Record<string, SettingHelp>;
 export type SearchHelpId = keyof typeof SEARCH_HELP;
 

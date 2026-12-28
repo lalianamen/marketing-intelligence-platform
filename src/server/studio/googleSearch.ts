@@ -1,15 +1,19 @@
+import type { OwnPrice } from "../../lib/studio/clickPrice";
 import type { SearchPlan } from "../../lib/studio/searchAds";
+import { excludedPeople, fineOf } from "../../lib/studio/searchFine";
 import { AREAS } from "../../lib/studio/platforms";
 import { googleSchedule } from "../../lib/studio/targeting";
-import { adsHeaders, adsIds, adsSearch, checkAdsAccount, googleStudioError, googleTargetIds, micros, type GoogleAdsCfg, type GoogleDates, type GoogleTargetIds } from "./google";
+import { adsHeaders, adsIds, adsSearch, checkAdsAccount, googlePlace, googleStudioError, googleTargetIds, micros, type GoogleAdsCfg, type GoogleDates, type GoogleTargetIds } from "./google";
 import { requestJson, StudioError, type FetchLike } from "./http";
 import type { CampaignJob, StepResult } from "./types";
 
 // Google Search ads: one atomic mutate (budget, campaign PAUSED, place, hours, stop words, call button,
 // short advantages, and per group its keywords and one responsive search ad). All or nothing.
-// Only Google's own search: the partner sites, the Display network and AI Max stay off, so money goes
-// only to the words the person checked. No language criterion: Google refuses it on search campaigns
+// The Display network and AI Max stay off (partner sites too, unless ticked), so money goes only to the
+// words the person checked. No language criterion: Google refuses it on search campaigns
 // from January 2027; the language of the words does the job.
+
+const SCREENS_OFF = { all: [], mobile: ["DESKTOP"], desktop: ["MOBILE", "TABLET"] } as const;
 
 /** The two-letter country and the number as Google wants them. */
 export function callNumber(phone: string): { countryCode: string; phoneNumber: string } {
@@ -18,7 +22,7 @@ export function callNumber(phone: string): { countryCode: string; phoneNumber: s
   throw new StudioError("invalid", "google ads: the call button works with US phone numbers for now, e.g. +1 213 555 0100");
 }
 
-export function searchOperations(job: CampaignJob, plan: SearchPlan, ids: GoogleTargetIds, dates: GoogleDates): unknown[] {
+export function searchOperations(job: CampaignJob, plan: SearchPlan, ids: GoogleTargetIds & { exclude?: string[] }, dates: GoogleDates): unknown[] {
   const { cid } = adsIds(job.account.external_id);
   const c = job.campaign;
   // Temporary numbers must differ across the whole request, whatever the kind of thing.
@@ -26,6 +30,8 @@ export function searchOperations(job: CampaignJob, plan: SearchPlan, ids: Google
   const rn = (type: string, n: number) => `customers/${cid}/${type}/-${n}`;
   const budget = rn("campaignBudgets", 1);
   const campaign = rn("campaigns", 2);
+  const fine = fineOf(plan);
+  const people = excludedPeople(fine);
   const short = c.id.slice(0, 8);
   const circles = ids.circles ?? [];
   const places = ids.places.length ? ids.places : circles.length === 0 && c.targeting.area !== "custom" ? [`geoTargetConstants/${AREAS[c.targeting.area].google}`] : [];
@@ -37,7 +43,7 @@ export function searchOperations(job: CampaignJob, plan: SearchPlan, ids: Google
     return [{ assetOperation: { create: { resourceName, ...value } } }, { campaignAssetOperation: { create: { campaign, asset: resourceName, fieldType } } }];
   };
   const bidding =
-    c.goal === "conversions" ? { maximizeConversions: {} } : { targetSpend: plan.maxClick ? { cpcBidCeilingMicros: micros(plan.maxClick) } : {} };
+    c.goal === "conversions" ? { maximizeConversions: fine.resultPrice ? { targetCpaMicros: micros(fine.resultPrice) } : {} } : { targetSpend: plan.maxClick ? { cpcBidCeilingMicros: micros(plan.maxClick) } : {} };
   return [
     { campaignBudgetOperation: { create: { resourceName: budget, name: `${c.name} · budget · ${short}`, amountMicros: micros(c.dailyBudget), deliveryMethod: "STANDARD", explicitlyShared: false } } },
     {
@@ -49,10 +55,10 @@ export function searchOperations(job: CampaignJob, plan: SearchPlan, ids: Google
           advertisingChannelType: "SEARCH",
           campaignBudget: budget,
           ...bidding,
-          networkSettings: { targetGoogleSearch: true, targetSearchNetwork: false, targetContentNetwork: false },
+          networkSettings: { targetGoogleSearch: true, targetSearchNetwork: fine.partners, targetContentNetwork: false },
           aiMaxSetting: { enableAiMax: false },
-          // Only people who are in the place, not those who merely search about it.
-          geoTargetTypeSetting: { positiveGeoTargetType: "PRESENCE" },
+          // Normally only people who are in the place, not those who merely search about it.
+          geoTargetTypeSetting: { positiveGeoTargetType: fine.fromAfar ? "PRESENCE_OR_INTEREST" : "PRESENCE", negativeGeoTargetType: "PRESENCE" },
           ...(dates.start ? { startDateTime: `${dates.start} 00:00:00` } : {}),
           ...(dates.end ? { endDateTime: `${dates.end} 23:59:59` } : {}),
           containsEuPoliticalAdvertising: "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING",
@@ -63,6 +69,9 @@ export function searchOperations(job: CampaignJob, plan: SearchPlan, ids: Google
     ...circles.map((p) =>
       onCampaign({ proximity: { geoPoint: { latitudeInMicroDegrees: Math.round(p.lat * 1_000_000), longitudeInMicroDegrees: Math.round(p.lng * 1_000_000) }, radius: p.miles, radiusUnits: "MILES" } }),
     ),
+    ...(ids.exclude ?? []).filter((g) => !places.includes(g)).map((g) => onCampaign({ negative: true, location: { geoTargetConstant: g } })),
+    // A bid of 0 switches a kind of device off.
+    ...SCREENS_OFF[fine.devices].map((type) => onCampaign({ device: { type }, bidModifier: 0 })),
     ...(c.targeting.schedule ? googleSchedule(c.targeting.schedule) : []).map((adSchedule) => onCampaign({ adSchedule })),
     ...plan.negatives.map((text) => onCampaign({ negative: true, keyword: { text, matchType: "PHRASE" } })),
     ...(c.phone ? asset("CALL", { callAsset: callNumber(c.phone) }) : []),
@@ -70,7 +79,9 @@ export function searchOperations(job: CampaignJob, plan: SearchPlan, ids: Google
     ...plan.groups.flatMap((g) => {
       const adGroup = rn("adGroups", ++last);
       return [
-        { adGroupOperation: { create: { resourceName: adGroup, name: g.name, campaign, status: "ENABLED", type: "SEARCH_STANDARD" } } },
+        { adGroupOperation: { create: { resourceName: adGroup, name: g.name, campaign, status: "ENABLED", type: "SEARCH_STANDARD", ...(fine.interests.length ? { targetingSetting: { targetRestrictions: [{ targetingDimension: "AUDIENCE", bidOnly: false }] } } : {}) } } },
+        ...people.map((who) => ({ adGroupCriterionOperation: { create: { adGroup, negative: true, ...who } } })),
+        ...fine.interests.map((i) => ({ adGroupCriterionOperation: { create: { adGroup, status: "ENABLED", userInterest: { userInterestCategory: `customers/${cid}/userInterests/${i.id}` } } } })),
         ...g.keywords.map((text) => ({ adGroupCriterionOperation: { create: { adGroup, status: "ENABLED", keyword: { text, matchType: plan.match } } } })),
         {
           adGroupAdOperation: {
@@ -96,10 +107,12 @@ export async function buildSearchCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
   const { cid, login } = adsIds(job.account.external_id);
   const dates = await checkAdsAccount(f, cfg, job, cid, login);
   const ids = await googleTargetIds(f, cfg, job.account.token, cid, { ...c.targeting, languages: [] }, login);
+  const exclude: string[] = [];
+  for (const q of fineOf(plan).exclude) exclude.push(await googlePlace(f, cfg, job.account.token, cid, q, login));
   const r = await requestJson(
     f,
     `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${cid}/googleAds:mutate`,
-    { method: "POST", headers: adsHeaders(cfg, job.account.token, cid, login), json: { mutateOperations: searchOperations(job, plan, ids, dates) } },
+    { method: "POST", headers: adsHeaders(cfg, job.account.token, cid, login), json: { mutateOperations: searchOperations(job, plan, { ...ids, exclude: [...new Set(exclude)] }, dates) } },
     googleStudioError,
   );
   const results = (r.mutateOperationResponses as Record<string, { resourceName?: string }>[] | undefined) ?? [];
@@ -115,6 +128,19 @@ export interface SearchStats {
   conversions: number;
   /** What Google's check of the ad texts says. */
   review: "ok" | "in_review" | "rejected";
+}
+
+/** What the account's own search ads paid for a click in the last 90 days; null = no clicks. */
+export async function ownClickPrice(f: FetchLike, cfg: GoogleAdsCfg, account: { external_id: string; token: string }, now = new Date()): Promise<OwnPrice | null> {
+  const { cid, login } = adsIds(account.external_id);
+  const day = (ago: number) => new Date(now.getTime() - ago * 86400_000).toISOString().slice(0, 10);
+  const rows = await adsSearch(
+    f, cfg, account.token, cid, login,
+    `SELECT campaign.id, metrics.clicks, metrics.cost_micros FROM campaign WHERE campaign.advertising_channel_type = 'SEARCH' AND segments.date BETWEEN '${day(90)}' AND '${day(0)}' AND metrics.clicks > 0`,
+  );
+  const sum = (k: string) => rows.reduce((n, r) => n + (Number(r.metrics?.[k]) || 0), 0);
+  const clicks = sum("clicks");
+  return clicks > 0 ? { clicks, price: sum("costMicros") / 1_000_000 / clicks } : null;
 }
 
 /** What one search campaign has brought so far, and whether Google let its texts through. */

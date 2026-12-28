@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { blocks, cleanKeyword, LIMITS, parseSearchDraft, readPlan, searchOutcome, searchPrompt, simpleDraft, type DraftFacts } from "@/lib/studio/searchAds";
+import { forecastClick, TRADES, type PriceInput } from "@/lib/studio/clickPrice";
+import { DEFAULT_FINE, fineOf, readFine } from "@/lib/studio/searchFine";
 import { DEFAULT_TARGETING } from "@/lib/studio/targeting";
 import { adsErrorReasons } from "@/server/studio/google";
-import { buildSearchCampaign, searchOperations, searchStats } from "@/server/studio/googleSearch";
+import { buildSearchCampaign, ownClickPrice, searchOperations, searchStats } from "@/server/studio/googleSearch";
 import { parsePage, readSitePage } from "@/server/studio/siteText";
 import { adLink, adPhone } from "@/server/studio/place";
 import type { CampaignJob } from "@/server/studio/types";
@@ -164,6 +166,92 @@ describe("search ads: small things", () => {
     expect(adPhone("(213) 555-0100")).toBe("+12135550100");
     const texts = (x: Parameters<typeof searchOutcome>[0]) => searchOutcome(x).map((l) => l.text).join(" ");
     expect(texts({ goal: "calls", budget: 20, maxClick: 0, hours: false, phone: false })).toMatch(/No price limit.*phone number.*around the clock/);
-    expect(searchOutcome({ goal: "traffic", budget: 20, maxClick: 4, hours: false, phone: false })[1]!.vars).toEqual({ n: 5 });
+  });
+});
+
+describe("search ads: finer settings", () => {
+  const fine = (over: Record<string, unknown>) => {
+    const r = readPlan(raw({ fine: over }));
+    if (!r.ok) throw new Error(r.problem.text);
+    return r.value;
+  };
+
+  it("nothing chosen = nobody is cut off; plans made before these settings work as before", () => {
+    expect(readFine({ ...DEFAULT_FINE, exclude: "", resultPrice: "" })).toEqual({ ok: true, value: DEFAULT_FINE });
+    expect(fineOf({})).toEqual(DEFAULT_FINE);
+    const old = { ...good(), fine: undefined };
+    const list = searchOperations(job(), old, circle, { start: null, end: null }) as Op[];
+    expect(created(list, "adGroupCriterionOperation").every((c) => c.keyword)).toBe(true);
+    expect(created(list, "campaignCriterionOperation").some((c) => c.device)).toBe(false);
+  });
+
+  it("says what is wrong", () => {
+    expect(readFine({ ages: [] })).toMatchObject({ ok: false });
+    expect(readFine({ incomes: ["nonsense"] })).toMatchObject({ ok: false });
+    expect(readFine({ exclude: Array.from({ length: 31 }, (_, i) => `City ${i}`).join("\n") })).toMatchObject({ ok: false });
+    expect(readFine({ interests: [{ id: "1; DROP", name: "x" }] })).toMatchObject({ ok: true, value: { interests: [] } });
+  });
+
+  it("sends age, gender, income, devices, places and interests to Google", () => {
+    const plan = fine({ ages: ["25_34", "35_44", "45_54", "55_64", "65_UP"], gender: "male", incomes: ["90_UP", "80_90", "70_80", "60_70", "50_60"], unknown: true, devices: "mobile", interests: [{ id: "80432", name: "Education" }], fromAfar: true, partners: true });
+    const list = searchOperations(job(), plan, { ...circle, exclude: ["geoTargetConstants/9"] }, { start: null, end: null }) as Op[];
+    const who = created(list, "adGroupCriterionOperation").filter((c) => !c.keyword);
+    expect(who.filter((c) => c.negative).map((c) => c.ageRange ?? c.gender ?? c.incomeRange)).toEqual([{ type: "AGE_RANGE_18_24" }, { type: "INCOME_RANGE_0_50" }, { type: "FEMALE" }]);
+    expect(who.at(-1)).toMatchObject({ userInterest: { userInterestCategory: "customers/1234567890/userInterests/80432" } });
+    expect(created(list, "adGroupOperation")[0]).toMatchObject({ targetingSetting: { targetRestrictions: [{ targetingDimension: "AUDIENCE", bidOnly: false }] } });
+    const criteria = created(list, "campaignCriterionOperation");
+    expect(criteria).toContainEqual(expect.objectContaining({ negative: true, location: { geoTargetConstant: "geoTargetConstants/9" } }));
+    expect(criteria.filter((c) => c.device)).toEqual([expect.objectContaining({ device: { type: "DESKTOP" }, bidModifier: 0 })]);
+    expect(created(list, "campaignOperation")[0]).toMatchObject({ networkSettings: { targetSearchNetwork: true, targetContentNetwork: false }, geoTargetTypeSetting: { positiveGeoTargetType: "PRESENCE_OR_INTEREST" } });
+  });
+
+  it("leaves out unknown people only when asked, and only where something is chosen", () => {
+    const list = searchOperations(job(), fine({ gender: "female", unknown: false }), circle, { start: null, end: null }) as Op[];
+    expect(created(list, "adGroupCriterionOperation").filter((c) => c.negative).map((c) => c.gender)).toEqual([{ type: "MALE" }, { type: "UNDETERMINED" }]);
+  });
+
+  it("sign-ups: the desired price goes to Google", () => {
+    const list = searchOperations(job({ goal: "conversions" }), fine({ resultPrice: "12,5" }), circle, { start: null, end: null }) as Op[];
+    expect(created(list, "campaignOperation")[0]).toMatchObject({ maximizeConversions: { targetCpaMicros: "12500000" } });
+  });
+});
+
+describe("search ads: the price calculator", () => {
+  const x: PriceInput = { trade: "education", own: null, goal: "traffic", match: "PHRASE", area: "california", hours: false, fine: DEFAULT_FINE, maxClick: 0, budget: 20 };
+
+  it("starts from the published price and is a range", () => {
+    const f = forecastClick(x);
+    expect(f.from).toBe("trade");
+    expect(f.low).toBeLessThan(TRADES.education.price);
+    expect(f.high).toBeGreaterThan(TRADES.education.price);
+    expect(f.steps).toEqual([]);
+    expect(f.clicks).toEqual({ from: 2, to: 6 });
+  });
+
+  it("every setting that narrows moves the price, and says by how much", () => {
+    const base = forecastClick(x).high;
+    const changes: Partial<PriceInput>[] = [{ goal: "calls" }, { goal: "conversions" }, { match: "EXACT" }, { area: "los_angeles" }, { hours: true }, { fine: { ...DEFAULT_FINE, gender: "male" } }, { fine: { ...DEFAULT_FINE, ages: ["25_34"] } }, { fine: { ...DEFAULT_FINE, incomes: ["90_UP"] } }];
+    for (const change of changes) {
+      const f = forecastClick({ ...x, ...change });
+      expect(f.steps).toHaveLength(1);
+      expect(f.high).toBeCloseTo(base * (1 + f.steps[0]!.percent / 100), 6);
+    }
+    const one = forecastClick({ ...x, fine: { ...DEFAULT_FINE, ages: ["18_24", "25_34", "35_44", "45_54", "55_64"] } }).high;
+    expect(one).toBeLessThan(forecastClick({ ...x, fine: { ...DEFAULT_FINE, ages: ["25_34"] } }).high);
+    expect(forecastClick({ ...x, fine: { ...DEFAULT_FINE, partners: true } }).high).toBeLessThan(base);
+  });
+
+  it("never goes above the person's limit and warns when it is too low", () => {
+    expect(forecastClick({ ...x, maxClick: 5 })).toMatchObject({ high: 5, limitTooLow: false });
+    expect(forecastClick({ ...x, maxClick: 1 })).toMatchObject({ low: 1, high: 1, limitTooLow: true, clicks: { from: 20, to: 20 } });
+    expect(forecastClick({ ...x, goal: "conversions", maxClick: 1 }).limitTooLow).toBe(false);
+  });
+
+  it("uses the account's own price once there are enough clicks", async () => {
+    expect(forecastClick({ ...x, own: { clicks: 29, price: 2 } }).from).toBe("trade");
+    expect(forecastClick({ ...x, own: { clicks: 30, price: 2 } })).toMatchObject({ from: "own", low: 1.6, high: 2.5 });
+    const f = vi.fn().mockResolvedValue(json({ results: [{ metrics: { clicks: "10", costMicros: "30000000" } }, { metrics: { clicks: "30", costMicros: "50000000" } }] }));
+    expect(await ownClickPrice(f, { apiVersion: "v26" }, { external_id: "1234567890", token: "t" })).toEqual({ clicks: 40, price: 2 });
+    expect(await ownClickPrice(vi.fn().mockResolvedValue(json({})), { apiVersion: "v26" }, { external_id: "1234567890", token: "t" })).toBeNull();
   });
 });
