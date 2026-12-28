@@ -9,7 +9,7 @@ import { tk } from "../i18n";
 //
 // null everywhere means "nobody can tell us this", never zero.
 
-export type Channel = "facebook" | "instagram" | "meta" | "tiktok" | "youtube" | "google" | "google_business" | "telegram" | "x";
+export type Channel = "facebook" | "instagram" | "meta" | "tiktok" | "youtube" | "google" | "google_business" | "telegram" | "x" | "microsoft";
 
 export const CHANNEL_LABEL: Record<Channel, string> = {
   facebook: "Facebook",
@@ -21,11 +21,12 @@ export const CHANNEL_LABEL: Record<Channel, string> = {
   google_business: "Google Business Profile",
   telegram: "Telegram",
   x: "X (Twitter)",
+  microsoft: "Microsoft Ads (Bing)",
 };
 
-const NET: Record<string, Channel> = { fb: "facebook", ig: "instagram", msg: "meta", an: "meta", th: "meta", tt: "tiktok", yt: "youtube", gg: "google", gb: "google_business", tg: "telegram", tw: "x" };
-const PLATFORM_NET: Record<string, string> = { facebook_page: "fb", instagram: "ig", tiktok: "tt", youtube: "yt", tiktok_ads: "tt", google_ads: "gg", google_business: "gb", telegram: "tg", x_twitter: "tw" };
-const UTM_SOURCE: Record<string, string> = { fb: "facebook", ig: "instagram", tt: "tiktok", yt: "youtube", gg: "google", gb: "google_business", tg: "telegram", tw: "x" };
+const NET: Record<string, Channel> = { fb: "facebook", ig: "instagram", msg: "meta", an: "meta", th: "meta", tt: "tiktok", yt: "youtube", gg: "google", gb: "google_business", tg: "telegram", tw: "x", bg: "microsoft" };
+const PLATFORM_NET: Record<string, string> = { facebook_page: "fb", instagram: "ig", tiktok: "tt", youtube: "yt", tiktok_ads: "tt", google_ads: "gg", google_business: "gb", telegram: "tg", x_twitter: "tw", microsoft_ads: "bg" };
+const UTM_SOURCE: Record<string, string> = { fb: "facebook", ig: "instagram", tt: "tiktok", yt: "youtube", gg: "google", gb: "google_business", tg: "telegram", tw: "x", bg: "bing" };
 
 /** The part of the tag that names the ad or the post. */
 export const placementKey = (id: string) => id.replace(/-/g, "").slice(0, 8).toLowerCase();
@@ -59,7 +60,7 @@ export function tagUrl(link: string, platform: string, id: string, opts: { paid:
   if (!canContent && !canSrc) return null;
   if (![...q.keys()].some((k) => k.startsWith("utm_"))) {
     q.set("utm_source", UTM_SOURCE[tag.split("-")[0]!] ?? platform);
-    q.set("utm_medium", opts.paid ? (platform === "google_ads" ? "cpc" : "paid_social") : "social");
+    q.set("utm_medium", opts.paid ? (platform === "google_ads" || platform === "microsoft_ads" ? "cpc" : "paid_social") : "social");
   }
   if (canContent) q.set("utm_content", tag);
   if (canSrc) q.set("src", tag);

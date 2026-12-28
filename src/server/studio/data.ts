@@ -60,6 +60,8 @@ export interface CampaignItem {
   platform: string;
   name: string;
   goal: string;
+  link_url: string | null;
+  phone: string | null;
   media_ids: string[];
   daily_budget: number;
   currency: string | null;
@@ -79,20 +81,22 @@ export interface CampaignItem {
   waits_video: boolean;
   /** Google Search ads: the words and texts (null: an ad with a file). */
   search: SearchPlan | null;
-  /** The search campaign on Google, once it is built. */
+  /** The search campaign on Google or Bing, once it is built. */
   search_ref: string | null;
+  /** Bing: phrases and lines Microsoft did not take. */
+  skipped: string[] | null;
   created_at: string;
 }
 
 export async function listCampaigns(db: Queryable, companyId: string): Promise<CampaignItem[]> {
   const r = await db.query<CampaignItem>(
-    `select c.id, c.account_id, a.name as account_name, a.external_id as account_external_id, a.status as account_status, a.platform, c.name, c.goal, c.media_ids, c.daily_budget,
+    `select c.id, c.account_id, a.name as account_name, a.external_id as account_external_id, a.status as account_status, a.platform, c.name, c.goal, c.link_url, c.phone, c.media_ids, c.daily_budget,
             coalesce(c.currency, a.details->>'currency') as currency, c.start_at, c.end_at, c.area, c.targeting, c.budget_type, c.status, c.error,
             c.state->>'url' as url, c.options,
             case when a.platform = 'meta_ads' then c.state->>'campaign_id' end as campaign_ref,
             case when a.platform = 'meta_ads' then c.state->>'ad_id' end as ad_ref,
             c.status = 'creating' and coalesce(c.state->>'waiting', '') = 'youtube' as waits_video,
-            c.search, case when c.search is not null then c.state->>'campaign' end as search_ref, c.created_at
+            c.search, case when c.search is not null then c.state->>'campaign' end as search_ref, c.state->'skipped' as skipped, c.created_at
        from public.studio_campaigns c join public.studio_accounts a on a.id = c.account_id
       where c.company_id = $1 order by c.created_at desc limit 100`,
     [companyId],

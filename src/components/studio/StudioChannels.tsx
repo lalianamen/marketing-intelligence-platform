@@ -17,12 +17,12 @@ import { tk } from "@/lib/i18n";
 import { ServiceInfo } from "@/components/ServiceInfo";
 
 const CONNECT: {
-  provider: "google" | "google_business" | "tiktok" | "tiktok_ads" | "x_twitter";
+  provider: "google" | "google_business" | "tiktok" | "tiktok_ads" | "x_twitter" | "microsoft_ads";
   title: string;
   brings: string;
   how: string;
   need: string;
-  key: "google" | "googleBusiness" | "tiktok" | "tiktokAds" | "x";
+  key: "google" | "googleBusiness" | "tiktok" | "tiktokAds" | "x" | "microsoftAds";
   anchor: string;
   /** "I already have…" label for the Connect button. */
   have?: string;
@@ -62,6 +62,12 @@ const CONNECT: {
     how: tk("Press Connect, sign in to X and press Authorize app."),
     need: tk("A post on X is short: up to 280 characters. The platform pays X for each post, a post with a link costs it more."),
   },
+  {
+    provider: "microsoft_ads", key: "microsoftAds", anchor: "microsoft_ads", title: "Microsoft Ads (Bing)",
+    brings: tk("Search ads on Bing: words and texts, no pictures. Spend and clicks go into the reports by themselves."),
+    how: tk("Press Connect and sign in with the Microsoft account that opens ads.microsoft.com. Then make the ad in [Search ads → Bing](/app/search-ads?on=bing)."),
+    need: tk("The account is free to open. Your Google search ad can be repeated in Bing with one button."),
+  },
 ];
 
 // Which connected accounts belong to each Connect button, and its label once one is connected.
@@ -71,15 +77,17 @@ const PROVIDER_PLATFORMS: Record<string, StudioPlatform[]> = {
   tiktok: ["tiktok"],
   tiktok_ads: ["tiktok_ads"],
   x_twitter: ["x_twitter"],
+  microsoft_ads: ["microsoft_ads"],
 };
 /** Explanation and price shown on each card (src/lib/help/services.ts). */
-const INFO = { google: "youtube", google_business: "google_business_profile", tiktok: "tiktok", tiktok_ads: "tiktok_ads", x_twitter: "x_twitter" } as const;
+const INFO = { google: "youtube", google_business: "google_business_profile", tiktok: "tiktok", tiktok_ads: "tiktok_ads", x_twitter: "x_twitter", microsoft_ads: "microsoft_ads" } as const;
 const ANOTHER: Record<string, string> = {
   google: tk("+ Add another channel"),
   google_business: tk("+ Add another profile"),
   tiktok: tk("+ Add another TikTok"),
   tiktok_ads: tk("+ Add another ad account"),
   x_twitter: tk("+ Add another X account"),
+  microsoft_ads: tk("+ Add another ad account"),
 };
 
 export interface ChannelNotices {
@@ -104,7 +112,7 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
   const connectedOf = (provider: string) => accounts.filter((a) => PROVIDER_PLATFORMS[provider]?.includes(a.platform));
   // Connected on the Connectors page (reports and posting together); the library only uses it.
   const metaOn = accounts.filter((a) => (a.platform === "facebook_page" || a.platform === "instagram" || a.platform === "meta_ads") && a.status === "connected");
-  const order: StudioPlatform[] = ["facebook_page", "instagram", "tiktok", "youtube", "google_business", "x_twitter", "meta_ads", "tiktok_ads", "google_ads"];
+  const order: StudioPlatform[] = ["facebook_page", "instagram", "tiktok", "youtube", "google_business", "x_twitter", "meta_ads", "tiktok_ads", "google_ads", "microsoft_ads"];
 
   return (
     <section id="channels" className="scroll-mt-20 space-y-4">
@@ -158,7 +166,7 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
                         {t("A business can connect several. Connecting the same one again only renews the sign-in.")}
                       </p>
                     )}
-                    <p className="text-xs text-gray-600"><b>{t("How:")}</b> {t(c.how)}</p>
+                    <p className="text-xs text-gray-600"><b>{t("How:")}</b> <Rich text={t(c.how)} /></p>
                     <p className="text-xs text-gray-500"><b>{t("Good to know:")}</b> {t(c.need)}</p>
                   </>
                 ) : admin ? (
@@ -208,10 +216,10 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
                   {t("Improve the profile and answer reviews")}
                 </a>
               )}
-              {(a.platform === "meta_ads" || a.platform === "google_ads" || a.platform === "x_twitter") && (
+              {(a.platform === "meta_ads" || a.platform === "google_ads" || a.platform === "microsoft_ads" || a.platform === "x_twitter") && (
                 <span className="text-xs text-gray-500" title={a.platform === "x_twitter" ? t("Views, clicks and new followers load into Analytics every night.") : t("Spend, impressions, clicks and results load into Analytics every night.")}>{t("Numbers → Analytics")}</span>
               )}
-              {manage && a.status === "connected" && (
+              {manage && a.status === "connected" && a.platform !== "microsoft_ads" && (
                 <a href={`/app/studio/channels/defaults?account=${a.id}`} className="text-xs font-medium text-brand-700 hover:underline" data-testid="defaults-link">
                   ⚙ {t("Default settings")}
                 </a>

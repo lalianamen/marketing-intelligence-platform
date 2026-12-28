@@ -60,7 +60,7 @@ export interface PaymentsData {
 
 export const AD_CHANNELS: string[] = [CHANNELS.googleAds, CHANNELS.facebookAds, CHANNELS.instagramAds, CHANNELS.metaAds, CHANNELS.tiktokAds, CHANNELS.msAds, CHANNELS.otherAds];
 
-const PAID_TAG: Record<string, string> = { facebook: CHANNELS.facebookAds, instagram: CHANNELS.instagramAds, meta: CHANNELS.metaAds, tiktok: CHANNELS.tiktokAds, youtube: CHANNELS.googleAds, google: CHANNELS.googleAds, telegram: CHANNELS.otherAds, x: CHANNELS.otherAds };
+const PAID_TAG: Record<string, string> = { facebook: CHANNELS.facebookAds, instagram: CHANNELS.instagramAds, meta: CHANNELS.metaAds, tiktok: CHANNELS.tiktokAds, youtube: CHANNELS.googleAds, google: CHANNELS.googleAds, telegram: CHANNELS.otherAds, x: CHANNELS.otherAds, microsoft: CHANNELS.msAds };
 const FREE_TAG: Record<string, string> = { facebook: CHANNELS.facebook, instagram: CHANNELS.instagram, meta: CHANNELS.meta, tiktok: CHANNELS.tiktok, youtube: CHANNELS.youtube, google_business: CHANNELS.maps, telegram: CHANNELS.otherSocial, x: CHANNELS.x };
 const PAID = /cpc|ppc|paid|cpm|display/i;
 
@@ -74,7 +74,7 @@ export function touchChannel(t: Pick<PaymentTouch, "src" | "medium" | "content" 
   const clid = (t.clid ?? "").toLowerCase();
   const tag = tagOf(t);
   if (tag) {
-    const paid = tag.channel === "google" || adKeys.has(tag.key) || PAID.test(medium);
+    const paid = tag.channel === "google" || tag.channel === "microsoft" || adKeys.has(tag.key) || PAID.test(medium);
     return (paid ? PAID_TAG[tag.channel] : FREE_TAG[tag.channel]) ?? CHANNELS.other;
   }
   if (/^(gclid|gbraid|wbraid)$/.test(clid)) return CHANNELS.googleAds;

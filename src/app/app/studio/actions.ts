@@ -110,7 +110,7 @@ export async function deleteMediaAction(form: FormData): Promise<void> {
 /** Where to come back after an action: the library, one file's Place page or the search ads. */
 function backTo(form: FormData): string {
   const b = String(form.get("back") ?? "");
-  if (b === "/app/search-ads") return b;
+  if (b === "/app/search-ads" || b === "/app/search-ads?on=bing") return b;
   return /^\/app\/studio\/place\?media=[0-9a-f-]{36}$/i.test(b) ? b : "/app/studio";
 }
 const goBack = (back: string, q: Record<string, string>) => redirect(`${back}${back.includes("?") ? "&" : "?"}${new URLSearchParams(q)}`);
@@ -275,9 +275,9 @@ export async function removeAccountAction(form: FormData): Promise<void> {
     const running = await db.query(`select 1 from public.studio_campaigns where account_id = $1 and status = 'active'`, [id]);
     if (running.rowCount) channelsBack({ channel_error: "Switch off this account's running campaigns first." });
     const gone = (await db.query<{ platform: string; external_id: string }>(`delete from public.studio_accounts where id = $1 and company_id = $2 returning platform, external_id`, [id, ctx.company.id])).rows[0];
-    if (gone?.platform === "x_twitter") {
-      // The X reports use this same sign-in, so they end with it. Data already loaded stays.
-      const conn = (await db.query<{ id: string }>(`select id from public.company_connections where company_id = $1 and provider_id = 'x_twitter' and external_account_id = $2 and status <> 'disconnected'`, [ctx.company.id, gone.external_id])).rows[0];
+    if (gone?.platform === "x_twitter" || gone?.platform === "microsoft_ads") {
+      // The reports use this same sign-in, so they end with it. Data already loaded stays.
+      const conn = (await db.query<{ id: string }>(`select id from public.company_connections where company_id = $1 and provider_id = $3 and external_account_id = $2 and status <> 'disconnected'`, [ctx.company.id, gone.external_id, gone.platform])).rows[0];
       if (conn) await (await getUser()).supabase.rpc("disconnect_connection", { p_connection_id: conn.id });
     }
   }

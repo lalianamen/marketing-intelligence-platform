@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { createSearchAdAction, draftSearchAdAction, ownClickPriceAction, type WhereForm } from "@/app/app/search-ads/actions";
-import { useT } from "@/components/I18nProvider";
+import { useAboutBing, useT } from "@/components/I18nProvider";
 import { Rich } from "@/components/Rich";
 import { Card, Notice } from "@/components/ui";
 import { fmtMoney } from "@/lib/format";
@@ -18,6 +18,7 @@ import { MoneyInput } from "./MoneyInput";
 import { PaymentCheck } from "./PaymentCheck";
 import { SearchFineFields, SearchName, type FineForm } from "./SearchFineFields";
 
+// The same form for Google and Bing (then inside <AboutBing>).
 // Two steps on one page: what, where and how much → the assistant's words and texts, all editable →
 // "Create, switched off". The server reads and checks everything again.
 
@@ -83,6 +84,7 @@ export function SearchAdBuilder({
   start: { goal: SearchGoal; trade: TradeId; area: string; places: string; radius: string };
 }) {
   const t = useT();
+  const bing = useAboutBing();
   const [account, setAccount] = useState(accounts[0]!.id);
   const [link, setLink] = useState(website);
   const [what, setWhat] = useState("");
@@ -110,6 +112,8 @@ export function SearchAdBuilder({
   const [creating, startCreate] = useTransition();
 
   useEffect(() => {
+    // The price calculator stands on Google's prices.
+    if (bing) return;
     let on = true;
     ownClickPriceAction(account)
       .then((price) => on && setOwnPrice({ account, price }))
@@ -117,7 +121,7 @@ export function SearchAdBuilder({
     return () => {
       on = false;
     };
-  }, [account]);
+  }, [account, bing]);
 
   const acc = accounts.find((a) => a.id === account)!;
   const set = (patch: Partial<WhereForm>) => setWhere((w) => ({ ...w, ...patch }));
@@ -127,7 +131,7 @@ export function SearchAdBuilder({
   const typed = ownPhrases(own);
   const looksLikeList = !own.trim() && ownPhrases(what).phrases.length >= 4;
   const read = readFine(fine);
-  const outcome = searchOutcome({ goal, budget: num(budget), maxClick: num(maxClick), hours: where.hours, phone: Boolean(phone.trim()), fine: read.ok ? read.value : undefined });
+  const outcome = searchOutcome({ goal, budget: num(budget), maxClick: num(maxClick), hours: where.hours, phone: Boolean(phone.trim()), fine: read.ok ? read.value : undefined, bing });
 
   const draft = () =>
     startDraft(async () => {
@@ -161,7 +165,7 @@ export function SearchAdBuilder({
     <div className="space-y-5" data-testid="search-builder">
       <Card title={t("1. What, where and how much")}>
         <div className="space-y-5">
-          <PaymentCheck account={acc.id} platform="google_ads" externalId={acc.externalId} name={acc.name} />
+          <PaymentCheck account={acc.id} platform={bing ? "microsoft_ads" : "google_ads"} externalId={acc.externalId} name={acc.name} />
           {accounts.length > 1 && (
             <div>
               <label htmlFor="s-account" className="text-sm font-medium text-gray-800">{t("Ad account")}</label>
@@ -202,7 +206,7 @@ export function SearchAdBuilder({
           <fieldset>
             <legend className="text-sm font-medium text-gray-800">{t("What should the ad bring?")}</legend>
             <div className="mt-1 space-y-2">
-              {SEARCH_GOALS.map((g) => {
+              {SEARCH_GOALS.filter((g) => !bing || g !== "conversions").map((g) => {
                 const h = SEARCH_GOAL[g];
                 return (
                   <label key={g} className="grid cursor-pointer gap-x-5 gap-y-2 rounded-lg bg-white px-3 py-3 text-sm ring-1 ring-gray-300 has-[:checked]:bg-brand-50 has-[:checked]:ring-brand-500 lg:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
@@ -318,11 +322,11 @@ export function SearchAdBuilder({
 
           <SearchFineFields account={account} currency={acc.currency} goal={goal} fine={fine} set={(patch) => setFine((f) => ({ ...f, ...patch }))} />
 
-          <ClickPrice
+          {!bing && <ClickPrice
             x={{ trade, own: ownPrice?.account === account ? ownPrice.price : null, goal, match, area: where.area, hours: where.hours, fine: read.ok ? read.value : DEFAULT_FINE, maxClick: num(maxClick), budget: num(budget) }}
             currency={acc.currency}
             onTrade={(id) => { setTrade(id); setTradePicked(true); }}
-          />
+          />}
 
           <div className="rounded-lg border border-brand-300 bg-brand-50 p-3 text-sm" data-testid="search-outcome">
             <p className="font-semibold text-gray-900">{t("What these settings lead to")}</p>

@@ -11,6 +11,8 @@ export class StudioError extends Error {
   constructor(
     readonly kind: StudioErrorKind,
     message: string,
+    /** What to keep of a half-built campaign instead of the last saved step ({}: start anew). */
+    readonly state?: Record<string, unknown>,
   ) {
     super(redact(message).slice(0, 480));
     this.name = "StudioError";

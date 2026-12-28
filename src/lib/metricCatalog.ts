@@ -45,6 +45,7 @@ export const ORIGIN_PREFIX: Partial<Record<Origin, string>> = {
   instagram: "ig",
   x_twitter: "tw",
   google_ads: "gads",
+  microsoft_ads: "msads",
   yelp_ads: "yelp",
   google_business_profile: "gbp",
   callrail: "callrail",
@@ -70,6 +71,7 @@ const SOURCE: Partial<Record<Origin, string>> = {
   instagram: "Instagram",
   x_twitter: "X (Twitter)",
   google_ads: "Google Ads",
+  microsoft_ads: "Microsoft Ads",
   yelp_ads: "Yelp",
   google_business_profile: "Google Business Profile",
   callrail: "CallRail",
@@ -132,6 +134,7 @@ const BASES: Partial<Record<Origin, Base[]>> = {
     { field: "impressions", key: "views", label: "Views of posts", unit: "count", description: "How many times your posts were shown." },
     { field: "clicks", key: "link_clicks", label: "Link clicks", unit: "count", description: "Clicks on links in your posts." },
   ],
+  microsoft_ads: AD_BASE,
   google_ads: [
     ...AD_BASE,
     { field: "leads", key: "lsa_leads", label: "Local Services leads", unit: "count", description: "Leads from Google Local Services Ads (calls, messages, bookings), counted on the day they came in." },
@@ -242,7 +245,7 @@ function resultTotals(have: Set<string>): MetricDef[] {
     const p = pick(parts);
     if (p.length) out.push({ id, label, source: "Results", unit, sumOf: p, description: `${description} (${p.join(" + ")})` });
   };
-  add("x.ad_spend", "Ad spend, all platforms", "money", ["gads.spend", "meta.spend", "yelp.spend", "csv.spend"], "Money spent on ads");
+  add("x.ad_spend", "Ad spend, all platforms", "money", ["gads.spend", "msads.spend", "meta.spend", "yelp.spend", "csv.spend"], "Money spent on ads");
   add("x.revenue", "Money back", "money", ["stripe.revenue", ...STORE_PARTS.map((p) => `${p}.sales`), "manual.revenue", "csv.billed_revenue"], "Money received from customers");
   // With call tracking the real calls replace taps on Call in the Business Profile (the same calls, counted twice otherwise).
   const leadParts = ["app.signups", "gads.lsa_leads", have.has("callrail.calls") ? "callrail.calls" : "gbp.contacts", "yelp.leads", "manual.leads", "csv.leads"];

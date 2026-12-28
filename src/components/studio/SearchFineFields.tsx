@@ -1,6 +1,6 @@
 "use client";
 
-import { useT } from "@/components/I18nProvider";
+import { useAboutBing, useT } from "@/components/I18nProvider";
 import { SEARCH_HELP, type SearchHelpId } from "@/lib/help/searchAds";
 import type { Named } from "@/lib/studio/adOptions";
 import type { SearchGoal } from "@/lib/studio/searchAds";
@@ -45,24 +45,32 @@ function Ticks<T extends string>({ help, title, all, chosen, label, onChange }: 
 
 export function SearchFineFields({ account, currency, goal, fine: f, set }: { account: string; currency: string | null; goal: SearchGoal; fine: FineForm; set: (patch: Partial<FineForm>) => void }) {
   const t = useT();
+  // Bing takes no groups of people and no interests from here.
+  const bing = useAboutBing();
   return (
     <details className="group/fine rounded-xl border border-gray-300 px-4 py-3" data-testid="search-fine">
       <summary className="cursor-pointer text-sm font-semibold text-gray-900">
-        {t("More exact: age, gender, income, devices, interests")}
+        {t(bing ? "More exact: devices, places, partner sites" : "More exact: age, gender, income, devices, interests")}
         <span className="mt-0.5 block text-xs font-normal text-gray-500">{t("Not needed for a start. Everything here is already set so that you do not lose customers.")}</span>
       </summary>
       <div className="mt-4 space-y-5">
-        <Ticks help="ages" title={t("Age")} all={AGE_GROUP_IDS} chosen={f.ages} label={(id) => AGE_GROUPS[id]} onChange={(ages) => set({ ages })} />
-        <Ticks help="income" title={t("Household income")} all={INCOME_GROUP_IDS} chosen={f.incomes} label={(id) => t(INCOME_GROUPS[id])} onChange={(incomes) => set({ incomes })} />
+        {!bing && (
+          <>
+            <Ticks help="ages" title={t("Age")} all={AGE_GROUP_IDS} chosen={f.ages} label={(id) => AGE_GROUPS[id]} onChange={(ages) => set({ ages })} />
+            <Ticks help="income" title={t("Household income")} all={INCOME_GROUP_IDS} chosen={f.incomes} label={(id) => t(INCOME_GROUPS[id])} onChange={(incomes) => set({ incomes })} />
+          </>
+        )}
         <div className="grid gap-4 lg:grid-cols-2">
-          <div>
-            <SearchName help="gender" htmlFor="s-gender">{t("Gender")}</SearchName>
-            <select id="s-gender" value={f.gender} onChange={(e) => set({ gender: e.target.value as FineForm["gender"] })} className={input}>
-              <option value="all">{t("Everyone")}</option>
-              <option value="female">{t("Women")}</option>
-              <option value="male">{t("Men")}</option>
-            </select>
-          </div>
+          {!bing && (
+            <div>
+              <SearchName help="gender" htmlFor="s-gender">{t("Gender")}</SearchName>
+              <select id="s-gender" value={f.gender} onChange={(e) => set({ gender: e.target.value as FineForm["gender"] })} className={input}>
+                <option value="all">{t("Everyone")}</option>
+                <option value="female">{t("Women")}</option>
+                <option value="male">{t("Men")}</option>
+              </select>
+            </div>
+          )}
           <div>
             <SearchName help="devices" htmlFor="s-devices">{t("Devices")}</SearchName>
             <select id="s-devices" value={f.devices} onChange={(e) => set({ devices: e.target.value as FineForm["devices"] })} className={input}>
@@ -72,13 +80,15 @@ export function SearchFineFields({ account, currency, goal, fine: f, set }: { ac
             </select>
           </div>
         </div>
-        <div className="flex items-start gap-1.5 text-sm">
-          <label className="flex items-start gap-2">
-            <input type="checkbox" checked={f.unknown} onChange={(e) => set({ unknown: e.target.checked })} className="mt-1" />
-            {t("Also show to people whose age, gender or income Google does not know (recommended)")}
-          </label>
-          <Hint><HelpBody help={SEARCH_HELP.unknown} meta={false} /></Hint>
-        </div>
+        {!bing && (
+          <div className="flex items-start gap-1.5 text-sm">
+            <label className="flex items-start gap-2">
+              <input type="checkbox" checked={f.unknown} onChange={(e) => set({ unknown: e.target.checked })} className="mt-1" />
+              {t("Also show to people whose age, gender or income Google does not know (recommended)")}
+            </label>
+            <Hint><HelpBody help={SEARCH_HELP.unknown} meta={false} /></Hint>
+          </div>
+        )}
         <div className="grid gap-4 lg:grid-cols-2">
           <div>
             <SearchName help="exclude" htmlFor="s-exclude" note={t("(optional)")}>{t("Do not show in these places")}</SearchName>
@@ -101,18 +111,20 @@ export function SearchFineFields({ account, currency, goal, fine: f, set }: { ac
             </div>
           </div>
         </div>
-        <div className="text-sm">
-          <Interests
-            key={account}
-            account={account}
-            field="s-interest"
-            start={f.interests}
-            title={<SearchName help="interests" htmlFor="s-interest.search" note={t("(better leave empty)")}>{t("Interests")}</SearchName>}
-            placeholder={t("In English: heating, home, exam…")}
-            none={t("Google has no such list. Try a simpler word in English.")}
-            onChange={(interests: Named[]) => set({ interests })}
-          />
-        </div>
+        {!bing && (
+          <div className="text-sm">
+            <Interests
+              key={account}
+              account={account}
+              field="s-interest"
+              start={f.interests}
+              title={<SearchName help="interests" htmlFor="s-interest.search" note={t("(better leave empty)")}>{t("Interests")}</SearchName>}
+              placeholder={t("In English: heating, home, exam…")}
+              none={t("Google has no such list. Try a simpler word in English.")}
+              onChange={(interests: Named[]) => set({ interests })}
+            />
+          </div>
+        )}
         {goal === "conversions" && (
           <div className="lg:w-1/2">
             <SearchName help="resultPrice" htmlFor="s-result" note={t("(optional)")}>{t("Desired price of one sign-up or sale")}</SearchName>

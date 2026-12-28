@@ -116,6 +116,7 @@ export default async function AddConnectorPage({ searchParams }: { searchParams:
           </div>
         </Card>
         {button("x_twitter", "X (Twitter)", t("One button: how many people saw your posts and clicked, new followers, and posting from the Media library."), `/api/studio/oauth/x_twitter/start?company=${company.id}`, t("Connect with X"), t("Sign in with the X account of your business."), studioProviders(cfg).x)}
+        {button("microsoft_ads", "Microsoft Ads (Bing)", t("One button: spend, clicks and sales of your ads on Bing, and making search ads there."), `/api/studio/oauth/microsoft_ads/start?company=${company.id}`, t("Connect Microsoft Ads"), t("Sign in with the Microsoft account that opens ads.microsoft.com."), studioProviders(cfg).microsoftAds)}
         <Card title={t("Upload a spreadsheet (CSV)")} actions={<Badge tone="green">{t("Available")}</Badge>}>
           <p className="text-sm text-gray-600">{t("For any other platform (Meta, Stripe, your CRM…): export a report and upload it. Use our template so numbers are read correctly.")}</p>
           <ServiceInfo id="csv" t={t} />

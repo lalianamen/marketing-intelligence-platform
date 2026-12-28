@@ -46,7 +46,7 @@ export function AppNav({ company, tabs, products = false }: { company: { name: s
     visible.push({ ...i, icon: i.key });
     if (i.key === "analytics" && products) visible.push({ key: "analytics", icon: "products", href: "/app/products", label: "Products", group: i.group, hint: "Which products sell, and where" });
     // Ads without a file live next to the Media library and open with the same access.
-    if (i.key === "studio") visible.push({ key: "studio", icon: "search", href: "/app/search-ads", label: "Google Search ads", group: i.group, hint: tk("Ads for people who search for you in Google") }, { key: "studio", icon: "telegram", href: "/app/telegram", label: "Telegram", group: i.group, hint: tk("Your ad in your channel and in other groups and channels") });
+    if (i.key === "studio") visible.push({ key: "studio", icon: "search", href: "/app/search-ads", label: "Search ads", group: i.group, hint: tk("Ads for people who search for you in Google and Bing") }, { key: "studio", icon: "telegram", href: "/app/telegram", label: "Telegram", group: i.group, hint: tk("Your ad in your channel and in other groups and channels") });
   }
   const isActive = (href: string) => (href === "/app" ? path === "/app" : path.startsWith(href));
 

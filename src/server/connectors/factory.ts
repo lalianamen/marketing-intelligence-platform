@@ -8,6 +8,7 @@ import { BingWebmasterConnector } from "./bing";
 import { MetaAdsConnector } from "./meta";
 import { FacebookPageConnector, InstagramConnector } from "./metaOrganic";
 import { XConnector } from "./xTwitter";
+import { MicrosoftAdsConnector } from "./microsoftAds";
 import { AppDatabaseConnector } from "./appDatabase";
 import { YelpConnector } from "./yelp";
 import { BusinessProfileConnector } from "./businessProfile";
@@ -49,6 +50,12 @@ export function connectorFor(
   if (providerId === "x_twitter") {
     if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for X");
     return new XConnector({ fetch: fetchImpl });
+  }
+  if (providerId === "microsoft_ads") {
+    if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for Microsoft Ads");
+    const { clientId, clientSecret, developerToken, redirectUri } = cfg.studio.microsoftAds;
+    if (!clientId || !clientSecret || !developerToken) throw new ConnectorError("not_configured", "Microsoft Ads is not set up on this server");
+    return new MicrosoftAdsConnector({ clientId, clientSecret, developerToken, redirectUri, fetch: fetchImpl });
   }
   if (providerId === "bing_webmaster") {
     if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for Bing Webmaster Tools");

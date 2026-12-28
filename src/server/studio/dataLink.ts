@@ -7,6 +7,7 @@ import { redact } from "../crypto";
 import { META_REPORT_SCOPES } from "../connectors/meta";
 import { GBP_SCOPE } from "../connectors/businessProfile";
 import { GOOGLE_ADS_SCOPE } from "../connectors/google";
+import { MS_SCOPES } from "./microsoftApi";
 import { historyWindow } from "@/lib/studio/history";
 import type { DiscoveredStudioAccount } from "./types";
 
@@ -21,6 +22,7 @@ export const DATA_PROVIDER: Partial<Record<DiscoveredStudioAccount["platform"], 
   instagram: { provider: "instagram", scopes: META_REPORT_SCOPES },
   x_twitter: { provider: "x_twitter", scopes: ["tweet.read", "users.read"] },
   google_business: { provider: "google_business_profile", scopes: [GBP_SCOPE] },
+  microsoft_ads: { provider: "microsoft_ads", scopes: MS_SCOPES },
   google_ads: { provider: "google_ads", scopes: [GOOGLE_ADS_SCOPE] },
 };
 

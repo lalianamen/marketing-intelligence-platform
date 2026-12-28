@@ -52,6 +52,7 @@ export interface JourneyData {
 export function spendChannel(origin: string, source: string): string {
   if (origin === "meta_ads") return CHANNELS.metaAds;
   if (origin === "google_ads") return CHANNELS.googleAds;
+  if (origin === "microsoft_ads") return CHANNELS.msAds;
   if (origin === "yelp_ads") return CHANNELS.yelp;
   return channelOf(source || origin, "cpc");
 }

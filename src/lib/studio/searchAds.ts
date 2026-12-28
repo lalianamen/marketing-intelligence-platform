@@ -2,7 +2,7 @@ import { tk } from "../i18n";
 import type { CampaignGoal } from "./platforms";
 import type { OutcomeLine } from "./adOutcome";
 import { isTrade, TRADE_IDS, type TradeId } from "./clickPrice";
-import { narrowsPeople, readFine, type SearchFine } from "./searchFine";
+import { DEFAULT_FINE, fineOf, narrowsPeople, readFine, type SearchFine } from "./searchFine";
 
 // Google Search ads: the ad is words and texts, no picture or video. A person who types one of the
 // words sees the ad. Here: the plan, Google's limits, the request to the AI that drafts the plan,
@@ -59,6 +59,11 @@ export interface SearchDraft {
   /** The person's own phrases for which no group had room. */
   left?: string[];
 }
+
+/** Ad accounts that can run search ads. */
+export const SEARCH_PLATFORMS = ["google_ads", "microsoft_ads"] as const;
+export type SearchPlatform = (typeof SEARCH_PLATFORMS)[number];
+export const isSearchPlatform = (v: unknown): v is SearchPlatform => (SEARCH_PLATFORMS as readonly unknown[]).includes(v);
 
 export const SEARCH_GOALS = ["calls", "traffic", "conversions"] as const satisfies readonly CampaignGoal[];
 export type SearchGoal = (typeof SEARCH_GOALS)[number];
@@ -161,6 +166,19 @@ export function readPlan(raw: unknown): { ok: true; value: SearchPlan } | { ok: 
   const fine = readFine(o.fine);
   if (!fine.ok) return no(fine.text);
   return { ok: true, value: { groups, match: o.match === "EXACT" ? "EXACT" : "PHRASE", negatives, callouts, maxClick: click > 0 ? Math.round(click * 100) / 100 : null, fine: fine.value } };
+}
+
+/**
+ * The same ad for Bing: what only Google has (age, gender and income groups, interest lists, the price of
+ * one result) is left out. Bringing sign-ups needs Microsoft's own tag on the site, so that goal becomes visits.
+ */
+export function forBing(goal: SearchGoal, plan: SearchPlan): { goal: SearchGoal; plan: SearchPlan; dropped: boolean } {
+  const f = fineOf(plan);
+  return {
+    goal: goal === "conversions" ? "traffic" : goal,
+    plan: { ...plan, fine: { ...DEFAULT_FINE, devices: f.devices, exclude: f.exclude, fromAfar: f.fromAfar, partners: f.partners } },
+    dropped: goal === "conversions" || narrowsPeople(f) || f.interests.length > 0,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -332,10 +350,10 @@ export function simpleDraft(f: DraftFacts): SearchDraft | null {
 // "What these settings lead to"
 // ---------------------------------------------------------------------------
 
-export function searchOutcome(x: { goal: SearchGoal; budget: number; maxClick: number; hours: boolean; phone: boolean; fine?: SearchFine }): OutcomeLine[] {
+export function searchOutcome(x: { goal: SearchGoal; budget: number; maxClick: number; hours: boolean; phone: boolean; fine?: SearchFine; bing?: boolean }): OutcomeLine[] {
   const out: OutcomeLine[] = [];
   if (!(x.budget > 0)) out.push({ tone: "info", text: tk("Set the budget to see what you will spend.") });
-  else out.push({ tone: "info", text: tk("Up to {week} a week, about {month} a month."), money: { week: x.budget * 7, month: x.budget * 30.4 } });
+  else out.push({ tone: "info", text: x.bing ? tk("About {week} a week, {month} a month. On busy days Microsoft may spend more.") : tk("Up to {week} a week, about {month} a month."), money: { week: x.budget * 7, month: x.budget * 30.4 } });
   if (x.goal !== "conversions" && x.budget > 0) {
     if (x.maxClick > 0) {
       if (x.maxClick > x.budget) out.push({ tone: "warn", text: tk("The price limit is higher than the budget for one day. Raise the budget or lower the limit.") });

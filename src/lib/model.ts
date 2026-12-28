@@ -2,7 +2,7 @@
 // engine and the UI. Client-safe (types and pure helpers only).
 
 /** Where a row came from: a connector, or a manual CSV upload. */
-export type Origin = "csv" | "ga4" | "google_ads" | "google_search_console" | "microsoft_clarity" | "stripe" | "bing_webmaster" | "meta_ads" | "app_database" | "yelp_ads" | "google_business_profile" | "callrail" | "shopify" | "woocommerce" | "amazon_seller" | "walmart_seller" | "mirakl" | "google_merchant_center" | "ebay" | "etsy" | "facebook_page" | "instagram" | "x_twitter";
+export type Origin = "csv" | "ga4" | "google_ads" | "google_search_console" | "microsoft_clarity" | "stripe" | "bing_webmaster" | "meta_ads" | "app_database" | "yelp_ads" | "google_business_profile" | "callrail" | "shopify" | "woocommerce" | "amazon_seller" | "walmart_seller" | "mirakl" | "google_merchant_center" | "ebay" | "etsy" | "facebook_page" | "instagram" | "x_twitter" | "microsoft_ads";
 
 /**
  * What a "conversion" means for a row. These are NOT interchangeable and are
@@ -128,6 +128,7 @@ export const ORIGIN_LABEL: Record<Origin, string> = {
   facebook_page: "Facebook Page",
   instagram: "Instagram",
   x_twitter: "X (Twitter)",
+  microsoft_ads: "Microsoft Ads",
 };
 
 export const CONVERSION_TYPE_LABEL: Record<ConversionType, string> = {

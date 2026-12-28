@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getCompanyContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { studioProviders } from "@/server/config";
@@ -14,39 +15,80 @@ import { PageHelp } from "@/components/ServiceInfo";
 import { Rich } from "@/components/Rich";
 import { Card, Notice } from "@/components/ui";
 import { Placements } from "@/components/studio/Placements";
+import { BingRepeat } from "@/components/studio/BingRepeat";
+import { AboutBing } from "@/components/I18nProvider";
+import { aboutBing } from "@/lib/i18n";
+import { forBing, isSearchGoal } from "@/lib/studio/searchAds";
 import { SearchAdBuilder } from "@/components/studio/SearchAdBuilder";
 
 export const dynamic = "force-dynamic";
 // The assistant reads the page and writes the draft from this page: up to a minute or so.
 export const maxDuration = 120;
 
-// Google Search ads: site, place and budget → the assistant suggests words, stop words and texts →
-// the person checks them → the ad is built on Google switched off → one button switches it on.
-export default async function SearchAdsPage({ searchParams }: { searchParams: Promise<{ error?: string; created?: string; switched?: string }> }) {
+// Search ads on Google or Bing: site, place and budget → the assistant suggests words, stop words and
+// texts → the person checks them → the ad is built switched off → one button switches it on.
+// A ready Google ad is repeated in Bing without filling the form again.
+const ON = {
+  google: { platform: "google_ads", name: "Google", ads: "Google Ads", ready: "googleAds", setup: "google-ads", path: "/app/search-ads" },
+  bing: { platform: "microsoft_ads", name: "Bing", ads: "Microsoft Ads", ready: "microsoftAds", setup: "microsoft_ads", path: "/app/search-ads?on=bing" },
+} as const;
+
+export default async function SearchAdsPage({ searchParams }: { searchParams: Promise<{ on?: string; error?: string; created?: string; connected?: string; switched?: string }> }) {
   const sp = await searchParams;
-  const t = await getT();
+  const on = sp.on === "bing" ? "bing" : "google";
+  const bing = on === "bing";
+  const where = ON[on];
+  const plain = await getT();
+  const t = bing ? aboutBing(plain) : plain;
   const ctx = await getCompanyContext("studio");
   const db = getPool();
   const cfg = await loadConfigWithKeys();
   const manage = ctx.access === "manage";
   const [all, campaigns, ai] = await Promise.all([listStudioAccounts(db, ctx.company.id), listCampaigns(db, ctx.company.id), manage ? listingAiProviders(db, ctx.userId) : []]);
-  const accounts = all.filter((a) => a.platform === "google_ads");
+  const accounts = all.filter((a) => a.platform === where.platform);
   const usable = accounts.filter((a) => a.status === "connected");
-  const mine = campaigns.filter((c) => c.search);
+  const choices = usable.map((a) => ({ id: a.id, name: a.name, externalId: a.external_id, currency: typeof a.details.currency === "string" ? a.details.currency : null }));
+  const mine = campaigns.filter((c) => c.search && c.platform === where.platform);
+  const repeat = bing ? campaigns.filter((c) => c.search && c.link_url && c.platform === "google_ads" && c.status !== "failed") : [];
   const pack = packFor(ctx.company.business_type);
-  const saved = usable[0]?.defaults?.ad ? adDefaultsFrom(usable[0].defaults.ad).targeting : null;
+  const saved = !bing && usable[0]?.defaults?.ad ? adDefaultsFrom(usable[0].defaults.ad).targeting : null;
   const admin = manage && (await isPlatformAdmin(db, ctx.userId));
+  const builder = usable.length > 0 && (
+    <SearchAdBuilder
+      key={`${on}-${mine.length}`}
+      accounts={choices}
+      company={ctx.company.name}
+      website={ctx.company.website ?? ""}
+      ai={ai}
+      today={localDate(new Date(), ctx.company.timezone)}
+      start={{
+        goal: pack.id === "local" ? "calls" : "traffic",
+        trade: pack.id === "local" ? "home" : "all",
+        area: saved?.area ?? (pack.id === "local" ? "la_radius" : "california"),
+        places: saved?.places.map((p) => p.q).join("\n") ?? "",
+        radius: String(saved?.radiusMiles ?? 15),
+      }}
+    />
+  );
 
   return (
     <div className="space-y-5">
       <AutoRefresh active={mine.some((c) => c.status === "creating")} everyMs={8000} />
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">{t("Google Search ads")}</h1>
+        <h1 className="text-2xl font-semibold">{t("Search ads")}</h1>
         <p className="text-sm text-gray-600">{t("Your ad appears when a person types what you do into Google. No pictures or videos needed: only words, texts and a budget.")}</p>
-        <p className="text-sm text-gray-600" data-testid="to-video-ads"><Rich text={t("Have a video or a picture? That is another kind of ad: people who are not looking for you yet see it on YouTube. It starts from the file: [Media library](/app/studio) → Place → “Google Ads”.")} /></p>
+        {!bing && <p className="text-sm text-gray-600" data-testid="to-video-ads"><Rich text={t("Have a video or a picture? That is another kind of ad: people who are not looking for you yet see it on YouTube. It starts from the file: [Media library](/app/studio) → Place → “Google Ads”.")} /></p>}
       </div>
+      <nav aria-label={t("Where to advertise")} className="flex gap-2" data-testid="search-on">
+        {(["google", "bing"] as const).map((k) => (
+          <Link key={k} href={ON[k].path} aria-current={k === on ? "page" : undefined} className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-xl px-5 py-2 text-[15px] font-semibold ring-1 sm:flex-none ${k === on ? "bg-brand-600 text-white ring-brand-600" : "bg-white text-gray-800 ring-gray-300 hover:bg-gray-50"}`}>
+            {ON[k].name}
+          </Link>
+        ))}
+      </nav>
       <PageHelp id="search_ads" t={t} />
-      {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
+      {sp.error && <Notice tone="red">{plain(sp.error)}</Notice>}
+      {sp.connected && bing && <Notice tone="green">{plain("Microsoft Ads is connected. Its spend and clicks also go into the reports by themselves.")}</Notice>}
       {sp.created && <Notice tone="green">{t("The ad is being built on Google, switched off. When it shows “Ready, switched off”, check it and press Switch on.")}</Notice>}
       {sp.switched === "on" && <Notice tone="green">{t("The ad is on. Google checks new ads first (usually within a day); then it starts spending.")}</Notice>}
       {sp.switched === "off" && <Notice tone="blue">{t("The ad is switched off. It no longer spends.")}</Notice>}
@@ -54,7 +96,7 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
       {mine.length > 0 && (
         <section className="space-y-3" data-testid="search-ads-list">
           <h2 className="text-lg font-bold tracking-tight">{t("Your search ads")}</h2>
-          <Placements posts={[]} campaigns={mine} manage={manage} tz={ctx.company.timezone} back="/app/search-ads" company={ctx.company.id} />
+          <Placements posts={[]} campaigns={mine} manage={manage} tz={ctx.company.timezone} back={where.path} company={ctx.company.id} />
         </section>
       )}
 
@@ -63,34 +105,38 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
       ) : usable.length === 0 ? (
         <Card title={t("First connect Google Ads")}>
           <div className="space-y-3 text-sm text-gray-700" data-testid="search-ads-connect">
-            {!studioProviders(cfg).googleAds ? (
-              <p>{admin ? <Rich text={t("Google Ads is not switched on for the platform yet: [switch it on once](/app/platform#google-ads).")} /> : t("Google Ads is not switched on yet. The platform team will do it.")}</p>
+            {!studioProviders(cfg)[where.ready] ? (
+              <p>{admin ? <Rich text={plain("{name} is not switched on for the platform yet: [switch it on once]({link}).", { name: where.ads, link: `/app/platform#${where.setup}` })} /> : t("Google Ads is not switched on yet. The platform team will do it.")}</p>
             ) : (
               <>
-                <p>{accounts.length > 0 ? t("The Google Ads sign-in expired. Connect it again and come back here.") : t("Sign in with the Google account that has your Google Ads, then open this page again. Nothing is spent until you switch an ad on.")}</p>
-                <a href={`/api/studio/oauth/google_ads/start?company=${ctx.company.id}`} className="inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700">
+                <p>{accounts.length > 0 ? t("The Google Ads sign-in expired. Connect it again and come back here.") : bing ? plain("Sign in with the Microsoft account that opens ads.microsoft.com. Nothing is spent until you switch an ad on.") : t("Sign in with the Google account that has your Google Ads, then open this page again. Nothing is spent until you switch an ad on.")}</p>
+                <a href={`/api/studio/oauth/${where.platform}/start?company=${ctx.company.id}`} className="inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700">
                   {t("Connect Google Ads")}
                 </a>
               </>
             )}
+            {bing && <p><Rich text={plain("No Microsoft Ads account yet? [Open one for free](https://ads.microsoft.com), then come back here.")} /></p>}
+            {bing && repeat.length > 0 && <p className="font-medium text-gray-900">{plain("Then your Google ad can be repeated in Bing with one button, without filling in the form.")}</p>}
           </div>
         </Card>
+      ) : repeat.length > 0 ? (
+        <>
+          <BingRepeat
+            key={`repeat-${mine.length}`}
+            accounts={choices}
+            today={localDate(new Date(), ctx.company.timezone)}
+            sources={repeat.map((c) => ({
+              id: c.id, name: c.search!.groups.map((g) => g.name).join(", "), link: c.link_url!, budget: Number(c.daily_budget), phrases: c.search!.groups.reduce((n, g) => n + g.keywords.length, 0),
+              dropped: forBing(isSearchGoal(c.goal) ? c.goal : "traffic", c.search!).dropped,
+            }))}
+          />
+          <details data-testid="bing-new">
+            <summary className="cursor-pointer text-[15px] font-semibold text-brand-700">{plain("Or make a new ad for Bing")}</summary>
+            <div className="mt-4"><AboutBing on>{builder}</AboutBing></div>
+          </details>
+        </>
       ) : (
-        <SearchAdBuilder
-          key={mine.length}
-          accounts={usable.map((a) => ({ id: a.id, name: a.name, externalId: a.external_id, currency: typeof a.details.currency === "string" ? a.details.currency : null }))}
-          company={ctx.company.name}
-          website={ctx.company.website ?? ""}
-          ai={ai}
-          today={localDate(new Date(), ctx.company.timezone)}
-          start={{
-            goal: pack.id === "local" ? "calls" : "traffic",
-            trade: pack.id === "local" ? "home" : "all",
-            area: saved?.area ?? (pack.id === "local" ? "la_radius" : "california"),
-            places: saved?.places.map((p) => p.q).join("\n") ?? "",
-            radius: String(saved?.radiusMiles ?? 15),
-          }}
-        />
+        <AboutBing on={bing}>{builder}</AboutBing>
       )}
     </div>
   );

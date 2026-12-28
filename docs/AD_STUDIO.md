@@ -108,3 +108,11 @@
   предел цены, категория), — `src/lib/studio/adOptions.ts`, колонка `studio_campaigns.options`. Форма: `MetaAdFields.tsx`.
 - Право `ads_management` просится отдельно (`/api/oauth/meta/start?...&ads=1`): кнопка на странице файла и в «Facebook и Instagram».
 - Пиксели, аудитории, интересы, размер аудитории и цифры рекламы берутся у Meta в момент просмотра (`src/server/studio/metaForm.ts`).
+
+## Реклама в поиске Bing (с 2026-12-28)
+
+- Раздел `/app/search-ads?on=bing`, аккаунт Медиатеки `microsoft_ads`. План рекламы тот же, что у Google (`studio_campaigns.search`);
+  что у Bing не бывает, убирает `forBing()` в `src/lib/studio/searchAds.ts`.
+- Повтор рекламы Google: `BingRepeat.tsx` и `repeatInBingAction`. Создание по шагам: `src/server/studio/microsoftAds.ts`.
+- Ключи платформы: «Настройка платформы» → Microsoft Ads (Bing) или переменные `MICROSOFT_ADS_*`. Адрес возврата
+  `<адрес сайта>/api/studio/oauth/microsoft_ads/callback`.

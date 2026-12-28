@@ -24,7 +24,7 @@ export type PaymentsCache = (key: string[], load: () => Promise<PaymentTouch[]>)
 const nextCache: PaymentsCache = (key, load) => unstable_cache(load, ["payment-touches", ...key], { revalidate: KEEP_S })();
 
 /** Lines shown for a connected ad platform even before it spends. */
-const PLATFORM_CHANNELS: Record<string, string[]> = { google_ads: [CHANNELS.googleAds], meta_ads: [CHANNELS.facebookAds, CHANNELS.instagramAds] };
+const PLATFORM_CHANNELS: Record<string, string[]> = { google_ads: [CHANNELS.googleAds], microsoft_ads: [CHANNELS.msAds], meta_ads: [CHANNELS.facebookAds, CHANNELS.instagramAds] };
 
 interface Conn {
   id: string;
@@ -52,7 +52,7 @@ export async function loadJourney(
   const conns = (
     await db.query<Conn>(
       `select id, provider_id, mode, status, settings from public.company_connections
-        where company_id = $1 and status <> 'disconnected' and provider_id in ('ga4', 'google_ads', 'meta_ads', 'app_database') order by created_at`,
+        where company_id = $1 and status <> 'disconnected' and provider_id in ('ga4', 'google_ads', 'microsoft_ads', 'meta_ads', 'app_database') order by created_at`,
       [companyId],
     )
   ).rows;
@@ -137,7 +137,7 @@ async function askPayments(db: Queryable, companyId: string, connectionId: strin
   }
 }
 
-const STUDIO_CHANNEL: Record<string, string> = { meta_ads: CHANNELS.metaAds, google_ads: CHANNELS.googleAds, tiktok_ads: CHANNELS.tiktokAds };
+const STUDIO_CHANNEL: Record<string, string> = { meta_ads: CHANNELS.metaAds, google_ads: CHANNELS.googleAds, microsoft_ads: CHANNELS.msAds, tiktok_ads: CHANNELS.tiktokAds };
 
 /** Ads made in the platform (found by the tag in their link) and campaigns the ad platforms reported, with their spend. */
 async function knownAds(db: Queryable, companyId: string, campaigns: { origin: string; source: string; campaign_id: string; campaign_name: string | null; spend: number | null }[]): Promise<{ known: KnownAd[]; adKeys: Set<string> }> {

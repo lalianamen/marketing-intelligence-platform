@@ -78,7 +78,7 @@ export async function Placements({ posts, campaigns, manage, tz, back, company }
         <li key={c.id} className="space-y-1 rounded-xl border border-gray-200 bg-white p-4 text-sm shadow-sm" data-testid="campaign-row">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-gray-900">
-              {t("Ad")} · {c.search ? t("Google Search") : label(c.platform)}
+              {t("Ad")} · {c.search ? t(c.platform === "microsoft_ads" ? "Bing Search" : "Google Search") : label(c.platform)}
             </span>
             <Badge tone={STATUS_TONE[c.status] ?? "gray"}>{t(STATUS_LABEL[c.status] ?? c.status)}</Badge>
             <span className="text-gray-500">{c.account_name}</span>

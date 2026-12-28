@@ -100,11 +100,14 @@ const US_STATES: Record<string, string> = {
   VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
 };
 
+/** "CA" or "california" → "California"; null when it is not a US state. */
+export const usStateName = (s: string): string | null => US_STATES[s.trim().toUpperCase()] ?? Object.values(US_STATES).find((n) => n.toLowerCase() === s.trim().toLowerCase()) ?? null;
+
 /** The centre of a US city typed as "Glendale, CA" or "Glendale, California"; null for anything else. */
 export function usCityPoint(typed: string): { lat: number; lng: number } | null {
   const m = /^([^,]+),\s*([A-Za-z .]+?)(?:,\s*(?:US|USA|United States))?$/.exec(typed.trim());
   if (!m) return null;
-  const state = US_STATES[m[2]!.toUpperCase()] ?? Object.values(US_STATES).find((s) => s.toLowerCase() === m[2]!.toLowerCase());
+  const state = usStateName(m[2]!);
   if (!state) return null;
   const city = m[1]!.trim();
   // The list of cities has its own spelling: "New York City", "St. Louis" but "Saint Paul", "Fort Worth".

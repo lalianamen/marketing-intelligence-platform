@@ -21,6 +21,7 @@ import { YELP_GROUPS } from "./yelpCatalog";
 import { GBP_GROUPS } from "./gbpCatalog";
 import { MERCHANT_GROUPS, STORE_GROUPS } from "./storeCatalog";
 import { X_GROUPS } from "./xCatalog";
+import { MICROSOFT_ADS_GROUPS } from "./microsoftAdsCatalog";
 import { FACEBOOK_PAGE_GROUPS, INSTAGRAM_GROUPS } from "./metaOrganicCatalog";
 import { CALLRAIL_GROUPS } from "./callrailCatalog";
 
@@ -102,6 +103,7 @@ const CATALOGS: Record<string, ColumnCatalog> = {
   facebook_page: generic("facebook_page", "columns", FACEBOOK_PAGE_GROUPS),
   instagram: generic("instagram", "columns", INSTAGRAM_GROUPS),
   x_twitter: generic("x_twitter", "columns", X_GROUPS),
+  microsoft_ads: generic("microsoft_ads", "columns", MICROSOFT_ADS_GROUPS),
   callrail: generic("callrail", "columns", CALLRAIL_GROUPS),
   shopify: generic("shopify", "columns", STORE_GROUPS),
   woocommerce: generic("woocommerce", "columns", STORE_GROUPS),
