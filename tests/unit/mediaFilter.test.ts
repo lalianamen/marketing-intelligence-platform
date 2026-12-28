@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fmtDuration, libraryHref, mediaKind } from "@/lib/studio/mediaFilter";
+import { SHAPES, fmtDuration, hasShape, libraryHref, mediaKind, mediaShape, ratioLabel } from "@/lib/studio/mediaFilter";
 
 describe("media library filter", () => {
   it("accepts only the two known kinds", () => {
@@ -14,6 +14,27 @@ describe("media library filter", () => {
     expect(libraryHref("video")).toBe("/app/studio?kind=video");
     expect(libraryHref("image", "Glendale, CA")).toBe("/app/studio?kind=image&where=Glendale%2C+CA");
     expect(libraryHref(null, "Glendale, CA")).toBe("/app/studio?where=Glendale%2C+CA");
+  });
+
+  it("sorts files by the shape of the frame", () => {
+    const shapes = (width: number | null, height: number | null) => SHAPES.filter((s) => hasShape({ width, height }, s));
+    expect(shapes(1080, 1920)).toEqual(["9x16", "vertical"]);
+    expect(shapes(608, 1080)).toEqual(["9x16", "vertical"]);
+    expect(shapes(1080, 1350)).toEqual(["vertical"]);
+    expect(shapes(1080, 1080)).toEqual(["square"]);
+    expect(shapes(1920, 1080)).toEqual(["horizontal"]);
+    expect(shapes(null, null)).toEqual([]);
+    expect(mediaShape("9x16")).toBe("9x16");
+    expect(mediaShape("round")).toBeNull();
+    expect(libraryHref("video", "", "9x16")).toBe("/app/studio?kind=video&shape=9x16");
+  });
+
+  it("names common proportions only", () => {
+    expect(ratioLabel({ width: 1080, height: 1920 })).toBe("9:16");
+    expect(ratioLabel({ width: 1080, height: 1350 })).toBe("4:5");
+    expect(ratioLabel({ width: 4032, height: 3024 })).toBe("4:3");
+    expect(ratioLabel({ width: 3000, height: 1000 })).toBeNull();
+    expect(ratioLabel({ width: null, height: 100 })).toBeNull();
   });
 
   it("shows video length as minutes and seconds", () => {

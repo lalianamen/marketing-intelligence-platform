@@ -1,5 +1,5 @@
 import { tk } from "@/lib/i18n";
-import { type MediaKind, fmtDuration, libraryHref } from "@/lib/studio/mediaFilter";
+import { type MediaKind, type MediaShape, SHAPES, fmtDuration, libraryHref } from "@/lib/studio/mediaFilter";
 import { AppLink } from "@/components/AppLink";
 import { getT } from "@/server/i18n";
 
@@ -16,7 +16,7 @@ function KindIcon({ kind, className = "size-5" }: { kind: MediaKind; className?:
 }
 
 /** All / Photos / Videos, each with its number of files. */
-export async function MediaFilter({ kind, counts, where }: { kind: MediaKind | null; counts: { all: number } & Record<MediaKind, number>; where: string }) {
+export async function MediaFilter({ kind, shape, counts, where }: { kind: MediaKind | null; shape: MediaShape | null; counts: { all: number } & Record<MediaKind, number>; where: string }) {
   const t = await getT();
   const options = [
     { k: null, n: counts.all, label: tk("All") },
@@ -28,7 +28,7 @@ export async function MediaFilter({ kind, counts, where }: { kind: MediaKind | n
       {options.map((o) => (
         <AppLink
           key={o.label}
-          href={libraryHref(o.k, where)}
+          href={libraryHref(o.k, where, shape)}
           scroll={false}
           aria-current={kind === o.k ? "page" : undefined}
           data-testid={`media-filter-${o.k ?? "all"}`}
@@ -37,6 +37,30 @@ export async function MediaFilter({ kind, counts, where }: { kind: MediaKind | n
           {o.k && <KindIcon kind={o.k} />}
           {t(o.label)}
           <span className="text-sm font-normal text-gray-500">{o.n}</span>
+        </AppLink>
+      ))}
+    </nav>
+  );
+}
+
+const SHAPE_LABEL: Record<MediaShape, string> = { "9x16": "9:16", vertical: tk("Vertical"), square: tk("Square"), horizontal: tk("Horizontal") };
+const SHAPE_BOX: Record<MediaShape, string> = { "9x16": "h-4 w-[9px]", vertical: "h-4 w-3", square: "size-3.5", horizontal: "h-2.5 w-4" };
+
+/** Shape of the frame: 9:16, vertical, square, horizontal. Only shapes the library has are offered. */
+export async function ShapeFilter({ kind, shape, counts, where }: { kind: MediaKind | null; shape: MediaShape | null; counts: Record<MediaShape, number>; where: string }) {
+  const t = await getT();
+  const pill = (on: boolean) =>
+    `flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-sm font-medium ${on ? "border-brand-600 bg-brand-50 text-brand-700" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"}`;
+  return (
+    <nav aria-label={t("Shape")} className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap" data-testid="shape-filter">
+      <AppLink href={libraryHref(kind, where)} scroll={false} aria-current={shape === null ? "page" : undefined} data-testid="shape-any" className={pill(shape === null)}>
+        {t("Any shape")}
+      </AppLink>
+      {SHAPES.filter((s) => counts[s] > 0 || s === shape).map((s) => (
+        <AppLink key={s} href={libraryHref(kind, where, s)} scroll={false} aria-current={s === shape ? "page" : undefined} data-testid={`shape-${s}`} className={pill(s === shape)}>
+          <span aria-hidden className={`rounded-[3px] border-2 border-current ${SHAPE_BOX[s]}`} />
+          {t(SHAPE_LABEL[s])}
+          <span className="font-normal text-gray-500">{counts[s]}</span>
         </AppLink>
       ))}
     </nav>
