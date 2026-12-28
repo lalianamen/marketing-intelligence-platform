@@ -48,8 +48,8 @@ export const SCREENS = {
     cost: tk("Connecting and posting are free. You pay only for ads."),
   },
   place: {
-    what: tk("Sends this file to the places you tick: as a regular post (Publish), as a paid ad (Advertise), or both."),
-    how: [tk("Publish: tick the pages, write the text, choose now or a date."), tk("Advertise: tick the ad account, set the budget, the place and the goal. The ad is created switched off, so you check it first.")],
+    what: tk("Sends this file to the places you tick: as a free post, as a paid ad, or both."),
+    how: [tk("Publish a post: tick the pages. Free. Facebook and Instagram are together in one block, other channels are below."), tk("Advertise: tick the ad account in the same block, set the budget, the place and the goal. The ad is created switched off, so you check it first."), tk("Write the text, choose now or a date, and press Place.")],
     cost: tk("Posts are free. An ad spends nothing until you press “Switch on”; then up to the budget you set."),
   },
   connections: {
