@@ -37,7 +37,7 @@ export function sanitizeStages(value: unknown): FunnelStage[] {
 export function channelOf(refHost: string | null, src: string | null): string {
   const h = (refHost ?? "").toLowerCase();
   const s = (src ?? "").toLowerCase();
-  if (/^(fb|facebook|ig|instagram|tt|tiktok|tg|telegram|yt|youtube)$/.test(s)) return "Social";
+  if (/^(fb|facebook|ig|instagram|tt|tiktok|tg|telegram|yt|youtube|tw|twitter|x)$/.test(s)) return "Social";
   // Our own tags on ads and posts from the Media library: "fb-1a2b3c4d".
   if (/^(fb|ig|msg|an|th|tt|yt)-[0-9a-f]{8}$/.test(s)) return "Social";
   if (/^(em|email|newsletter)([-_]|$)/.test(s)) return "Email";

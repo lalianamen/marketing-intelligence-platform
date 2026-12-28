@@ -20,6 +20,7 @@ import { APP_DB_GROUPS } from "./appDbCatalog";
 import { YELP_GROUPS } from "./yelpCatalog";
 import { GBP_GROUPS } from "./gbpCatalog";
 import { MERCHANT_GROUPS, STORE_GROUPS } from "./storeCatalog";
+import { X_GROUPS } from "./xCatalog";
 import { FACEBOOK_PAGE_GROUPS, INSTAGRAM_GROUPS } from "./metaOrganicCatalog";
 import { CALLRAIL_GROUPS } from "./callrailCatalog";
 
@@ -100,6 +101,7 @@ const CATALOGS: Record<string, ColumnCatalog> = {
   google_business_profile: generic("google_business_profile", "columns", GBP_GROUPS),
   facebook_page: generic("facebook_page", "columns", FACEBOOK_PAGE_GROUPS),
   instagram: generic("instagram", "columns", INSTAGRAM_GROUPS),
+  x_twitter: generic("x_twitter", "columns", X_GROUPS),
   callrail: generic("callrail", "columns", CALLRAIL_GROUPS),
   shopify: generic("shopify", "columns", STORE_GROUPS),
   woocommerce: generic("woocommerce", "columns", STORE_GROUPS),

@@ -8,6 +8,7 @@ import { requireCompanyAccess } from "@/server/auth/authz";
 import { encryptSecret, randomToken, sha256Hex } from "@/server/crypto";
 import { GOOGLE_AUTH_URL } from "@/server/connectors/google";
 import { tiktokDialogUrl } from "@/server/studio/tiktok";
+import { xDialogUrl } from "@/server/studio/x";
 import { tiktokAdsDialogUrl } from "@/server/studio/tiktokAds";
 import { ADS_SCOPE, YOUTUBE_SCOPES } from "@/server/studio/google";
 import { GBP_SCOPE } from "@/server/connectors/businessProfile";
@@ -17,7 +18,7 @@ import { BACK_COOKIE, UUID } from "@/lib/studio/guides";
 // Nobody types a password or key into the platform.
 // Facebook and Instagram have one sign-in for reports and posting: /api/oauth/meta/start.
 // Google asks only for what the pressed button needs: the channel, the ads or the Business Profile.
-const PROVIDERS = ["tiktok", "google", "google_ads", "google_business", "tiktok_ads"] as const;
+const PROVIDERS = ["tiktok", "google", "google_ads", "google_business", "tiktok_ads", "x_twitter"] as const;
 type Provider = (typeof PROVIDERS)[number];
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!PROVIDERS.includes(raw as Provider)) return back("Unknown platform.");
   const provider = raw as Provider;
   const ready = studioProviders(cfg);
-  const on = { tiktok: ready.tiktok, google: ready.google, google_ads: ready.googleAds, google_business: ready.googleBusiness, tiktok_ads: ready.tiktokAds }[provider];
+  const on = { tiktok: ready.tiktok, google: ready.google, google_ads: ready.googleAds, google_business: ready.googleBusiness, tiktok_ads: ready.tiktokAds, x_twitter: ready.x }[provider];
   if (!on) return back("This platform is not set up on the server yet.");
   const { user } = await getUser();
   if (!user) return NextResponse.redirect(new URL("/login", cfg.appUrl));
@@ -44,13 +45,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!rl.rows[0]?.ok) return back("Too many attempts. Please try again later.");
 
   const state = randomToken(32);
-  const verifier = provider.startsWith("google") ? randomToken(48) : null;
+  const verifier = provider.startsWith("google") || provider === "x_twitter" ? randomToken(48) : null;
   await db.query(
     `insert into public.studio_oauth_states (state_hash, user_id, workspace_id, company_id, provider, verifier_ciphertext, expires_at)
      values ($1, $2, $3, $4, $5, $6, now() + interval '10 minutes')`,
     [sha256Hex(state), user.id, workspaceId, companyId, provider, verifier ? encryptSecret(verifier, cfg.tokenEncryptionKey!, "studio-verifier") : null],
   );
 
+  const challenge = verifier ? createHash("sha256").update(verifier).digest("base64url") : "";
   let target: string;
   if (provider === "tiktok") {
     const t = cfg.studio.tiktok;
@@ -58,6 +60,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   } else if (provider === "tiktok_ads") {
     const t = cfg.studio.tiktokAds;
     target = tiktokAdsDialogUrl({ appId: t.appId!, secret: t.secret!, redirectUri: t.redirectUri }, state);
+  } else if (provider === "x_twitter") {
+    const x = cfg.studio.x;
+    target = xDialogUrl({ clientId: x.clientId!, clientSecret: x.clientSecret!, redirectUri: x.redirectUri }, state, challenge);
   } else {
     const u = new URL(GOOGLE_AUTH_URL);
     u.search = new URLSearchParams({
@@ -69,7 +74,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       prompt: "select_account consent",
       include_granted_scopes: "false",
       state,
-      code_challenge: createHash("sha256").update(verifier!).digest("base64url"),
+      code_challenge: challenge,
       code_challenge_method: "S256",
     }).toString();
     target = u.toString();

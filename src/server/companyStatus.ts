@@ -101,6 +101,7 @@ export const PROVIDER_LABEL: Record<string, string> = {
   meta_ads: "Meta Ads",
   facebook_page: "Facebook Page",
   instagram: "Instagram",
+  x_twitter: "X (Twitter)",
   app_database: "Supabase",
   yelp_ads: "Yelp",
   google_business_profile: "Google Business Profile",

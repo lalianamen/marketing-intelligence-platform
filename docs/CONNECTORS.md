@@ -15,6 +15,7 @@ Last updated: 2026-12-13. Status meanings: **Working** = connected to a real acc
 | Google Ads | Implemented, **not verified live** (no Google Ads account yet); simulated mode working | live, simulated |
 | Your app's database (Supabase) + Funnel | Implemented, **not verified live** (integration-tested against a local database with the generated read-only login) | live |
 | Meta: ads, Facebook Page, Instagram (organic) | Implemented, **not verified live** (one "Connect with Facebook"; mocked tests) | live |
+| X (Twitter): posting and post numbers | Implemented, **not verified live** (one "Connect with X"; mocked tests) | live |
 | Ad Studio (posting + paid campaigns: Facebook, Instagram, TikTok, YouTube, Meta ads, TikTok ads, Google Ads Demand Gen) | Implemented, **not verified live** (mocked tests; see `docs/AD_STUDIO.md`) | publish / ads |
 | Microsoft Advertising, Semrush, TikTok, WordPress, CRM | Planned (catalog entry only); use CSV meanwhile | — |
 | Stores and marketplaces: Shopify, WooCommerce, Amazon Seller Central, Walmart Marketplace, Mirakl marketplaces (Home Depot suppliers, Lowe's, Best Buy, Macy's…), eBay, Etsy, Google Merchant Center | Implemented, **not verified live** (mocked tests on each API's documented answers) | live |
@@ -259,6 +260,17 @@ Google user can read and connects it:
 - Instagram: `metric_type=total_value`, one request per day, plus one for new/lost followers (accounts with 100+ followers).
 - Days are Pacific Time. If Meta refuses a metric, the others still load and the update history names the refused one.
 - Dashboard: `fb.*` / `ig.*` views, contact clicks, interactions, new followers. They never count as ad spend or leads.
+
+## X (Twitter) (implemented, not verified live)
+
+- X API v2, OAuth 2.0 with PKCE. One sign-in serves posting (Media library) and reports. X replaces the refresh token on every
+  use, so it is stored once, in `studio_accounts`, and refreshed under a row lock (`src/server/studio/xSignIn.ts`); the data
+  connection keeps only a placeholder.
+- Reports (`src/server/connectors/xTwitter.ts`): `/2/users/{id}/tweets` (posts up to 14 days before the window, at most 200) and
+  `/2/tweets/analytics` with daily granularity, days in UTC; the follower count is the one at load time.
+- Paid per use by the platform's X developer account: post $0.015, with a link $0.20, a post read $0.005 ($0.001 for the app owner's
+  own account). Prices of media upload and analytics are not published (checked 2026-12-28).
+- X Ads is not included: it needs separate Ads API access.
 
 ## Meta Ads (implemented, not verified live)
 

@@ -78,6 +78,7 @@ export const CHANNELS = {
   meta: tk("Facebook / Instagram"),
   youtube: tk("YouTube"),
   tiktok: tk("TikTok"),
+  x: tk("X (Twitter)"),
   otherSocial: tk("Other social networks"),
   email: tk("Email"),
   sms: tk("SMS"),
@@ -134,7 +135,8 @@ export function channelOf(sourceRaw: string, mediumRaw: string): string {
   if (isMeta) return CHANNELS.meta;
   if (isYoutube) return CHANNELS.youtube;
   if (isTiktok) return CHANNELS.tiktok;
-  if (/twitter|^x$|x\.com|t\.co$|linkedin|lnkd|reddit|pinterest|nextdoor|threads|snapchat|telegram|t\.me|whatsapp/.test(source) || /^(social|social[\s_-]?network|social[\s_-]?media|sm)$/.test(medium)) {
+  if (/twitter|^x$|(^|\.)x\.com$|(^|\.)t\.co$/.test(source)) return CHANNELS.x;
+  if (/linkedin|lnkd|reddit|pinterest|nextdoor|threads|snapchat|telegram|t\.me|whatsapp/.test(source) || /^(social|social[\s_-]?network|social[\s_-]?media|sm)$/.test(medium)) {
     return CHANNELS.otherSocial;
   }
   if (isGoogle) return CHANNELS.googleSearch;

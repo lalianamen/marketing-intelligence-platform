@@ -7,6 +7,7 @@ import type { Queryable } from "../db";
 import { bingSignInEnd } from "../connectors/bing";
 import { connectorFor } from "../connectors/factory";
 import type { FetchLike } from "../connectors/google";
+import { xReportToken } from "../studio/xSignIn";
 import { type Connector, ConnectorError, type FetchContext } from "../connectors/types";
 import type { CsvRow } from "../ingestion/csv";
 import { normalizeCsvRows, normalizeProviderRecords } from "../ingestion/normalize";
@@ -182,7 +183,10 @@ export async function processSyncRun(db: Queryable, run: RunContext["run"], deps
           await db.query<{ ciphertext: string; updated_at: Date }>(`select ciphertext, updated_at from public.connection_secrets where connection_id = $1`, [conn.id])
         ).rows[0];
         if (!secret || !deps.cfg.tokenEncryptionKey) throw new ConnectorError("auth_expired", "no stored authorization");
-        credentials = { refreshToken: decryptSecret(secret.ciphertext, deps.cfg.tokenEncryptionKey, conn.id) };
+        // X: a ready access token; the sign-in itself is kept once, with the Media library's account.
+        credentials = {
+          refreshToken: conn.provider_id === "x_twitter" ? await xReportToken(db, deps.cfg, run.company_id, conn.external_account_id ?? "") : decryptSecret(secret.ciphertext, deps.cfg.tokenEncryptionKey, conn.id),
+        };
         if (conn.provider_id === "bing_webmaster") {
           // Sign-ins made before the end date was recorded: work it out once, so the reminder covers them too.
           const until = bingSignInEnd(credentials.refreshToken, new Date(secret.updated_at));

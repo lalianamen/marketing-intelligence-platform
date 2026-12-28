@@ -14,7 +14,7 @@ import {
   savePlatformKey,
   type PlatformKeyProvider,
 } from "@/server/platformKeys";
-import { checkGoogleClient, checkMetaKeys, checkTikTokAdsKeys, checkTikTokKeys, type CheckResult } from "@/server/platformCheck";
+import { checkGoogleClient, checkMetaKeys, checkTikTokAdsKeys, checkTikTokKeys, checkXKeys, type CheckResult } from "@/server/platformCheck";
 
 // Platform setup actions: only platform administrators (table platform_admins) may use them.
 
@@ -51,6 +51,7 @@ async function check(p: PlatformKeyProvider, clientId: string, secret: string): 
   }
   if (p === "meta") return checkMetaKeys(clientId, secret, cfg.meta.apiVersion);
   if (p === "tiktok") return checkTikTokKeys(clientId, secret);
+  if (p === "x_twitter") return checkXKeys(clientId, secret, cfg.studio.x.redirectUri);
   return checkTikTokAdsKeys(clientId, secret);
 }
 

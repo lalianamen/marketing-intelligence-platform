@@ -9,7 +9,7 @@ import { tk } from "../i18n";
 //
 // null everywhere means "nobody can tell us this", never zero.
 
-export type Channel = "facebook" | "instagram" | "meta" | "tiktok" | "youtube" | "google" | "google_business" | "telegram";
+export type Channel = "facebook" | "instagram" | "meta" | "tiktok" | "youtube" | "google" | "google_business" | "telegram" | "x";
 
 export const CHANNEL_LABEL: Record<Channel, string> = {
   facebook: "Facebook",
@@ -20,11 +20,12 @@ export const CHANNEL_LABEL: Record<Channel, string> = {
   google: "Google Ads",
   google_business: "Google Business Profile",
   telegram: "Telegram",
+  x: "X (Twitter)",
 };
 
-const NET: Record<string, Channel> = { fb: "facebook", ig: "instagram", msg: "meta", an: "meta", th: "meta", tt: "tiktok", yt: "youtube", gg: "google", gb: "google_business", tg: "telegram" };
-const PLATFORM_NET: Record<string, string> = { facebook_page: "fb", instagram: "ig", tiktok: "tt", youtube: "yt", tiktok_ads: "tt", google_ads: "gg", google_business: "gb", telegram: "tg" };
-const UTM_SOURCE: Record<string, string> = { fb: "facebook", ig: "instagram", tt: "tiktok", yt: "youtube", gg: "google", gb: "google_business", tg: "telegram" };
+const NET: Record<string, Channel> = { fb: "facebook", ig: "instagram", msg: "meta", an: "meta", th: "meta", tt: "tiktok", yt: "youtube", gg: "google", gb: "google_business", tg: "telegram", tw: "x" };
+const PLATFORM_NET: Record<string, string> = { facebook_page: "fb", instagram: "ig", tiktok: "tt", youtube: "yt", tiktok_ads: "tt", google_ads: "gg", google_business: "gb", telegram: "tg", x_twitter: "tw" };
+const UTM_SOURCE: Record<string, string> = { fb: "facebook", ig: "instagram", tt: "tiktok", yt: "youtube", gg: "google", gb: "google_business", tg: "telegram", tw: "x" };
 
 /** The part of the tag that names the ad or the post. */
 export const placementKey = (id: string) => id.replace(/-/g, "").slice(0, 8).toLowerCase();
@@ -78,7 +79,7 @@ export function siteHost(website: string | null | undefined): string | null {
 }
 
 /** Networks where a link inside the post's text can be tapped. */
-const TAPPABLE = new Set(["facebook_page", "youtube"]);
+const TAPPABLE = new Set(["facebook_page", "youtube", "x_twitter"]);
 
 /** Tags the links to the company's own website in a post's text; other links are never touched. */
 export function tagCaption(text: string, host: string | null, platform: string, id: string, opts: { src: boolean; max: number }): { text: string; tracked: boolean } {
@@ -93,7 +94,8 @@ export function tagCaption(text: string, host: string | null, platform: string, 
     tracked = true;
     return tagged + tail;
   });
-  return out.length > opts.max ? { text, tracked: false } : { text: out, tracked };
+  // On X the tag costs no room: any link counts as 23 characters.
+  return platform !== "x_twitter" && out.length > opts.max ? { text, tracked: false } : { text: out, tracked };
 }
 
 // ---------------------------------------------------------------------------

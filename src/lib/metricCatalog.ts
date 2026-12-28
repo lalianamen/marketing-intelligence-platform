@@ -43,6 +43,7 @@ export const ORIGIN_PREFIX: Partial<Record<Origin, string>> = {
   meta_ads: "meta",
   facebook_page: "fb",
   instagram: "ig",
+  x_twitter: "tw",
   google_ads: "gads",
   yelp_ads: "yelp",
   google_business_profile: "gbp",
@@ -67,6 +68,7 @@ const SOURCE: Partial<Record<Origin, string>> = {
   meta_ads: "Meta Ads",
   facebook_page: "Facebook Page",
   instagram: "Instagram",
+  x_twitter: "X (Twitter)",
   google_ads: "Google Ads",
   yelp_ads: "Yelp",
   google_business_profile: "Google Business Profile",
@@ -126,6 +128,10 @@ const BASES: Partial<Record<Origin, Base[]>> = {
     { field: "impressions", key: "views", label: "Views of posts", unit: "count", description: "How many times your posts, reels and stories were shown." },
     { field: "clicks", key: "contact_clicks", label: "Contact clicks", unit: "count", description: "Taps on call, email, directions and other profile buttons." },
   ],
+  x_twitter: [
+    { field: "impressions", key: "views", label: "Views of posts", unit: "count", description: "How many times your posts were shown." },
+    { field: "clicks", key: "link_clicks", label: "Link clicks", unit: "count", description: "Clicks on links in your posts." },
+  ],
   google_ads: [
     ...AD_BASE,
     { field: "leads", key: "lsa_leads", label: "Local Services leads", unit: "count", description: "Leads from Google Local Services Ads (calls, messages, bookings), counted on the day they came in." },
@@ -177,6 +183,11 @@ const RAW_BASES: Partial<Record<Origin, { key: string; label: string; descriptio
   instagram: [
     { key: "interactions", label: "Interactions", description: "Likes, comments, saves, shares and replies together." },
     { key: "new_followers", label: "New followers", description: "New followers (Meta reports it from 100 followers up)." },
+  ],
+  x_twitter: [
+    { key: "interactions", label: "Interactions", description: "Likes, replies, reposts, clicks and other actions with your posts." },
+    { key: "profile_visits", label: "Profile visits", description: "People who opened your profile from a post." },
+    { key: "new_followers", label: "New followers", description: "People who followed you from a post." },
   ],
 };
 

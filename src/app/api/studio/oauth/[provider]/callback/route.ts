@@ -11,6 +11,7 @@ import { startYouTubeWait } from "@/server/studio/youtubeWait";
 import { linkStudioDataSources } from "@/server/studio/dataLink";
 import { discoverTikTokAccount, exchangeTikTokCode } from "@/server/studio/tiktok";
 import { discoverTikTokAdAccounts, exchangeTikTokAdsCode } from "@/server/studio/tiktokAds";
+import { discoverXAccount, exchangeXCode } from "@/server/studio/x";
 import { ADS_SCOPE, discoverYouTubeChannels } from "@/server/studio/google";
 import { discoverBusinessLocations, GBP_NOT_OPEN } from "@/server/studio/googleBusiness";
 import { GBP_SCOPE } from "@/server/connectors/businessProfile";
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.redirect(new URL(`/app/studio/channels?${out}`, cfg.appUrl));
   };
   const ready = studioProviders(cfg);
-  if (!["tiktok", "google", "tiktok_ads"].includes(path)) return back({ error: "Unknown platform." });
+  if (!["tiktok", "google", "tiktok_ads", "x_twitter"].includes(path)) return back({ error: "Unknown platform." });
   const { supabase, user } = await getUser();
   if (!user) return NextResponse.redirect(new URL("/login", cfg.appUrl));
   if (url.searchParams.get("error")) return back({ error: "The sign-in was cancelled or not allowed." });
@@ -70,6 +71,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       const t = cfg.studio.tiktokAds;
       const app = { appId: t.appId!, secret: t.secret!, redirectUri: t.redirectUri };
       found = await discoverTikTokAdAccounts(fetch, app, await exchangeTikTokAdsCode(fetch, app, code));
+    } else if (provider === "x_twitter" && ready.x && st.verifier_ciphertext) {
+      const x = cfg.studio.x;
+      const signIn = await exchangeXCode(fetch, { clientId: x.clientId!, clientSecret: x.clientSecret!, redirectUri: x.redirectUri }, code, decryptSecret(st.verifier_ciphertext, cfg.tokenEncryptionKey!, "studio-verifier"));
+      found = [await discoverXAccount(fetch, signIn)];
     } else if (path === "google" && ready.google && st.verifier_ciphertext) {
       const verifier = decryptSecret(st.verifier_ciphertext, cfg.tokenEncryptionKey!, "studio-verifier");
       const tok = await exchangeCode({ clientId: cfg.google.clientId!, clientSecret: cfg.google.clientSecret!, redirectUri: cfg.studio.googleRedirectUri }, code, verifier);

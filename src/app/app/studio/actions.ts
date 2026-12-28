@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { getManageContext } from "@/server/appContext";
+import { getUser } from "@/server/supabase/server";
 import { getPool } from "@/server/db";
 import { loadConfig, studioStorageConfigured } from "@/server/config";
 import { redact } from "@/server/crypto";
@@ -273,7 +274,12 @@ export async function removeAccountAction(form: FormData): Promise<void> {
     const db = getPool();
     const running = await db.query(`select 1 from public.studio_campaigns where account_id = $1 and status = 'active'`, [id]);
     if (running.rowCount) channelsBack({ channel_error: "Switch off this account's running campaigns first." });
-    await db.query(`delete from public.studio_accounts where id = $1 and company_id = $2`, [id, ctx.company.id]);
+    const gone = (await db.query<{ platform: string; external_id: string }>(`delete from public.studio_accounts where id = $1 and company_id = $2 returning platform, external_id`, [id, ctx.company.id])).rows[0];
+    if (gone?.platform === "x_twitter") {
+      // The X reports use this same sign-in, so they end with it. Data already loaded stays.
+      const conn = (await db.query<{ id: string }>(`select id from public.company_connections where company_id = $1 and provider_id = 'x_twitter' and external_account_id = $2 and status <> 'disconnected'`, [ctx.company.id, gone.external_id])).rows[0];
+      if (conn) await (await getUser()).supabase.rpc("disconnect_connection", { p_connection_id: conn.id });
+    }
   }
   channelsBack({ channel_removed: "1" });
 }

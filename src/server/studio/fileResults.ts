@@ -14,6 +14,7 @@ import { StudioError } from "./http";
 import { facebookPostNumbers, instagramPostNumbers, metaCampaignNumbers } from "./meta";
 import { googleAdsCfg, metaApp } from "./platformCalls";
 import { tiktokCampaignNumbers } from "./tiktokAds";
+import { xPostNumbers } from "./x";
 import type { StudioAccountRef } from "./types";
 
 // What every file of the library has brought. Views, clicks and spend come from the platforms;
@@ -94,6 +95,8 @@ function askPlatform(cfg: ServerConfig, f: FetchLike, account: StudioAccountRef,
       return youtubeViews(f, account.token, refs);
     case "google_business":
       return businessMediaViews(f, account.token, refs.slice(0, MAX_POSTS));
+    case "x_twitter":
+      return xPostNumbers(f, account, refs);
     case "tiktok_ads":
       return tiktokCampaignNumbers(f, account, refs);
     case "google_ads":
@@ -104,7 +107,7 @@ function askPlatform(cfg: ServerConfig, f: FetchLike, account: StudioAccountRef,
   }
 }
 
-const CHANNEL_OF: Record<StudioPlatform, Channel> = { facebook_page: "facebook", instagram: "instagram", meta_ads: "meta", tiktok: "tiktok", tiktok_ads: "tiktok", youtube: "youtube", google_ads: "google", google_business: "google_business" };
+const CHANNEL_OF: Record<StudioPlatform, Channel> = { facebook_page: "facebook", instagram: "instagram", meta_ads: "meta", tiktok: "tiktok", tiktok_ads: "tiktok", youtube: "youtube", google_ads: "google", google_business: "google_business", x_twitter: "x" };
 
 interface SourceConn {
   id: string;

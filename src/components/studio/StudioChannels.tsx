@@ -17,12 +17,12 @@ import { tk } from "@/lib/i18n";
 import { ServiceInfo } from "@/components/ServiceInfo";
 
 const CONNECT: {
-  provider: "google" | "google_business" | "tiktok" | "tiktok_ads";
+  provider: "google" | "google_business" | "tiktok" | "tiktok_ads" | "x_twitter";
   title: string;
   brings: string;
   how: string;
   need: string;
-  key: "google" | "googleBusiness" | "tiktok" | "tiktokAds";
+  key: "google" | "googleBusiness" | "tiktok" | "tiktokAds" | "x";
   anchor: string;
   /** "I already have…" label for the Connect button. */
   have?: string;
@@ -56,6 +56,12 @@ const CONNECT: {
     need: tk("A TikTok Ads Manager account. To show ads as your TikTok profile, link it in Ads Manager → Assets → Identities."),
     create: { href: "/app/studio/channels/tiktok#ads", label: tk("No ad account yet: how to create") },
   },
+  {
+    provider: "x_twitter", key: "x", anchor: "x_twitter", title: "X (Twitter)",
+    brings: tk("Post pictures and videos to your X account. The same sign-in also fills the reports."),
+    how: tk("Press Connect, sign in to X and press Authorize app."),
+    need: tk("A post on X is short: up to 280 characters. The platform pays X for each post, a post with a link costs it more."),
+  },
 ];
 
 // Which connected accounts belong to each Connect button, and its label once one is connected.
@@ -64,14 +70,16 @@ const PROVIDER_PLATFORMS: Record<string, StudioPlatform[]> = {
   google_business: ["google_business"],
   tiktok: ["tiktok"],
   tiktok_ads: ["tiktok_ads"],
+  x_twitter: ["x_twitter"],
 };
 /** Explanation and price shown on each card (src/lib/help/services.ts). */
-const INFO = { google: "youtube", google_business: "google_business_profile", tiktok: "tiktok", tiktok_ads: "tiktok_ads" } as const;
+const INFO = { google: "youtube", google_business: "google_business_profile", tiktok: "tiktok", tiktok_ads: "tiktok_ads", x_twitter: "x_twitter" } as const;
 const ANOTHER: Record<string, string> = {
   google: tk("+ Add another channel"),
   google_business: tk("+ Add another profile"),
   tiktok: tk("+ Add another TikTok"),
   tiktok_ads: tk("+ Add another ad account"),
+  x_twitter: tk("+ Add another X account"),
 };
 
 export interface ChannelNotices {
@@ -96,7 +104,7 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
   const connectedOf = (provider: string) => accounts.filter((a) => PROVIDER_PLATFORMS[provider]?.includes(a.platform));
   // Connected on the Connectors page (reports and posting together); the library only uses it.
   const metaOn = accounts.filter((a) => (a.platform === "facebook_page" || a.platform === "instagram" || a.platform === "meta_ads") && a.status === "connected");
-  const order: StudioPlatform[] = ["facebook_page", "instagram", "tiktok", "youtube", "google_business", "meta_ads", "tiktok_ads", "google_ads"];
+  const order: StudioPlatform[] = ["facebook_page", "instagram", "tiktok", "youtube", "google_business", "x_twitter", "meta_ads", "tiktok_ads", "google_ads"];
 
   return (
     <section id="channels" className="scroll-mt-20 space-y-4">
@@ -200,8 +208,8 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
                   {t("Improve the profile and answer reviews")}
                 </a>
               )}
-              {(a.platform === "meta_ads" || a.platform === "google_ads") && (
-                <span className="text-xs text-gray-500" title={t("Spend, impressions, clicks and results load into Analytics every night.")}>{t("Numbers → Analytics")}</span>
+              {(a.platform === "meta_ads" || a.platform === "google_ads" || a.platform === "x_twitter") && (
+                <span className="text-xs text-gray-500" title={a.platform === "x_twitter" ? t("Views, clicks and new followers load into Analytics every night.") : t("Spend, impressions, clicks and results load into Analytics every night.")}>{t("Numbers → Analytics")}</span>
               )}
               {manage && a.status === "connected" && (
                 <a href={`/app/studio/channels/defaults?account=${a.id}`} className="text-xs font-medium text-brand-700 hover:underline" data-testid="defaults-link">

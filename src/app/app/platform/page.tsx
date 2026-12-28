@@ -34,6 +34,16 @@ function youtubeAuditText(site: string): string {
   ].join(" ");
 }
 
+/** English text for X's question about how the API will be used. */
+function xUseCase(site: string): string {
+  return [
+    `Marketing Intelligence (${site}) is a marketing dashboard for small businesses.`,
+    "Each business connects its own X account with OAuth 2.0 and uses the platform to publish its own pictures and videos to that account,",
+    "and to see the numbers of its own posts (views, clicks, likes, new followers) next to its other channels.",
+    "Every post is written and confirmed by the account owner. We do not read, analyze or store other people's posts, do not send automated replies or messages, and do not share or sell X data.",
+  ].join(" ");
+}
+
 interface Step {
   text: ReactNode;
   link?: { href: string; label: string };
@@ -142,6 +152,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
   const metaReady = Boolean(saved.meta || (cfg.meta.appId && cfg.meta.appSecret));
   const tiktokReady = Boolean(saved.tiktok || (cfg.studio.tiktok.clientKey && cfg.studio.tiktok.clientSecret));
   const tiktokAdsReady = Boolean(saved.tiktok_ads || (cfg.studio.tiktokAds.appId && cfg.studio.tiktokAds.secret));
+  const xReady = Boolean(saved.x_twitter || (cfg.studio.x.clientId && cfg.studio.x.clientSecret));
   const googleReady = Boolean(cfg.google.clientId && cfg.google.clientSecret);
   const googleAdsOn = Boolean(saved.google_ads) || cfg.google.adsEnabled;
   const ebayReady = Boolean(saved.ebay);
@@ -171,6 +182,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
           { id: "google-business", label: "Google Business Profile", ready: businessOn },
           { id: "tiktok", label: "TikTok", ready: tiktokReady },
           { id: "tiktok-ads", label: t("TikTok ads"), ready: tiktokAdsReady },
+          { id: "x_twitter", label: "X (Twitter)", ready: xReady },
           { id: "merchant", label: "Google Merchant Center", ready: googleReady && merchantReady },
           { id: "ebay", label: "eBay", ready: ebayReady },
           { id: "etsy", label: "Etsy", ready: etsyReady },
@@ -435,6 +447,43 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
           ]}
         />
         <KeyForm t={t} provider="tiktok_ads" idLabel="App ID" secretLabel="Secret" saved={saved.tiktok_ads} />
+      </Section>
+
+      <Section
+        t={t}
+        id="x_twitter"
+        title="X (Twitter)"
+        ready={xReady}
+        minutes={t("about 10 minutes")}
+        intro={t("Lets users post pictures and videos to X and see the numbers of their posts. X charges the platform for use, there is no monthly fee.")}
+      >
+        {fromEnv("x_twitter", xReady)}
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="x-prices">
+          <p className="font-medium">{t("What X charges (prices of October 27, 2026)")}</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            <li>{t("A post without a link: 1.5 cents. A post with a link: 20 cents.")}</li>
+            <li>{t("Numbers of posts: 0.1 cent per post for your own account, 0.5 cent for other people's accounts.")}</li>
+            <li>{t("X does not name a price for uploading files and for statistics by day. Set a monthly limit to be safe.")}</li>
+          </ul>
+        </div>
+        <Steps
+          steps={[
+            { text: <Rich text={t("Sign in to the X developer console with your own X account and accept the agreement. When it asks what you will use the API for, paste this text.")} />, link: { href: "https://console.x.com", label: t("Open the X developer console") }, copy: [{ label: t("Use case"), value: xUseCase(site) }] },
+            { text: <Rich text={t("Press **Create App** (or New App) and give it any name, for example the name of this platform.")} /> },
+            {
+              text: <Rich text={t("In the app's sign-in settings (OAuth 2.0) choose the type **Web App** and the permission to read and write posts. Paste these addresses.")} />,
+              copy: [
+                { label: t("Callback URI"), value: cfg.studio.x.redirectUri },
+                { label: t("Website URL"), value: site },
+                { label: t("Terms of Service URL"), value: `${site}/terms` },
+                { label: t("Privacy Policy URL"), value: `${site}/privacy` },
+              ],
+            },
+            { text: <Rich text={t("Buy a small amount of credits (X takes the money from them) and set a **spending limit** for the month right there.")} /> },
+            { text: <Rich text={t("Copy the OAuth 2.0 **Client ID** and **Client Secret** into the form below and press **Save and check**. X shows the secret only once. API Key and Access Token do not fit here.")} /> },
+          ]}
+        />
+        <KeyForm t={t} provider="x_twitter" idLabel="Client ID" secretLabel="Client Secret" saved={saved.x_twitter} />
       </Section>
 
       <Section

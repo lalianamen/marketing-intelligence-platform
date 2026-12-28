@@ -284,10 +284,10 @@ export async function updateScheduleAction(form: FormData): Promise<void> {
   redirect(`/app/connections/${id}?saved=1#schedule`);
 }
 
-/** Facebook and Instagram: reports and posting are one connection, so they end together. */
-async function metaChannelOf(userId: string, connectionId: string): Promise<[companyId: string, platform: string, externalId: string] | null> {
+/** Facebook, Instagram and X: reports and posting are one connection, so they end together. */
+async function sharedChannelOf(userId: string, connectionId: string): Promise<[companyId: string, platform: string, externalId: string] | null> {
   const c = UUID.test(connectionId) ? await loadConnection(getPool(), userId, connectionId) : null;
-  if (!c?.external_account_id || c.access !== "manage" || !(META_PROVIDERS as readonly string[]).includes(c.provider_id)) return null;
+  if (!c?.external_account_id || c.access !== "manage" || ![...META_PROVIDERS, "x_twitter"].includes(c.provider_id)) return null;
   if (await hasRunningCampaigns(getPool(), c.company_id, c.provider_id, c.external_account_id)) {
     redirect(`/app/connections/${connectionId}?error=` + encodeURIComponent("Switch off this account's running campaigns first."));
   }
@@ -297,7 +297,7 @@ async function metaChannelOf(userId: string, connectionId: string): Promise<[com
 export async function disconnectConnectionAction(form: FormData): Promise<void> {
   const { supabase, user } = await requireUser();
   const id = String(form.get("connection_id") ?? "");
-  const channel = await metaChannelOf(user.id, id);
+  const channel = await sharedChannelOf(user.id, id);
   const r = await supabase.rpc("disconnect_connection", { p_connection_id: id });
   if (r.error) redirect(`/app/connections/${id}?error=` + encodeURIComponent(friendly(r.error.message)));
   if (channel) await forgetChannelSignIn(getPool(), ...channel);
@@ -309,7 +309,7 @@ export async function deleteConnectionAction(form: FormData): Promise<void> {
   const id = String(form.get("connection_id") ?? "");
   const cfg = loadConfig();
   let name = "";
-  const channel = await metaChannelOf(user.id, id);
+  const channel = await sharedChannelOf(user.id, id);
   try {
     // GA4 export: remove the link in GA4 and the exported events before the connector goes.
     const access = await loadConnection(getPool(), user.id, id);
