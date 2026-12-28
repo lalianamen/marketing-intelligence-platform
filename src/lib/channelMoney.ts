@@ -60,8 +60,8 @@ export interface PaymentsData {
 
 export const AD_CHANNELS: string[] = [CHANNELS.googleAds, CHANNELS.facebookAds, CHANNELS.instagramAds, CHANNELS.metaAds, CHANNELS.tiktokAds, CHANNELS.msAds, CHANNELS.otherAds];
 
-const PAID_TAG: Record<string, string> = { facebook: CHANNELS.facebookAds, instagram: CHANNELS.instagramAds, meta: CHANNELS.metaAds, tiktok: CHANNELS.tiktokAds, youtube: CHANNELS.googleAds, google: CHANNELS.googleAds };
-const FREE_TAG: Record<string, string> = { facebook: CHANNELS.facebook, instagram: CHANNELS.instagram, meta: CHANNELS.meta, tiktok: CHANNELS.tiktok, youtube: CHANNELS.youtube, google_business: CHANNELS.maps };
+const PAID_TAG: Record<string, string> = { facebook: CHANNELS.facebookAds, instagram: CHANNELS.instagramAds, meta: CHANNELS.metaAds, tiktok: CHANNELS.tiktokAds, youtube: CHANNELS.googleAds, google: CHANNELS.googleAds, telegram: CHANNELS.otherAds };
+const FREE_TAG: Record<string, string> = { facebook: CHANNELS.facebook, instagram: CHANNELS.instagram, meta: CHANNELS.meta, tiktok: CHANNELS.tiktok, youtube: CHANNELS.youtube, google_business: CHANNELS.maps, telegram: CHANNELS.otherSocial };
 const PAID = /cpc|ppc|paid|cpm|display/i;
 
 const tagOf = (t: Pick<PaymentTouch, "src" | "content">) => parseTag((t.src ?? "").toLowerCase()) ?? parseTag((t.content ?? "").toLowerCase());

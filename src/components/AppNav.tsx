@@ -7,7 +7,8 @@ import { tk } from "@/lib/i18n";
 import { useT } from "./I18nProvider";
 
 // Simple outline icons (24×24, stroke), one per tab.
-const ICON: Record<TabKey | "products" | "search", string> = {
+const ICON: Record<TabKey | "products" | "search" | "telegram", string> = {
+  telegram: "M21 4L3 11l6 2.5M21 4l-3 16-9-6.5M21 4L9 13.5V20l3.2-4",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4M8.5 11h5",
   products: "M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8",
   dashboard: "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z",
@@ -20,7 +21,7 @@ const ICON: Record<TabKey | "products" | "search", string> = {
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
 };
 
-export function TabIcon({ tab, className = "h-5 w-5" }: { tab: TabKey | "products" | "search"; className?: string }) {
+export function TabIcon({ tab, className = "h-5 w-5" }: { tab: TabKey | "products" | "search" | "telegram"; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`} aria-hidden>
       <path d={ICON[tab]} />
@@ -39,13 +40,13 @@ export function AppNav({ company, tabs, products = false }: { company: { name: s
   const onList = path.startsWith("/app/companies") || path.startsWith("/app/guide") || path.startsWith("/app/account") || path.startsWith("/app/platform");
   if (onList || !company) return null;
   // Product companies get a "Products" item right after Analytics (same access as Analytics).
-  const visible: { key: TabKey; icon: TabKey | "products" | "search"; href: string; label: string; group: string; hint: string }[] = [];
+  const visible: { key: TabKey; icon: TabKey | "products" | "search" | "telegram"; href: string; label: string; group: string; hint: string }[] = [];
   for (const i of TABS) {
     if (!tabs.includes(i.key)) continue;
     visible.push({ ...i, icon: i.key });
     if (i.key === "analytics" && products) visible.push({ key: "analytics", icon: "products", href: "/app/products", label: "Products", group: i.group, hint: "Which products sell, and where" });
     // Ads without a file live next to the Media library and open with the same access.
-    if (i.key === "studio") visible.push({ key: "studio", icon: "search", href: "/app/search-ads", label: "Google Search ads", group: i.group, hint: tk("Ads for people who search for you in Google") });
+    if (i.key === "studio") visible.push({ key: "studio", icon: "search", href: "/app/search-ads", label: "Google Search ads", group: i.group, hint: tk("Ads for people who search for you in Google") }, { key: "studio", icon: "telegram", href: "/app/telegram", label: "Telegram", group: i.group, hint: tk("Your ad in your channel and in other groups and channels") });
   }
   const isActive = (href: string) => (href === "/app" ? path === "/app" : path.startsWith(href));
 

@@ -41,6 +41,7 @@ export interface SerpItem {
   domain?: string | null;
   url?: string | null;
   title?: string | null;
+  description?: string | null;
   /** local_pack items carry the business on Google Maps. */
   cid?: string | null;
 }
@@ -140,6 +141,18 @@ export async function dfsGetTask(key: DfsKey, id: string, f: FetchLike = fetch):
   if (code !== 20000) return { state: "failed", error: String(task?.status_message ?? "failed").slice(0, 200) };
   const result = (task?.result as { items?: SerpItem[] }[] | undefined)?.[0];
   return { state: "done", items: result?.items ?? [] };
+}
+
+/** One search answered at once (dearer than the queue). `cost`: what DataForSEO took for it, in USD. */
+export async function dfsLiveSearch(key: DfsKey, q: { keyword: string; language: string; depth: number }, f: FetchLike = fetch): Promise<{ items: SerpItem[]; cost: number }> {
+  const json = await dfsCall(f, key, "POST", "/serp/google/organic/live/regular", [{ keyword: q.keyword, location_code: 2840, language_code: q.language, device: "desktop", depth: q.depth }]);
+  const task = (json.tasks as Record<string, unknown>[] | undefined)?.[0];
+  const code = Number(task?.status_code ?? 0);
+  // 40102: Google found nothing. Not an error for the person.
+  if (code === 40102) return { items: [], cost: Number(json.cost ?? 0) };
+  if (code !== 20000) throw new DfsError(`DataForSEO: ${String(task?.status_message ?? "no answer").slice(0, 200)}`);
+  const result = (task?.result as { items?: SerpItem[] | null }[] | null | undefined)?.[0];
+  return { items: result?.items ?? [], cost: Number(json.cost ?? 0) };
 }
 
 const host = (s: string | null | undefined) =>
