@@ -1,19 +1,21 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { createSearchAdAction, draftSearchAdAction, type WhereForm } from "@/app/app/search-ads/actions";
-import { Hint } from "@/components/Hint";
+import { useEffect, useState, useTransition } from "react";
+import { createSearchAdAction, draftSearchAdAction, ownClickPriceAction, type WhereForm } from "@/app/app/search-ads/actions";
 import { useT } from "@/components/I18nProvider";
 import { Rich } from "@/components/Rich";
 import { Card, Notice } from "@/components/ui";
 import { fmtMoney } from "@/lib/format";
-import { SEARCH_GOAL, SEARCH_HELP, type SearchHelpId } from "@/lib/help/searchAds";
+import { SEARCH_GOAL } from "@/lib/help/searchAds";
 import { AREA_IDS, AREAS } from "@/lib/studio/platforms";
 import { LIMITS, SEARCH_GOALS, SEARCH_LANGUAGES, searchOutcome, type MatchType, type Problem, type SearchGoal, type SearchLanguage } from "@/lib/studio/searchAds";
 import { WEEKDAYS } from "@/lib/studio/targeting";
-import { HelpBody } from "./AdHelp";
+import { DEFAULT_FINE, readFine } from "@/lib/studio/searchFine";
+import type { OwnPrice, TradeId } from "@/lib/studio/clickPrice";
+import { ClickPrice } from "./ClickPrice";
 import { MoneyInput } from "./MoneyInput";
 import { PaymentCheck } from "./PaymentCheck";
+import { SearchFineFields, SearchName, type FineForm } from "./SearchFineFields";
 
 // Two steps on one page: what, where and how much → the assistant's words and texts, all editable →
 // "Create, switched off". The server reads and checks everything again.
@@ -34,16 +36,6 @@ interface GroupText {
   descriptions: string;
 }
 const rows = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
-
-function Name({ help, htmlFor, note, children }: { help: SearchHelpId; htmlFor?: string; note?: string; children: React.ReactNode }) {
-  const text = <>{children}{note && <span className="font-normal text-gray-500"> {note}</span>}</>;
-  return (
-    <span className="flex items-center gap-1.5 text-sm font-medium text-gray-800">
-      {htmlFor ? <label htmlFor={htmlFor}>{text}</label> : <span>{text}</span>}
-      <Hint><HelpBody help={SEARCH_HELP[help]} meta={false} /></Hint>
-    </span>
-  );
-}
 
 /** How many lines there are and which are too long for Google. */
 function LineCheck({ value, max, chars }: { value: string; max: number; chars: number }) {
@@ -87,7 +79,7 @@ export function SearchAdBuilder({
   website: string;
   ai: { id: string; label: string }[];
   today: string;
-  start: { goal: SearchGoal; area: string; places: string; radius: string };
+  start: { goal: SearchGoal; trade: TradeId; area: string; places: string; radius: string };
 }) {
   const t = useT();
   const [account, setAccount] = useState(accounts[0]!.id);
@@ -105,17 +97,32 @@ export function SearchAdBuilder({
   const [match, setMatch] = useState<MatchType>("PHRASE");
   const [negatives, setNegatives] = useState("");
   const [callouts, setCallouts] = useState("");
+  const [fine, setFine] = useState<FineForm>({ ...DEFAULT_FINE, exclude: "", resultPrice: "" });
+  const [trade, setTrade] = useState<TradeId>(start.trade);
+  const [tradePicked, setTradePicked] = useState(false);
+  const [own, setOwn] = useState<{ account: string; price: OwnPrice | null } | null>(null);
   const [pageRead, setPageRead] = useState(true);
   const [problem, setProblem] = useState<(Problem & { at: "draft" | "create" }) | null>(null);
   const [drafting, startDraft] = useTransition();
   const [creating, startCreate] = useTransition();
+
+  useEffect(() => {
+    let on = true;
+    ownClickPriceAction(account)
+      .then((price) => on && setOwn({ account, price }))
+      .catch(() => undefined); // the forecast then stands on the published prices
+    return () => {
+      on = false;
+    };
+  }, [account]);
 
   const acc = accounts.find((a) => a.id === account)!;
   const set = (patch: Partial<WhereForm>) => setWhere((w) => ({ ...w, ...patch }));
   const edit = (id: number, patch: Partial<GroupText>) => setGroups((g) => g!.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const broken = (at: "draft" | "create", p?: Problem) => setProblem({ ...(p ?? { text: "Something went wrong. Please try again." }), at });
   const num = (s: string) => Number(s.replace(",", ".")) || 0;
-  const outcome = searchOutcome({ goal, budget: num(budget), maxClick: num(maxClick), hours: where.hours, phone: Boolean(phone.trim()) });
+  const read = readFine(fine);
+  const outcome = searchOutcome({ goal, budget: num(budget), maxClick: num(maxClick), hours: where.hours, phone: Boolean(phone.trim()), fine: read.ok ? read.value : undefined });
 
   const draft = () =>
     startDraft(async () => {
@@ -126,6 +133,7 @@ export function SearchAdBuilder({
         setGroups(r.draft.groups.map((g, id) => ({ id, name: g.name, about: g.about, keywords: g.keywords.join("\n"), headlines: g.headlines.join("\n"), descriptions: g.descriptions.join("\n") })));
         setNegatives(r.draft.negatives.join("\n"));
         setCallouts(r.draft.callouts.join("\n"));
+        if (r.draft.trade && !tradePicked) setTrade(r.draft.trade);
         setPageRead(r.pageRead);
         if (r.phone) setPhone((p) => p || r.phone!);
       } catch {
@@ -137,7 +145,7 @@ export function SearchAdBuilder({
     startCreate(async () => {
       setProblem(null);
       // On success the action opens this page again with the new ad on top.
-      const r = await createSearchAdAction({ account, link, goal, phone, budget, end, where, plan: { groups, match, negatives, callouts, maxClick } });
+      const r = await createSearchAdAction({ account, link, goal, phone, budget, end, where, plan: { groups, match, negatives, callouts, maxClick, fine } });
       if (r && !r.ok) broken("create", r.problem);
     });
 
@@ -158,11 +166,11 @@ export function SearchAdBuilder({
           )}
           <div className="grid gap-4 lg:grid-cols-2">
             <div>
-              <Name help="site" htmlFor="s-link">{t("Page the ad opens")}</Name>
+              <SearchName help="site" htmlFor="s-link">{t("Page the ad opens")}</SearchName>
               <input id="s-link" value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" maxLength={400} placeholder="your-site.com" className={input} />
             </div>
             <div>
-              <Name help="what" htmlFor="s-what" note={ai.length ? t("(optional)") : undefined}>{t("What to advertise")}</Name>
+              <SearchName help="what" htmlFor="s-what" note={ai.length ? t("(optional)") : undefined}>{t("What to advertise")}</SearchName>
               <input id="s-what" value={what} onChange={(e) => setWhat(e.target.value)} maxLength={500} placeholder={start.goal === "calls" ? "AC repair, heating installation" : "contractor license exam prep"} className={input} />
               {ai.length > 0 && <span className="mt-1 block text-xs text-gray-500">{t("Empty: the assistant decides from your page.")}</span>}
             </div>
@@ -194,11 +202,14 @@ export function SearchAdBuilder({
 
           <div className="grid gap-4 lg:grid-cols-2">
             <div>
-              <Name help="where" htmlFor="s-area">{t("Where to show")}</Name>
+              <SearchName help="where" htmlFor="s-area">{t("Where to show")}</SearchName>
               <select id="s-area" value={where.area} onChange={(e) => set({ area: e.target.value })} className={input}>
                 {AREA_IDS.map((id) => <option key={id} value={id}>{t(AREAS[id].label)}</option>)}
                 <option value="custom">{t("Other places: type cities, ZIP codes, states…")}</option>
               </select>
+              {where.area !== "custom" && (
+                <button type="button" onClick={() => set({ area: "custom" })} className="mt-1 text-sm font-medium text-brand-700 hover:underline">{t("Choose my own states, cities or ZIP codes")}</button>
+              )}
               {where.area === "custom" && (
                 <>
                   <textarea aria-label={t("Places, one per line")} rows={3} maxLength={4000} value={where.places} onChange={(e) => set({ places: e.target.value })} placeholder={"Glendale, CA\n90028\nNevada"} className={input} />
@@ -213,23 +224,23 @@ export function SearchAdBuilder({
               )}
             </div>
             <div>
-              <Name help="phone" htmlFor="s-phone" note={goal === "calls" ? undefined : t("(optional)")}>{t("Phone")}</Name>
+              <SearchName help="phone" htmlFor="s-phone" note={goal === "calls" ? undefined : t("(optional)")}>{t("Phone")}</SearchName>
               <input id="s-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} placeholder="+1 213 555 0100" className={input} />
             </div>
             <div>
-              <Name help="budget" htmlFor="s-budget">{t("Budget per day")}</Name>
+              <SearchName help="budget" htmlFor="s-budget">{t("Budget per day")}</SearchName>
               <MoneyInput id="s-budget" currency={acc.currency} min={1} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="20" className="mt-1" />
             </div>
             {goal !== "conversions" && (
               <div>
-                <Name help="maxClick" htmlFor="s-click" note={t("(optional)")}>{t("The most to pay for one click")}</Name>
+                <SearchName help="maxClick" htmlFor="s-click" note={t("(optional)")}>{t("The most to pay for one click")}</SearchName>
                 <MoneyInput id="s-click" currency={acc.currency} min={0.01} value={maxClick} onChange={(e) => setMaxClick(e.target.value)} placeholder={num(budget) > 0 ? String(Math.round((num(budget) / 5) * 100) / 100) : "4"} className="mt-1" />
               </div>
             )}
           </div>
 
           <fieldset>
-            <legend><Name help="hours">{t("When to show")}</Name></legend>
+            <legend><SearchName help="hours">{t("When to show")}</SearchName></legend>
             <div className="mt-1 flex flex-wrap gap-4 text-sm">
               <label className="flex items-center gap-1.5"><input type="radio" name="s-hours" checked={!where.hours} onChange={() => set({ hours: false })} /> {t("All the time")}</label>
               <label className="flex items-center gap-1.5"><input type="radio" name="s-hours" checked={where.hours} onChange={() => set({ hours: true })} /> {t("Only on these days and hours")}</label>
@@ -253,7 +264,7 @@ export function SearchAdBuilder({
           <div className="grid gap-4 lg:grid-cols-3">
             {ai.length > 0 && (
               <div>
-                <Name help="language" htmlFor="s-lang">{t("Language of the ad")}</Name>
+                <SearchName help="language" htmlFor="s-lang">{t("Language of the ad")}</SearchName>
                 <select id="s-lang" value={language} onChange={(e) => setLanguage(e.target.value as SearchLanguage)} className={input}>
                   {(Object.keys(SEARCH_LANGUAGES) as SearchLanguage[]).map((l) => <option key={l} value={l}>{t(SEARCH_LANGUAGES[l])}</option>)}
                 </select>
@@ -272,6 +283,22 @@ export function SearchAdBuilder({
               <input id="s-end" type="date" min={today} value={end} onChange={(e) => setEnd(e.target.value)} className={input} />
             </div>
           </div>
+
+          <fieldset>
+            <legend><SearchName help="match">{t("How close a search must be")}</SearchName></legend>
+            <div className="mt-1 flex flex-wrap gap-4 text-sm">
+              <label className="flex items-center gap-1.5"><input type="radio" name="s-match" checked={match === "PHRASE"} onChange={() => setMatch("PHRASE")} /> {t("Same meaning (recommended)")}</label>
+              <label className="flex items-center gap-1.5"><input type="radio" name="s-match" checked={match === "EXACT"} onChange={() => setMatch("EXACT")} /> {t("Only these phrases")}</label>
+            </div>
+          </fieldset>
+
+          <SearchFineFields account={account} currency={acc.currency} goal={goal} fine={fine} set={(patch) => setFine((f) => ({ ...f, ...patch }))} />
+
+          <ClickPrice
+            x={{ trade, own: own?.account === account ? own.price : null, goal, match, area: where.area, hours: where.hours, fine: read.ok ? read.value : DEFAULT_FINE, maxClick: num(maxClick), budget: num(budget) }}
+            currency={acc.currency}
+            onTrade={(id) => { setTrade(id); setTradePicked(true); }}
+          />
 
           <div className="rounded-lg border border-brand-300 bg-brand-50 p-3 text-sm" data-testid="search-outcome">
             <p className="font-semibold text-gray-900">{t("What these settings lead to")}</p>
@@ -319,17 +346,17 @@ export function SearchAdBuilder({
                 {g.about && <p className="text-sm text-gray-700">{g.about}</p>}
                 <div className="grid gap-4 lg:grid-cols-2">
                   <div>
-                    <Name help="keywords" htmlFor={`s-k${g.id}`}>{t("What people type")}</Name>
+                    <SearchName help="keywords" htmlFor={`s-k${g.id}`}>{t("What people type")}</SearchName>
                     <textarea id={`s-k${g.id}`} rows={10} value={g.keywords} onChange={(e) => edit(g.id, { keywords: e.target.value })} className={input} />
                     <LineCheck value={g.keywords} max={LIMITS.keywords} chars={LIMITS.keywordChars} />
                   </div>
                   <div>
-                    <Name help="headlines" htmlFor={`s-h${g.id}`}>{t("Headlines")}</Name>
+                    <SearchName help="headlines" htmlFor={`s-h${g.id}`}>{t("Headlines")}</SearchName>
                     <textarea id={`s-h${g.id}`} rows={10} value={g.headlines} onChange={(e) => edit(g.id, { headlines: e.target.value })} className={input} />
                     <LineCheck value={g.headlines} max={LIMITS.headlines} chars={LIMITS.headlineChars} />
                   </div>
                   <div>
-                    <Name help="descriptions" htmlFor={`s-d${g.id}`}>{t("Descriptions")}</Name>
+                    <SearchName help="descriptions" htmlFor={`s-d${g.id}`}>{t("Descriptions")}</SearchName>
                     <textarea id={`s-d${g.id}`} rows={6} value={g.descriptions} onChange={(e) => edit(g.id, { descriptions: e.target.value })} className={input} />
                     <LineCheck value={g.descriptions} max={LIMITS.descriptions} chars={LIMITS.descriptionChars} />
                   </div>
@@ -346,21 +373,14 @@ export function SearchAdBuilder({
                 {t("+ one more group (another service)")}
               </button>
             )}
-            <fieldset>
-              <legend><Name help="match">{t("How close a search must be")}</Name></legend>
-              <div className="mt-1 flex flex-wrap gap-4 text-sm">
-                <label className="flex items-center gap-1.5"><input type="radio" name="s-match" checked={match === "PHRASE"} onChange={() => setMatch("PHRASE")} /> {t("Same meaning (recommended)")}</label>
-                <label className="flex items-center gap-1.5"><input type="radio" name="s-match" checked={match === "EXACT"} onChange={() => setMatch("EXACT")} /> {t("Only these phrases")}</label>
-              </div>
-            </fieldset>
             <div className="grid gap-4 lg:grid-cols-2">
               <div>
-                <Name help="negatives" htmlFor="s-neg">{t("Stop words: do not show the ad")}</Name>
+                <SearchName help="negatives" htmlFor="s-neg">{t("Stop words: do not show the ad")}</SearchName>
                 <textarea id="s-neg" rows={8} value={negatives} onChange={(e) => setNegatives(e.target.value)} className={input} />
                 <LineCheck value={negatives} max={LIMITS.negatives} chars={LIMITS.keywordChars} />
               </div>
               <div>
-                <Name help="callouts" htmlFor="s-call" note={t("(optional)")}>{t("Short advantages")}</Name>
+                <SearchName help="callouts" htmlFor="s-call" note={t("(optional)")}>{t("Short advantages")}</SearchName>
                 <textarea id="s-call" rows={8} value={callouts} onChange={(e) => setCallouts(e.target.value)} className={input} />
                 <LineCheck value={callouts} max={LIMITS.callouts} chars={LIMITS.calloutChars} />
               </div>

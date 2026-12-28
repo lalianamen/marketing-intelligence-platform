@@ -4,6 +4,7 @@ import { zonedTimeToUtc } from "@/lib/dates";
 import type { ProviderId } from "@/lib/assistant/providers";
 import { AREAS } from "@/lib/studio/platforms";
 import type { Targeting } from "@/lib/studio/targeting";
+import type { OwnPrice } from "@/lib/studio/clickPrice";
 import { parseSearchDraft, searchPrompt, simpleDraft, type DraftFacts, type SearchDraft, type SearchGoal, type SearchLanguage, type SearchPlan } from "@/lib/studio/searchAds";
 import type { Queryable } from "../db";
 import { askAi } from "../listingAi";
@@ -13,7 +14,7 @@ import { getResourceForCompany, toDatasetRef } from "../registry/registry";
 import { getWarehouse } from "../warehouse";
 import { usableAccount } from "./accounts";
 import type { CampaignItem } from "./data";
-import { searchStats, type SearchStats } from "./googleSearch";
+import { ownClickPrice, searchStats, type SearchStats } from "./googleSearch";
 import { PlaceError, type PlaceContext } from "./place";
 import { googleAdsCfg } from "./platformCalls";
 import { readSitePage } from "./siteText";
@@ -127,4 +128,9 @@ export async function searchCampaignStats(db: Queryable, companyId: string, c: P
   const cfg = await loadConfigWithKeys();
   const account = await usableAccount(db, cfg, companyId, c.account_id);
   return searchStats(fetch, googleAdsCfg(cfg), account, c.search_ref!);
+}
+
+export async function accountClickPrice(db: Queryable, companyId: string, accountId: string): Promise<OwnPrice | null> {
+  const cfg = await loadConfigWithKeys();
+  return ownClickPrice(fetch, googleAdsCfg(cfg), await usableAccount(db, cfg, companyId, accountId));
 }

@@ -136,9 +136,13 @@ function Chips({ name, items, onRemove }: { name: string; items: Named[]; onRemo
   );
 }
 
-export function Interests({ account, field, start, placeholder, none }: { account: string; field: string; start: Named[]; placeholder: string; none: string }) {
+export function Interests({ account, field, start, placeholder, none, title, onChange }: { account: string; field: string; start: Named[]; placeholder: string; none: string; title?: React.ReactNode; onChange?: (items: Named[]) => void }) {
   const t = useT();
-  const [items, setItems] = useState(start);
+  const [items, setChosen] = useState(start);
+  const setItems = (next: Named[]) => {
+    setChosen(next);
+    onChange?.(next);
+  };
   const [q, setQ] = useState("");
   const [found, setFound] = useState<{ q: string; list: { id: string; name: string; path: string }[]; error: string | null } | null>(null);
   const word = q.trim();
@@ -159,7 +163,7 @@ export function Interests({ account, field, start, placeholder, none }: { accoun
   return (
     <div data-testid="interests">
       <div>
-        <FieldName help="interests" htmlFor={`${field}.search`} note={t("(none = everyone in the place)")}>{t("Interests")}</FieldName>
+        {title ?? <FieldName help="interests" htmlFor={`${field}.search`} note={t("(none = everyone in the place)")}>{t("Interests")}</FieldName>}
         <input
           id={`${field}.search`}
           type="search"

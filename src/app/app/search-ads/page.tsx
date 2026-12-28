@@ -84,6 +84,7 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
           today={localDate(new Date(), ctx.company.timezone)}
           start={{
             goal: pack.id === "local" ? "calls" : "traffic",
+            trade: pack.id === "local" ? "home" : "all",
             area: saved?.area ?? (pack.id === "local" ? "la_radius" : "california"),
             places: saved?.places.map((p) => p.q).join("\n") ?? "",
             radius: String(saved?.radiusMiles ?? 15),

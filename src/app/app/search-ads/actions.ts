@@ -9,7 +9,9 @@ import { listingAiProviders } from "@/server/listingAi";
 import { listStudioAccounts } from "@/server/studio/accounts";
 import { kickStudio } from "@/server/studio/data";
 import { adLink, adPhone, PlaceError } from "@/server/studio/place";
-import { draftSearchAd, insertSearchCampaign } from "@/server/studio/searchAds";
+import { StudioError } from "@/server/studio/http";
+import type { OwnPrice } from "@/lib/studio/clickPrice";
+import { accountClickPrice, draftSearchAd, insertSearchCampaign } from "@/server/studio/searchAds";
 import { isSearchGoal, isSearchLanguage, readPlan, type Problem, type SearchDraft } from "@/lib/studio/searchAds";
 import { parseTargeting, type Targeting } from "@/lib/studio/targeting";
 
@@ -87,6 +89,23 @@ export async function draftSearchAdAction(x: DraftRequest): Promise<{ ok: true; 
   return r.ok ? r : no(r.error);
 }
 
+/** The account's own price of a click, for the forecast; null when there is none or Google does not answer. */
+export async function ownClickPriceAction(accountId: string): Promise<OwnPrice | null> {
+  const ctx = await getManageContext("studio");
+  const db = getPool();
+  const account = (await listStudioAccounts(db, ctx.company.id)).find((a) => a.id === accountId && a.platform === "google_ads" && a.status === "connected");
+  if (!account) return null;
+  // Every open of the form asks once; the daily number of requests to Google is limited.
+  const rl = await db.query<{ ok: boolean }>("select private.rate_limit_hit($1, 60, 3600) as ok", [`search-price:${ctx.userId}`]);
+  if (!rl.rows[0]?.ok) return null;
+  try {
+    return await accountClickPrice(db, ctx.company.id, account.id);
+  } catch (err) {
+    if (err instanceof StudioError) return null;
+    throw err;
+  }
+}
+
 export async function createSearchAdAction(x: CreateRequest): Promise<Failed> {
   const ctx = await getManageContext("studio");
   const db = getPool();
@@ -107,6 +126,7 @@ export async function createSearchAdAction(x: CreateRequest): Promise<Failed> {
   const plan = readPlan(x.plan);
   if (!plan.ok) return plan;
   if (plan.value.maxClick && x.goal === "conversions") plan.value.maxClick = null;
+  if (plan.value.fine && x.goal !== "conversions") plan.value.fine.resultPrice = null;
   if (plan.value.maxClick && plan.value.maxClick > budget) return no("The price limit is higher than the budget for one day. Raise the budget or lower the limit.");
   try {
     await insertSearchCampaign(db, { company: ctx.company, userId: ctx.userId }, { account, goal: x.goal, link: link.link, phone, budget, end: String(x.end ?? ""), targeting: where.value, plan: plan.value });
