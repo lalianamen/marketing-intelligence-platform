@@ -1,16 +1,16 @@
 // Ad Studio: what each platform takes. Shared by the pages and the server (no secrets here).
 
-export type StudioPlatform = "facebook_page" | "instagram" | "tiktok" | "youtube" | "google_business" | "meta_ads" | "tiktok_ads" | "google_ads";
+export type StudioPlatform = "facebook_page" | "instagram" | "tiktok" | "youtube" | "google_business" | "x_twitter" | "meta_ads" | "tiktok_ads" | "google_ads";
 export type MediaKind = "image" | "video";
 export type CampaignGoal = "traffic" | "awareness" | "calls" | "video_views" | "engagement" | "conversions" | "messages";
 
-export const PUBLISH_PLATFORMS = ["facebook_page", "instagram", "tiktok", "youtube", "google_business"] as const;
+export const PUBLISH_PLATFORMS = ["facebook_page", "instagram", "tiktok", "youtube", "google_business", "x_twitter"] as const;
 export const AD_PLATFORMS = ["meta_ads", "tiktok_ads", "google_ads"] as const;
 
 export interface PlatformInfo {
   label: string;
   /** Which sign-in brings this account in. */
-  provider: "meta" | "tiktok" | "google" | "tiktok_ads";
+  provider: "meta" | "tiktok" | "google" | "tiktok_ads" | "x_twitter";
   /** What can be posted, as one post. */
   accepts: { images: { min: number; max: number } | null; video: boolean; mixed: boolean };
   maxCaption: number;
@@ -51,6 +51,14 @@ export const PLATFORMS: Record<StudioPlatform, PlatformInfo> = {
     accepts: { images: { min: 1, max: 1 }, video: true, mixed: false },
     maxCaption: 1500,
     note: "New photos and videos appear after Google's check, usually within 1–2 days.",
+  },
+  x_twitter: {
+    label: "X (Twitter)",
+    provider: "x_twitter",
+    accepts: { images: { min: 1, max: 4 }, video: true, mixed: false },
+    // Counted the way X counts (src/lib/studio/xText.ts), not by plain length.
+    maxCaption: 280,
+    note: "Up to 280 characters; any link counts as 23. A video up to 20 minutes.",
   },
   meta_ads: {
     label: "Meta ads (Facebook + Instagram)",

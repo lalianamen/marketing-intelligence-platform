@@ -5,6 +5,7 @@ import {
   GOOGLE_CATEGORIES,
   optionFields,
   TIKTOK_PRIVACY,
+  X_REPLIES,
   YOUTUBE_CATEGORIES,
   type PostOptions,
 } from "@/lib/studio/postOptions";
@@ -32,8 +33,9 @@ export async function PostOptionFields({
   video?: boolean;
 }) {
   const t = await getT();
+  // X has its own text field right under the tick (XText).
   const fields = optionFields(platform).filter(
-    (f) => withText || (f !== "caption" && f !== "title"),
+    (f) => (withText && !(platform === "x_twitter" && f === "caption")) || (f !== "caption" && f !== "title"),
   );
   return (
     <>
@@ -161,6 +163,14 @@ export async function PostOptionFields({
                 {t(label)}
               </option>
             ))}
+          </select>
+        </label>
+      )}
+      {fields.includes("xReplies") && (
+        <label className="block">
+          <span className="text-xs font-medium text-gray-700">{t("Who can reply")}</span>
+          <select name={optName(account, "xReplies")} defaultValue={defaults.xReplies ?? "everyone"} className={input}>
+            {Object.entries(X_REPLIES).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
           </select>
         </label>
       )}

@@ -6,6 +6,7 @@ import { googleAdOptions, metaAdProblem, type AdOptions } from "@/lib/studio/adO
 import { siteHost } from "@/lib/studio/fileResults";
 import { cleanOptions, type PostOptions } from "@/lib/studio/postOptions";
 import { targetingProblems, type AdPlatform, type BudgetType, type Targeting } from "@/lib/studio/targeting";
+import { X_MAX, xLength } from "@/lib/studio/xText";
 import { AD_PLATFORMS, GOALS, fileProblem, mediaProblem, PLATFORMS, PUBLISH_PLATFORMS, type CampaignGoal, type StudioPlatform } from "@/lib/studio/platforms";
 import { listStudioAccounts, saveAccountDefaults, type StudioAccountRow } from "./accounts";
 
@@ -88,7 +89,9 @@ export async function checkPost(db: Queryable, ctx: PlaceContext, input: PostInp
     const o = cleanOptions(a.platform, input.options?.[a.id] ?? {});
     options[a.id] = o;
     const text = o.caption ?? caption;
-    if (text.length > PLATFORMS[a.platform].maxCaption) fail(`${PLATFORMS[a.platform].label}: the text is longer than ${PLATFORMS[a.platform].maxCaption} characters.`);
+    if (a.platform === "x_twitter") {
+      if (xLength(text) > X_MAX) fail("X takes up to 280 characters. Write a shorter text for X under its tick.");
+    } else if (text.length > PLATFORMS[a.platform].maxCaption) fail(`${PLATFORMS[a.platform].label}: the text is longer than ${PLATFORMS[a.platform].maxCaption} characters.`);
     if (a.platform === "google_business") {
       const post = kinds[0] === "image" && o.googleWhere !== "gallery";
       if (post && o.googleWhere === "post" && !text.trim()) fail("Google Business Profile: a post needs a text.");

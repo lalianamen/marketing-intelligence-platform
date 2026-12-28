@@ -33,6 +33,7 @@ import { PageHelp, ServiceInfo } from "@/components/ServiceInfo";
 import { Hint } from "@/components/Hint";
 import { AD_EXAMPLES } from "@/lib/help";
 import { FieldName } from "@/components/studio/AdHelp";
+import { XText } from "@/components/studio/XText";
 import { AdTextFields } from "@/components/studio/AdTextFields";
 
 export const dynamic = "force-dynamic";
@@ -111,7 +112,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
   const postAccount = (a: (typeof accounts)[number]) => {
     const d = cleanOptions(a.platform, ((a.defaults?.post ?? {}) as Record<string, unknown>));
     return (
-      <div key={a.id} className="rounded-xl bg-white ring-1 ring-gray-200 has-[.pub-pick:checked]:ring-brand-500" data-testid="publish-account">
+      <div key={a.id} className="group/post rounded-xl bg-white ring-1 ring-gray-200 has-[.pub-pick:checked]:ring-brand-500" data-testid="publish-account">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
           <label className={`flex items-center gap-2 text-sm ${a.status === "expired" ? "text-gray-400" : ""}`}>
             <input type="checkbox" name="account" value={a.id} disabled={a.status === "expired"} className="pub-pick" />
@@ -121,6 +122,9 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
             </span>
           </label>
         </div>
+        {a.platform === "x_twitter" && (
+          <div className="hidden border-t border-gray-100 px-3 py-2 group-has-[.pub-pick:checked]/post:block"><XText name={optName(a.id, "caption")} /></div>
+        )}
         <details className="border-t border-gray-100 px-3 py-2 text-sm" data-testid="post-gear">
           <summary className="cursor-pointer text-xs font-medium text-gray-600">⚙ {t("Settings for this channel")}</summary>
           <div className="mt-2 grid gap-3 lg:grid-cols-2">
@@ -302,15 +306,30 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
               </div>
             </Card>
 
-            {otherPosts.length + otherAds.length > 0 ? (
+            {otherPosts.length + otherAds.length > 0 || ready.x ? (
               <Card title={t("Other channels")}>
                 <div className="space-y-4" data-testid="other-block">
-                  {otherPosts.length > 0 && <PlaceSection paid={false} t={t}>{otherPosts.map(postAccount)}</PlaceSection>}
+                  <PlaceSection paid={false} t={t}>
+                    {otherPosts.map(postAccount)}
+                    {ready.x && !otherPosts.some((a) => a.platform === "x_twitter") && (
+                      <div className="space-y-1">
+                        <a
+                          href={`/api/studio/oauth/x_twitter/start?company=${ctx.company.id}&media=${file!.id}`}
+                          className="inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+                          data-testid="place-connect-x_twitter"
+                        >
+                          {t("Connect X (Twitter)")}
+                        </a>
+                        <p className="text-sm text-gray-600">{t("Your account on X. Short posts with a picture or a video, a link in the text can be tapped. X charges the platform about 1.5¢ for a post, 20¢ with a link.")}</p>
+                      </div>
+                    )}
+                    {!otherPosts.some((a) => a.platform === "tiktok") && <p className="text-sm text-gray-600"><Rich text={t("Also want TikTok? [Connect it](/app/studio/channels).")} /></p>}
+                  </PlaceSection>
                   {otherAds.length > 0 && <PlaceSection paid t={t}>{otherAds.map(adAccount)}</PlaceSection>}
                 </div>
               </Card>
             ) : (
-              <p className="text-sm text-gray-600"><Rich text={t("Also want TikTok? [Connect it](/app/studio/channels).")} /></p>
+              <p className="text-sm text-gray-600"><Rich text={t("Also want TikTok or X? [Connect them](/app/studio/channels).")} /></p>
             )}
 
             {(publish.length > 0 || ads.length > 0) && (
@@ -323,7 +342,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                     </span>
                     <textarea id="post-text" name="caption" rows={4} maxLength={5000} placeholder={t("What to say with the post. Hashtags and links work as usual.")} className={input} />
                     <span className="mt-1 block text-xs text-gray-500">{t("The same text goes into the ad, unless you write a separate one for it.")}</span>
-                    <span className="mt-1 block text-xs text-gray-500">{t("A full link to your site (https://…) in a Facebook or YouTube post gets a short tag at the end, so you see the sales this file brings.")}</span>
+                    <span className="mt-1 block text-xs text-gray-500">{t("A full link to your site (https://…) in a Facebook, YouTube or X post gets a short tag at the end, so you see the sales this file brings.")}</span>
                   </div>
                   <div className="space-y-3">
                     {hasYouTube && (

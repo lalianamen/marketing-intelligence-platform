@@ -24,6 +24,8 @@ export interface PostOptions {
   allowComments?: boolean;
   allowDuet?: boolean;
   allowStitch?: boolean;
+  /** X: who can reply. */
+  xReplies?: XReplies;
   /** Google Business Profile: a photo goes to the gallery, into a post, or both (a video: gallery only). */
   googleWhere?: "both" | "post" | "gallery";
   googleCategory?: GoogleCategory;
@@ -31,6 +33,13 @@ export interface PostOptions {
   /** Where the post's button leads (not needed for "Call"). */
   googleLink?: string;
 }
+
+export const X_REPLIES = {
+  everyone: tk("Everyone"),
+  following: tk("People you follow"),
+  mentionedUsers: tk("Only people you mention"),
+} as const;
+export type XReplies = keyof typeof X_REPLIES;
 
 export const GOOGLE_CATEGORIES = {
   ADDITIONAL: tk("Other"),
@@ -78,6 +87,7 @@ export function optionFields(p: StudioPlatform): (keyof PostOptions)[] {
   if (p === "youtube") return ["title", "caption", "privacy", "playlist", "tags", "category", "madeForKids"];
   if (p === "tiktok") return ["caption", "tiktokPrivacy", "allowComments", "allowDuet", "allowStitch"];
   if (p === "google_business") return ["caption", "googleWhere", "googleCategory", "googleButton", "googleLink"];
+  if (p === "x_twitter") return ["caption", "xReplies"];
   return ["caption"];
 }
 
@@ -100,6 +110,7 @@ export function cleanOptions(p: StudioPlatform, raw: Record<string, unknown>): P
   if (fields.has("category") && YOUTUBE_CATEGORIES.some(([id]) => id === raw.category)) o.category = String(raw.category);
   if (fields.has("madeForKids") && raw.madeForKids !== undefined) o.madeForKids = bool(raw.madeForKids);
   if (fields.has("tiktokPrivacy") && TIKTOK_PRIVACY.some(([v]) => v === raw.tiktokPrivacy)) o.tiktokPrivacy = raw.tiktokPrivacy as PostOptions["tiktokPrivacy"];
+  if (fields.has("xReplies") && Object.hasOwn(X_REPLIES, String(raw.xReplies))) o.xReplies = raw.xReplies as XReplies;
   if (fields.has("googleWhere") && ["both", "post", "gallery"].includes(String(raw.googleWhere))) o.googleWhere = raw.googleWhere as PostOptions["googleWhere"];
   if (fields.has("googleCategory") && Object.hasOwn(GOOGLE_CATEGORIES, String(raw.googleCategory))) o.googleCategory = raw.googleCategory as GoogleCategory;
   if (fields.has("googleButton") && Object.hasOwn(GOOGLE_BUTTONS, String(raw.googleButton))) o.googleButton = raw.googleButton as GoogleButton;

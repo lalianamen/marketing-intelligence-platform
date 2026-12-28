@@ -7,8 +7,8 @@ import { loadConfig, type ServerConfig } from "./config";
 // A saved key wins over the environment variable, so no Vercel change or redeploy is needed.
 // The secret is encrypted with TOKEN_ENCRYPTION_KEY (AAD names the provider) and never sent back.
 
-export type PlatformKeyProvider = "meta" | "tiktok" | "tiktok_ads" | "google_ads" | "ebay" | "etsy" | "google_merchant";
-export const PLATFORM_KEY_PROVIDERS: PlatformKeyProvider[] = ["meta", "tiktok", "tiktok_ads", "etsy"];
+export type PlatformKeyProvider = "meta" | "tiktok" | "tiktok_ads" | "google_ads" | "ebay" | "etsy" | "google_merchant" | "x_twitter";
+export const PLATFORM_KEY_PROVIDERS: PlatformKeyProvider[] = ["meta", "tiktok", "tiktok_ads", "etsy", "x_twitter"];
 
 export interface PlatformKey {
   clientId: string;
@@ -27,7 +27,7 @@ const aad = (p: PlatformKeyProvider) => `platform-key:${p}`;
 
 /** Overlay saved keys on the environment config (pure: easy to test). */
 export function applyPlatformKeys(cfg: ServerConfig, keys: Partial<Record<PlatformKeyProvider, PlatformKey>>): ServerConfig {
-  const out: ServerConfig = { ...cfg, google: { ...cfg.google }, meta: { ...cfg.meta }, studio: { ...cfg.studio, tiktok: { ...cfg.studio.tiktok }, tiktokAds: { ...cfg.studio.tiktokAds } } };
+  const out: ServerConfig = { ...cfg, google: { ...cfg.google }, meta: { ...cfg.meta }, studio: { ...cfg.studio, tiktok: { ...cfg.studio.tiktok }, tiktokAds: { ...cfg.studio.tiktokAds }, x: { ...cfg.studio.x } } };
   if (keys.meta) {
     out.meta.appId = keys.meta.clientId;
     out.meta.appSecret = keys.meta.secret;
@@ -43,6 +43,10 @@ export function applyPlatformKeys(cfg: ServerConfig, keys: Partial<Record<Platfo
   if (keys.tiktok_ads) {
     out.studio.tiktokAds.appId = keys.tiktok_ads.clientId;
     out.studio.tiktokAds.secret = keys.tiktok_ads.secret;
+  }
+  if (keys.x_twitter) {
+    out.studio.x.clientId = keys.x_twitter.clientId;
+    out.studio.x.clientSecret = keys.x_twitter.secret;
   }
   // Stores (products pack): eBay keeps Cert ID and RuName together as JSON in the secret.
   const commerce: NonNullable<ServerConfig["commerce"]> = { ...cfg.commerce };

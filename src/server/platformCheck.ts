@@ -57,6 +57,26 @@ export async function checkTikTokKeys(clientKey: string, clientSecret: string, f
   }
 }
 
+/** X: a made-up code is refused either way, but a known app gets "bad code" and an unknown one "invalid client". */
+export async function checkXKeys(clientId: string, clientSecret: string, redirectUri: string, f: FetchLike = fetch): Promise<CheckResult> {
+  try {
+    const res = await f("https://api.x.com/2/oauth2/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Basic ${Buffer.from(`${encodeURIComponent(clientId)}:${encodeURIComponent(clientSecret)}`).toString("base64")}` },
+      body: new URLSearchParams({ grant_type: "authorization_code", code: "platform-setup-check", redirect_uri: redirectUri, code_verifier: "platform-setup-check" }).toString(),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const j = await readJson(res);
+    if (res.status >= 500 || res.status === 429) return { ok: false, message: "X does not answer right now. Try again in a minute." };
+    if (res.status === 401 || res.status === 403 || j.error === "invalid_client" || j.error === "unauthorized_client") {
+      return { ok: false, message: "X did not accept these keys. Copy the OAuth 2.0 Client ID and Client Secret again: they are not the API Key and the Access Token." };
+    }
+    return { ok: true, message: "X knows this app. The first sign-in checks the rest." };
+  } catch (e) {
+    return net(e);
+  }
+}
+
 /** TikTok ads: the Business API has no sign-in-free check, so only the shape is checked here. */
 export function checkTikTokAdsKeys(appId: string, secret: string): CheckResult {
   if (!/^\d{6,25}$/.test(appId)) return { ok: false, message: "The App ID of a TikTok for Business app is a long number (My Apps → your app)." };

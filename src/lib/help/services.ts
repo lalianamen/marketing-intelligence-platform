@@ -154,6 +154,19 @@ export const SERVICES: Record<string, ServiceHelp> = Object.fromEntries([
     url: "https://ads.tiktok.com/help/article/budget",
   }),
 
+  S("x_twitter", "X (Twitter)", {
+    what: tk("Your account on X, the network that used to be called Twitter: short posts with a picture or a video."),
+    why: tk("Publish there together with your other channels and see how many people saw and clicked your posts."),
+    kind: "ads",
+    price: tk("From 1.5¢ a post"),
+    cost: [
+      tk("The X account itself is free. X charges for posting through other platforms, and the owner of this platform pays it."),
+      tk("A post without a link costs 1.5 cents, with a link 20 cents."),
+      tk("Reading the numbers costs 0.1–0.5 cent per post."),
+    ],
+    url: "https://docs.x.com/x-api/getting-started/pricing",
+  }),
+
   // --- Money and your own app ---
   S("stripe", "Stripe", {
     what: tk("A service that takes card payments on websites and by link."),
@@ -292,7 +305,7 @@ export const SERVICE_GROUPS: { title: string; ids: string[] }[] = [
   { title: tk("Website and search"), ids: ["ga4", "google_search_console", "bing_webmaster", "microsoft_clarity"] },
   { title: tk("Local business: map, calls, reviews"), ids: ["google_business_profile", "yelp_ads", "callrail", "dataforseo", "field_service_crm"] },
   { title: tk("Advertising and social networks"), ids: ["google_ads", "meta_ads", "facebook_page", "instagram", "tiktok_ads"] },
-  { title: tk("Posting photos and videos"), ids: ["facebook_instagram", "youtube", "tiktok"] },
+  { title: tk("Posting photos and videos"), ids: ["facebook_instagram", "youtube", "tiktok", "x_twitter"] },
   { title: tk("Payments and your own data"), ids: ["stripe", "app_database", "csv"] },
   { title: tk("Online stores and marketplaces"), ids: ["amazon_seller", "shopify", "walmart_seller", "ebay", "etsy", "woocommerce", "mirakl", "google_merchant_center"] },
 ];

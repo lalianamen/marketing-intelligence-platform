@@ -19,6 +19,7 @@ export const DATA_PROVIDER: Partial<Record<DiscoveredStudioAccount["platform"], 
   meta_ads: { provider: "meta_ads", scopes: META_REPORT_SCOPES },
   facebook_page: { provider: "facebook_page", scopes: META_REPORT_SCOPES },
   instagram: { provider: "instagram", scopes: META_REPORT_SCOPES },
+  x_twitter: { provider: "x_twitter", scopes: ["tweet.read", "users.read"] },
   google_business: { provider: "google_business_profile", scopes: [GBP_SCOPE] },
   google_ads: { provider: "google_ads", scopes: [GOOGLE_ADS_SCOPE] },
 };
@@ -58,7 +59,8 @@ export async function linkStudioDataSources(args: {
           userId: args.userId,
           provider: map.provider,
           account: { id: a.external_id, name: a.name, group: a.group ?? null, ...(a.signInExpiresAt ? { signInExpiresAt: a.signInExpiresAt } : {}) },
-          refreshToken: a.token,
+          // X replaces its refresh token on every use, so the sign-in stays only with the library's account.
+          refreshToken: a.platform === "x_twitter" ? "studio" : a.token,
           scopes: map.scopes,
           encryptionKey: args.encryptionKey,
         }),

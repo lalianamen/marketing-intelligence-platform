@@ -6,6 +6,7 @@ import { publishTikTok } from "./tiktok";
 import { buildTikTokCampaign, switchTikTokCampaign } from "./tiktokAds";
 import { buildGoogleCampaign, publishYouTube, switchGoogleCampaign, type GoogleAdsCfg } from "./google";
 import { buildSearchCampaign } from "./googleSearch";
+import { publishX } from "./x";
 import { publishGoogleBusiness } from "./googleBusiness";
 import type { CampaignJob, CampaignSwitch, PublishJob, StepResult } from "./types";
 
@@ -36,6 +37,8 @@ export function publishStep(cfg: ServerConfig, job: PublishJob): Promise<StepRes
       return publishYouTube(job);
     case "google_business":
       return publishGoogleBusiness(job);
+    case "x_twitter":
+      return publishX(job);
     default:
       throw new StudioError("invalid", "this account is for ads, not for posts");
   }

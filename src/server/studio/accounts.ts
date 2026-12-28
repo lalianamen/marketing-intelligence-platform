@@ -7,6 +7,7 @@ import { refreshAccessToken } from "../connectors/google";
 import type { StudioPlatform } from "../../lib/studio/platforms";
 import { StudioError } from "./http";
 import { refreshTikTok } from "./tiktok";
+import { xAccess } from "./xSignIn";
 import type { DiscoveredStudioAccount, StudioAccountRef } from "./types";
 
 // Connected Ad Studio accounts. Each row keeps its own encrypted token (AAD = row id), so a row
@@ -109,6 +110,8 @@ export async function usableAccount(db: Queryable, cfg: ServerConfig, companyId:
       const fresh = await refreshTikTok(fetch, { clientKey: t.clientKey, clientSecret: t.clientSecret, redirectUri: t.redirectUri, audited: t.audited }, stored);
       token = fresh.access;
       if (fresh.refresh && fresh.refresh !== stored) await db.query(`update public.studio_accounts set ciphertext = $2, updated_at = now() where id = $1`, [row.id, encryptSecret(fresh.refresh, key, row.id)]);
+    } else if (row.platform === "x_twitter") {
+      token = await xAccess(cfg, row.id);
     } else if (row.platform === "youtube" || row.platform === "google_ads" || row.platform === "google_business") {
       if (!cfg.google.clientId || !cfg.google.clientSecret) throw new StudioError("not_configured", "Google is not set up on this server");
       token = await refreshAccessToken({ clientId: cfg.google.clientId, clientSecret: cfg.google.clientSecret }, stored);

@@ -7,6 +7,7 @@ import { StripeConnector } from "./stripe";
 import { BingWebmasterConnector } from "./bing";
 import { MetaAdsConnector } from "./meta";
 import { FacebookPageConnector, InstagramConnector } from "./metaOrganic";
+import { XConnector } from "./xTwitter";
 import { AppDatabaseConnector } from "./appDatabase";
 import { YelpConnector } from "./yelp";
 import { BusinessProfileConnector } from "./businessProfile";
@@ -44,6 +45,10 @@ export function connectorFor(
     if (providerId === "facebook_page") return new FacebookPageConnector(app);
     if (providerId === "instagram") return new InstagramConnector(app);
     return new MetaAdsConnector(app);
+  }
+  if (providerId === "x_twitter") {
+    if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for X");
+    return new XConnector({ fetch: fetchImpl });
   }
   if (providerId === "bing_webmaster") {
     if (mode !== "live") throw new ConnectorError("not_configured", "no sample data for Bing Webmaster Tools");

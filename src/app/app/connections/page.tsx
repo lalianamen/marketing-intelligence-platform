@@ -70,7 +70,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
 
       {ctx.tabs.includes("studio") && (
         <Notice tone="blue">
-          <Rich text={t("TikTok and YouTube for posting are connected in [Media library → Connectors](/app/studio/channels). Facebook and Instagram are [connected here](/app/connections/meta), for reports and posting at once.")} />
+          <Rich text={t("TikTok, YouTube and X for posting are connected in [Media library → Connectors](/app/studio/channels). Facebook and Instagram are [connected here](/app/connections/meta), for reports and posting at once.")} />
         </Notice>
       )}
 
