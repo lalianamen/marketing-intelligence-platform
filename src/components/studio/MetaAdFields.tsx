@@ -5,10 +5,15 @@ import { audienceSizeAction, metaChoicesAction, searchInterestsAction } from "@/
 import { useLocale, useT } from "@/components/I18nProvider";
 import { FieldName } from "./AdHelp";
 import { MoneyInput } from "./MoneyInput";
-import { INTL_TAG } from "@/lib/i18n";
+import { Badge } from "@/components/ui";
+import { useVariantForm } from "./useVariantForm";
+import { fmtMoney } from "@/lib/format";
+import { INTL_TAG, tk } from "@/lib/i18n";
+import { reachForecast, type ReachInput } from "@/lib/studio/reachForecast";
 import { META_BUTTONS, META_CATEGORIES, META_EVENTS, type AdOptions, type Named } from "@/lib/studio/adOptions";
 import { vName } from "@/lib/studio/placeForm";
 import type { MetaChoices } from "@/server/studio/meta";
+import type { AudienceSize } from "@/server/studio/metaForm";
 
 // The settings only Facebook + Instagram ads have. Pixels and audiences come from the ad account
 // itself; nobody copies ids. Everything below the goal is optional.
@@ -223,37 +228,88 @@ function Audiences({ title, help, hint, field, start, list }: { title: string; h
   );
 }
 
-function SizeCheck({ account, variant }: { account: string; variant: number }) {
+/** Not about who sees the ad: changing these leaves the counted number of people true. */
+const NOT_AUDIENCE = ["budget", "budget_type", "start", "end", "goal", "result_price", "button", "pixel", "event", "message_to", "save_default"];
+
+/** Two different numbers side by side: everyone who fits the settings, and how many the budget will reach. */
+function PeopleCheck({ account, variant, currency }: { account: string; variant: number; currency: string | null }) {
   const t = useT();
   const locale = useLocale();
-  const button = useRef<HTMLButtonElement>(null);
-  const [state, setState] = useState<{ busy: boolean; text: string; tone: string }>({ busy: false, text: "", tone: "" });
-  const check = async () => {
-    const all = new FormData(button.current!.closest("form")!);
+  const box = useRef<HTMLDivElement>(null);
+  const { choices, loading } = useChoices(account);
+  const [money, setMoney] = useState<Pick<ReachInput, "budget" | "budgetType" | "start" | "end">>({ budget: 0, budgetType: "daily", start: "", end: "" });
+  // `who`: the audience settings now, and those the number was counted for.
+  const [who, setWho] = useState("");
+  const [size, setSize] = useState<{ who: string; value?: AudienceSize; error?: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fields = useRef<[string, string][]>([]);
+  useVariantForm(box, account, variant, (f) => {
+    setMoney({ budget: f.num("budget"), budgetType: f.get("budget_type") === "total" ? "total" : "daily", start: f.get("start"), end: f.get("end") });
     // Only this variant's fields travel, not the whole form.
+    fields.current = f.entries();
+    setWho(JSON.stringify(f.entries(NOT_AUDIENCE)));
+  });
+  const check = async () => {
     const form = new FormData();
-    for (const [k, v] of all) if (k.startsWith(vName(account, variant, ""))) form.append(k, v);
-    setState({ busy: true, text: "", tone: "" });
+    for (const [k, v] of fields.current) form.append(k, v);
+    setBusy(true);
     const r = await audienceSizeAction(account, variant, form).catch(() => ({ ok: false as const, error: "The platform did not answer. Please try again." }));
-    if (!r.ok) return setState({ busy: false, text: t(r.error), tone: "text-red-700" });
-    if (!r.value) return setState({ busy: false, text: t("Meta does not show a number for these settings."), tone: "text-gray-600" });
-    const n = (x: number) => new Intl.NumberFormat(INTL_TAG[locale]).format(x);
-    const size = t("About {from}–{to} people.", { from: n(r.value.from), to: n(r.value.to) });
-    const narrow = r.value.to < 50_000;
-    setState({ busy: false, text: `${size} ${narrow ? t("That is few: the ad may get expensive. Widen the place or remove interests.") : t("Enough for Meta to choose from.")}`, tone: narrow ? "text-amber-800" : "text-green-800" });
+    setBusy(false);
+    setSize(r.ok ? { who, value: r.value } : { who, error: r.error });
   };
+  const n = (x: number) => new Intl.NumberFormat(INTL_TAG[locale]).format(x);
+  const now = size?.who === who ? size : null;
+  const narrow = Boolean(now?.value && now.value.to < 50_000);
+  const f = reachForecast({ ...money, currency, own: choices?.viewPrice ?? null, audience: now?.value?.to ?? null });
+  const card = "space-y-1 rounded-lg border border-gray-200 bg-white p-3 text-sm";
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <button ref={button} type="button" onClick={check} disabled={state.busy} className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50 disabled:opacity-50" data-testid="audience-size">
-        {state.busy ? t("Counting…") : t("How many people is that?")}
-      </button>
-      {state.text && <p className={`text-sm ${state.tone}`} role="status">{state.text}</p>}
+    <div ref={box} data-live className="grid gap-3 sm:grid-cols-2">
+      <div className={card} data-testid="audience-card">
+        <p className="font-semibold text-gray-900">{t("Everyone who fits these settings")}</p>
+        <div role="status">
+          {now?.value && <p className="text-lg font-semibold text-gray-900">{t("{from}–{to} people", { from: n(now.value.from), to: n(now.value.to) })}</p>}
+          {now?.value && <p className={narrow ? "text-amber-800" : "text-green-800"}>{narrow ? t("That is few: the ad may get expensive. Widen the place or remove interests.") : t("Enough for Meta to choose from.")}</p>}
+          {now?.value === null && <p className="text-gray-600">{t("Meta does not show a number for these settings.")}</p>}
+          {now?.error && <p className="text-red-700">{t(now.error)}</p>}
+          {size && !now && <p className="text-amber-800">{t("The settings have changed. Count again.")}</p>}
+        </div>
+        {!now?.value && (
+          <button type="button" onClick={check} disabled={busy} className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50 disabled:opacity-50" data-testid="audience-size">
+            {busy ? t("Counting…") : t("How many people is that?")}
+          </button>
+        )}
+        <p className="text-xs text-gray-500">{t("Depends on the place, age, gender, interests and languages. The budget and the dates do not change it.")}</p>
+      </div>
+      <div className={card} data-testid="reach-forecast">
+        <p className="flex flex-wrap items-center gap-2 font-semibold text-gray-900">{t("How many will see the ad")} <Badge tone="amber">{t("Rough forecast")}</Badge></p>
+        {loading ? <p className="text-gray-600">{t("Counting…")}</p> : f.ok ? (
+          <>
+            <p className="text-lg font-semibold text-gray-900" aria-live="polite">{t("{from}–{to} people", { from: n(f.people.from), to: n(f.people.to) })}</p>
+            <p className="text-gray-700">
+              {t("For {money} in {n} days: about {from}–{to} views, some people see the ad more than once.", { money: fmtMoney(f.spend, currency), n: f.days, from: n(f.views.from), to: n(f.views.to) })}
+              {f.open && ` ${t("No end date is set, so this is for 30 days.")}`}
+            </p>
+            <p className="text-xs text-gray-500">
+              {(f.own ? t("Counted from what your ads cost in the last 90 days: {from}–{to} for 1000 views.", { from: fmtMoney(f.price.from, currency), to: fmtMoney(f.price.to, currency) }) : t("Counted from the usual price in the US: {from}–{to} for 1000 views. When your own ads have run for a while, your price is used.", { from: fmtMoney(f.price.from, currency), to: fmtMoney(f.price.to, currency) }))}{" "}
+              {t("This is our own count, not a promise from Meta: the real number depends on the goal, the picture and the season.")}
+            </p>
+          </>
+        ) : (
+          <p className="text-gray-600">{t(NEED[f.need])}</p>
+        )}
+      </div>
     </div>
   );
 }
 
+const NEED = {
+  budget: tk("Set the budget, and the forecast appears here."),
+  end: tk("Set the end date, and the forecast appears here."),
+  price: tk("The forecast appears after your first ads: the usual price in your currency is not known yet."),
+} as const;
+
 /** Interests, own audiences, excluded places, how strictly to follow them, and the ad's legal category. */
-export function MetaAudienceFields({ account, variant, options: o, open }: Props & { open: boolean }) {
+export function MetaAudienceFields({ account, variant, options: o, open, currency }: Props & { open: boolean; currency: string | null }) {
   const t = useT();
   const name = (f: string) => vName(account, variant, f);
   const { choices, error, loading } = useChoices(account);
@@ -296,7 +352,7 @@ export function MetaAudienceFields({ account, variant, options: o, open }: Props
           </div>
         </div>
       </details>
-      <SizeCheck account={account} variant={variant} />
+      <PeopleCheck account={account} variant={variant} currency={currency} />
     </>
   );
 }

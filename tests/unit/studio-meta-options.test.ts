@@ -123,7 +123,7 @@ describe("Meta: lists for the form and live numbers", () => {
   const acc = { external_id: "act_9", token: "tok" };
   it("pixels and audiences; one refused list does not hide the other", async () => {
     const f = vi.fn(async (u: string) => (u.includes("adspixels") ? json({ data: [{ id: "42", name: "Site", last_fired_time: "2026-12-20T00:00:00+0000" }] }) : json({ error: { code: 200, message: "terms not accepted" } }, 403)));
-    expect(await metaChoices(f, APP, acc)).toEqual({ pixels: [{ id: "42", name: "Site", firedAt: "2026-12-20T00:00:00+0000" }], audiences: [] });
+    expect(await metaChoices(f, APP, acc)).toEqual({ pixels: [{ id: "42", name: "Site", firedAt: "2026-12-20T00:00:00+0000" }], audiences: [], viewPrice: null });
     await expect(metaChoices(vi.fn(async () => json({ error: { code: 190 } }, 400)), APP, acc)).rejects.toMatchObject({ kind: "auth" });
   });
   it("interests by word", async () => {
