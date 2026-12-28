@@ -18,15 +18,15 @@ import { EmptyState, Notice } from "@/components/ui";
 import { deleteMediaAction } from "./actions";
 import { getT } from "@/server/i18n";
 import { AppLink } from "@/components/AppLink";
-import { KindBadge, MediaFilter } from "@/components/studio/MediaFilter";
-import { libraryHref, mediaKind } from "@/lib/studio/mediaFilter";
+import { KindBadge, MediaFilter, ShapeFilter } from "@/components/studio/MediaFilter";
+import { SHAPES, hasShape, libraryHref, mediaKind, mediaShape, ratioLabel, type MediaShape } from "@/lib/studio/mediaFilter";
 import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
 
 // Media library: every ad picture and video of the company. Each file has one "Place" button:
 // tick where to post and where to advertise (with budget and dates) on the next page.
-export default async function StudioLibraryPage({ searchParams }: { searchParams: Promise<{ removed?: string; kind?: string; error?: string; where?: string }> }) {
+export default async function StudioLibraryPage({ searchParams }: { searchParams: Promise<{ removed?: string; kind?: string; shape?: string; error?: string; where?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("studio");
@@ -36,6 +36,11 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
   // From the reach map: "Advertise here" carries the place into Place.
   const where = (sp.where ?? "").trim().slice(0, 120);
   const kind = mediaKind(sp.kind);
+  const shape = mediaShape(sp.shape);
+  const ofKind = kind ? all.filter((m) => m.kind === kind) : all;
+  const ofShape = shape ? all.filter((m) => hasShape(m, shape)) : all;
+  const shapeCounts = Object.fromEntries(SHAPES.map((s) => [s, ofKind.filter((m) => hasShape(m, s)).length])) as Record<MediaShape, number>;
+  const videos = ofShape.filter((m) => m.kind === "video").length;
   const saved = await cookies();
   const view = libraryView(saved.get(VIEW_COOKIE)?.value);
   const sort = librarySort(saved.get(SORT_COOKIE)?.value);
@@ -45,12 +50,11 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
     console.error(JSON.stringify({ level: "error", msg: "studio.results_failed", error: String((err as Error)?.message ?? "").slice(0, 200) }));
     return null;
   });
-  const media = kind ? all.filter((m) => m.kind === kind) : [...all];
+  const media = ofKind.filter((m) => !shape || hasShape(m, shape));
   if (sort === "money") {
     const files = (await results)?.files ?? {};
     media.sort((a, b) => compareResults(files[a.id], files[b.id]));
   }
-  const videos = all.filter((m) => m.kind === "video").length;
   const [urls, posts, campaigns] = ready
     ? await Promise.all([
         signedDownloadUrls(media.map((m) => m.storage_path)).catch(() => new Map<string, string>()),
@@ -77,15 +81,16 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
       {sp.removed && <Notice tone="blue">{t("The file was removed from the library.")}</Notice>}
       {ready && manage && <MediaUploader maxMb={cfg.studio.maxUploadMb} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
-      {all.length > 0 && <MediaFilter kind={kind} where={where} counts={{ all: all.length, image: all.length - videos, video: videos }} />}
+      {all.length > 0 && <MediaFilter kind={kind} shape={shape} where={where} counts={{ all: ofShape.length, image: ofShape.length - videos, video: videos }} />}
       {all.length > 0 && <LibraryView view={view} sort={sort} />}
       </div>
+      {(shape || SHAPES.some((s) => shapeCounts[s] > 0)) && <ShapeFilter kind={kind} shape={shape} where={where} counts={shapeCounts} />}
       {all.length > 0 && <Suspense><ResultsNotes results={results} /></Suspense>}
       {ready && all.length === 0 && (
         <EmptyState title={t("The library is empty")}>{t("Add your ad pictures and videos above. Then press Place under a file to publish it or turn it into an ad.")}</EmptyState>
       )}
       {all.length > 0 && media.length === 0 && (
-        <EmptyState title={kind === "video" ? t("No videos yet") : t("No photos yet")}>
+        <EmptyState title={shape ? t("No files of this shape") : kind === "video" ? t("No videos yet") : t("No photos yet")}>
           <AppLink href={libraryHref(null, where)} className="font-medium text-brand-700 hover:underline">{t("Show all files")}</AppLink>
         </EmptyState>
       )}
@@ -105,6 +110,7 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
               <p className="text-gray-500">
                 {fmtSize(m.size_bytes)}
                 {m.width && m.height ? ` · ${m.width}×${m.height}` : ""}
+                {ratioLabel(m) ? ` · ${ratioLabel(m)}` : ""}
               </p>
               {isPlaced ? (
                 <p className="text-gray-600" data-testid="placed-summary">
@@ -131,7 +137,7 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
                 <div className="flex items-center justify-end gap-2 pt-1">
                   <ConfirmButton
                     action={deleteMediaAction}
-                    fields={{ media: m.id, kind: kind ?? "", where }}
+                    fields={{ media: m.id, kind: kind ?? "", shape: shape ?? "", where }}
                     label={t("Remove")}
                     title={t("Remove this file?")}
                     lines={[t("It is removed from the library and from storage."), t("Posts already published stay on the platforms.")]}
