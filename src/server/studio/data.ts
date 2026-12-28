@@ -75,6 +75,8 @@ export interface CampaignItem {
   /** The campaign and its ad on Meta (null until built, and on other platforms). */
   campaign_ref: string | null;
   ad_ref: string | null;
+  /** The ad waits until its video is on the YouTube channel. */
+  waits_video: boolean;
   /** Google Search ads: the words and texts (null: an ad with a file). */
   search: SearchPlan | null;
   /** The search campaign on Google, once it is built. */
@@ -89,6 +91,7 @@ export async function listCampaigns(db: Queryable, companyId: string): Promise<C
             c.state->>'url' as url, c.options,
             case when a.platform = 'meta_ads' then c.state->>'campaign_id' end as campaign_ref,
             case when a.platform = 'meta_ads' then c.state->>'ad_id' end as ad_ref,
+            c.status = 'creating' and coalesce(c.state->>'waiting', '') = 'youtube' as waits_video,
             c.search, case when c.search is not null then c.state->>'campaign' end as search_ref, c.created_at
        from public.studio_campaigns c join public.studio_accounts a on a.id = c.account_id
       where c.company_id = $1 order by c.created_at desc limit 100`,

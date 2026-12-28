@@ -118,7 +118,7 @@ export const PLACEMENTS = {
   yt_instream: { platform: "google_ads", label: tk("YouTube before/inside videos") },
   yt_infeed: { platform: "google_ads", label: tk("YouTube feed and search") },
   yt_shorts: { platform: "google_ads", label: tk("YouTube Shorts") },
-  discover: { platform: "google_ads", label: tk("Google Discover") },
+  discover: { platform: "google_ads", label: tk("Google Discover (feed of articles in the Google app on a phone)") },
   gmail: { platform: "google_ads", label: tk("Gmail") },
   display: { platform: "google_ads", label: tk("Websites and apps (Display)") },
   maps: { platform: "google_ads", label: tk("Google Maps") },
