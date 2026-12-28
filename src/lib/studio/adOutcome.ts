@@ -39,11 +39,12 @@ export interface OutcomeLine {
 
 const LEARNING = 50;
 const GOOGLE_MIN_USD = 5;
-const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400_000) + 1;
+/** Days an ad runs, both dates included; 0 while one of them is not set. */
+export const runDays = (from: string, to: string) => (from && to ? Math.round((Date.parse(to) - Date.parse(from)) / 86400_000) + 1 : 0);
 
 export function adOutcome(x: OutcomeInput): OutcomeLine[] {
   const out: OutcomeLine[] = [];
-  const run = x.start && x.end ? days(x.start, x.end) : 0;
+  const run = runDays(x.start, x.end);
   const perDay = x.budgetType === "daily" ? x.budget : run > 0 ? x.budget / run : 0;
   if (!(x.budget > 0)) out.push({ tone: "info", text: tk("Set the budget to see what you will spend.") });
   else if (x.budgetType === "daily" && run > 0) out.push({ tone: "info", text: tk("At most {money} for the whole period, about {day} a day."), money: { money: x.budget * run, day: x.budget } });

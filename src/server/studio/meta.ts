@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { ownViewPrice, type ViewPrice } from "@/lib/studio/reachForecast";
 import { META_REPORT_SCOPES } from "../connectors/meta";
 import { AREAS } from "../../lib/studio/platforms";
 import { DEFAULT_AD_OPTIONS, LEAD_EVENTS, type AdOptions } from "../../lib/studio/adOptions";
@@ -540,19 +541,23 @@ export interface MetaChoices {
   /** firedAt: when the pixel last received something from the website (null: never). */
   pixels: { id: string; name: string; firedAt: string | null }[];
   audiences: { id: string; name: string }[];
+  /** What 1000 views cost this ad account in the last 90 days (null: it has shown too little). */
+  viewPrice: ViewPrice | null;
 }
 
 /** The ad account's pixels and own audiences. One refused list must not hide the other. */
 export async function metaChoices(f: FetchLike, app: MetaApp, account: { external_id: string; token: string }): Promise<MetaChoices> {
-  const [px, au] = await Promise.allSettled([
+  const [px, au, ins] = await Promise.allSettled([
     get(f, app, `/${account.external_id}/adspixels`, account.token, { fields: "id,name,last_fired_time", limit: "50" }),
     get(f, app, `/${account.external_id}/customaudiences`, account.token, { fields: "id,name", limit: "200" }),
+    get(f, app, `/${account.external_id}/insights`, account.token, { date_preset: "last_90d", fields: "spend,impressions" }),
   ]);
   if (px.status === "rejected" && au.status === "rejected") throw px.reason;
   const rows = (r: typeof px) => (r.status === "fulfilled" ? ((r.value.data as Hit[] | undefined) ?? []) : []);
   return {
     pixels: rows(px).map((p) => ({ id: str(p.id), name: str(p.name) || str(p.id), firedAt: str(p.last_fired_time) || null })),
     audiences: rows(au).map((a) => ({ id: str(a.id), name: str(a.name) || str(a.id) })),
+    viewPrice: ownViewPrice(Number(rows(ins)[0]?.spend), Number(rows(ins)[0]?.impressions)),
   };
 }
 
