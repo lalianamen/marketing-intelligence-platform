@@ -15,6 +15,12 @@ export const SEARCH_HELP = {
     what: tk("The services or products to advertise. The assistant makes a separate set of words and texts for each."),
     tip: tk("Start with one or two that bring the most money. Separate them with commas."),
   },
+  own: {
+    what: tk("Words people type in Google when they look for you. All of them go into the ad as you wrote them, in any language."),
+    up: tk("Exact phrases of buyers: fewer empty clicks."),
+    down: tk("General words such as “exam”: many clicks from people who need something else."),
+    tip: tk("10 to 20 phrases are enough: Google finds searches with the same meaning itself. Empty: the assistant chooses all the phrases."),
+  },
   where: {
     what: tk("Only people who are in this place see the ad."),
     up: tk("A bigger place: more searches."),
