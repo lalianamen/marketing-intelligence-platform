@@ -8,7 +8,8 @@ import { loadConfigWithKeys } from "../platformKeys";
 import { usableAccount } from "./accounts";
 import { StudioError } from "./http";
 import { metaAudienceSize, metaCampaignStats, metaChoices, searchMetaInterests, type MetaAdStats, type MetaChoices } from "./meta";
-import { metaApp } from "./platformCalls";
+import { searchGoogleInterests } from "./google";
+import { googleAdsCfg, metaApp } from "./platformCalls";
 
 // What the ad form and the list of placed ads ask Meta while the person looks at them.
 // Every call goes through the company's own connected ad account.
@@ -26,6 +27,9 @@ export async function loadMetaChoices(db: Queryable, companyId: string, accountI
 }
 
 export async function interestSearch(db: Queryable, companyId: string, accountId: string, q: string) {
+  const cfg = await loadConfigWithKeys();
+  const any = await usableAccount(db, cfg, companyId, accountId);
+  if (any.platform === "google_ads") return searchGoogleInterests(fetch, googleAdsCfg(cfg), any, q);
   const { app, account } = await open(db, companyId, accountId);
   return searchMetaInterests(fetch, app, account.token, q, /[а-яё]/i.test(q) || (await getLocale()) === "ru" ? "ru_RU" : "en_US");
 }

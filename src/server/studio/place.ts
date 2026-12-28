@@ -1,10 +1,11 @@
 import "server-only";
 import type { Queryable } from "../db";
 import { zonedTimeToUtc } from "@/lib/dates";
-import { metaAdProblem, type AdOptions } from "@/lib/studio/adOptions";
+import { googleAdOptions, metaAdProblem, type AdOptions } from "@/lib/studio/adOptions";
+import { siteHost } from "@/lib/studio/fileResults";
 import { cleanOptions, type PostOptions } from "@/lib/studio/postOptions";
 import { targetingProblems, type AdPlatform, type BudgetType, type Targeting } from "@/lib/studio/targeting";
-import { AD_PLATFORMS, GOALS, mediaProblem, PLATFORMS, PUBLISH_PLATFORMS, type CampaignGoal, type StudioPlatform } from "@/lib/studio/platforms";
+import { AD_PLATFORMS, GOALS, fileProblem, mediaProblem, PLATFORMS, PUBLISH_PLATFORMS, type CampaignGoal, type StudioPlatform } from "@/lib/studio/platforms";
 import { listStudioAccounts, saveAccountDefaults, type StudioAccountRow } from "./accounts";
 
 // Placing one library file: a post on the ticked pages and/or a paid campaign on each ticked ad
@@ -69,8 +70,8 @@ export async function checkPost(db: Queryable, ctx: PlaceContext, input: PostInp
   if (mediaIds.length === 0) fail("Choose at least one picture or video.");
   if (mediaIds.length > 10) fail("At most 10 files in one post.");
   if (accountIds.length === 0) fail("Tick where to publish.");
-  const media = (await db.query<{ id: string; kind: "image" | "video" }>(
-    `select id, kind from public.studio_media where company_id = $1 and id = any($2::uuid[]) and status = 'ready'`,
+  const media = (await db.query<{ id: string; kind: "image" | "video"; size_bytes: number; width: number | null; height: number | null; duration_sec: number | null }>(
+    `select id, kind, size_bytes, width, height, duration_sec from public.studio_media where company_id = $1 and id = any($2::uuid[]) and status = 'ready'`,
     [ctx.company.id, mediaIds],
   )).rows;
   if (media.length !== mediaIds.length) fail("A chosen file is no longer in the library.");
@@ -81,12 +82,17 @@ export async function checkPost(db: Queryable, ctx: PlaceContext, input: PostInp
   for (const a of accounts) {
     if (!(PUBLISH_PLATFORMS as readonly string[]).includes(a.platform)) fail(`${a.name} is an ad account; tick it under Ads.`);
     if (a.status === "expired") fail(`${a.name}: the sign-in expired. Connect it again in Connectors.`);
-    const problem = mediaProblem(a.platform, kinds);
+    const problem = mediaProblem(a.platform, kinds) ?? media.map((m) => fileProblem(a.platform, m)).find(Boolean);
     if (problem) fail(problem);
     const o = cleanOptions(a.platform, input.options?.[a.id] ?? {});
     options[a.id] = o;
     const text = o.caption ?? caption;
     if (text.length > PLATFORMS[a.platform].maxCaption) fail(`${PLATFORMS[a.platform].label}: the text is longer than ${PLATFORMS[a.platform].maxCaption} characters.`);
+    if (a.platform === "google_business") {
+      const post = kinds[0] === "image" && o.googleWhere !== "gallery";
+      if (post && o.googleWhere === "post" && !text.trim()) fail("Google Business Profile: a post needs a text.");
+      if (post && o.googleButton && !["NONE", "CALL"].includes(o.googleButton) && !siteHost(o.googleLink)) fail("Google Business Profile: add the address the button opens.");
+    }
     if (a.platform === "youtube" && !(o.title ?? title)) fail("YouTube needs a title.");
   }
   const at = whenToDate(input.when, ctx.company.timezone);
@@ -217,7 +223,7 @@ export async function checkCampaign(db: Queryable, ctx: PlaceContext, input: Cam
     values: [
       ctx.company.workspace_id, ctx.company.id, a.id, name, goal, [media!.id], logo?.id ?? null, headline, text, link, goal === "calls" ? phone : null,
       Math.round(budget * 100) / 100, typeof a.details.currency === "string" ? a.details.currency : null, start.toISOString(), end?.toISOString() ?? null,
-      JSON.stringify({ id: t.area, radius_miles: t.radiusMiles }), ctx.userId, JSON.stringify(t), input.budgetType, JSON.stringify(a.platform === "meta_ads" ? input.options : {}),
+      JSON.stringify({ id: t.area, radius_miles: t.radiusMiles }), ctx.userId, JSON.stringify(t), input.budgetType, JSON.stringify(a.platform === "meta_ads" ? input.options : a.platform === "google_ads" ? googleAdOptions(input.options) : {}),
     ],
   };
 }

@@ -9,7 +9,7 @@ import { tk } from "../i18n";
 //
 // null everywhere means "nobody can tell us this", never zero.
 
-export type Channel = "facebook" | "instagram" | "meta" | "tiktok" | "youtube" | "google";
+export type Channel = "facebook" | "instagram" | "meta" | "tiktok" | "youtube" | "google" | "google_business";
 
 export const CHANNEL_LABEL: Record<Channel, string> = {
   facebook: "Facebook",
@@ -17,12 +17,13 @@ export const CHANNEL_LABEL: Record<Channel, string> = {
   meta: "Facebook + Instagram",
   tiktok: "TikTok",
   youtube: "YouTube",
-  google: "Google",
+  google: "Google Ads",
+  google_business: "Google Business Profile",
 };
 
-const NET: Record<string, Channel> = { fb: "facebook", ig: "instagram", msg: "meta", an: "meta", th: "meta", tt: "tiktok", yt: "youtube", gg: "google" };
-const PLATFORM_NET: Record<string, string> = { facebook_page: "fb", instagram: "ig", tiktok: "tt", youtube: "yt", tiktok_ads: "tt", google_ads: "gg" };
-const UTM_SOURCE: Record<string, string> = { fb: "facebook", ig: "instagram", tt: "tiktok", yt: "youtube", gg: "google" };
+const NET: Record<string, Channel> = { fb: "facebook", ig: "instagram", msg: "meta", an: "meta", th: "meta", tt: "tiktok", yt: "youtube", gg: "google", gb: "google_business" };
+const PLATFORM_NET: Record<string, string> = { facebook_page: "fb", instagram: "ig", tiktok: "tt", youtube: "yt", tiktok_ads: "tt", google_ads: "gg", google_business: "gb" };
+const UTM_SOURCE: Record<string, string> = { fb: "facebook", ig: "instagram", tt: "tiktok", yt: "youtube", gg: "google", gb: "google_business" };
 
 /** The part of the tag that names the ad or the post. */
 export const placementKey = (id: string) => id.replace(/-/g, "").slice(0, 8).toLowerCase();

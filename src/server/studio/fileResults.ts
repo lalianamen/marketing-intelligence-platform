@@ -9,6 +9,7 @@ import { byChannel, addUp, type Channel, type ChannelResult, emptyResult, type F
 import { PLATFORMS, type StudioPlatform } from "../../lib/studio/platforms";
 import { usableAccount } from "./accounts";
 import { googleCampaignNumbers, youtubeViews } from "./google";
+import { businessMediaViews } from "./googleBusiness";
 import { StudioError } from "./http";
 import { facebookPostNumbers, instagramPostNumbers, metaCampaignNumbers } from "./meta";
 import { googleAdsCfg, metaApp } from "./platformCalls";
@@ -91,6 +92,8 @@ function askPlatform(cfg: ServerConfig, f: FetchLike, account: StudioAccountRef,
       return instagramPostNumbers(f, metaApp(cfg), account, refs.slice(0, MAX_POSTS));
     case "youtube":
       return youtubeViews(f, account.token, refs);
+    case "google_business":
+      return businessMediaViews(f, account.token, refs.slice(0, MAX_POSTS));
     case "tiktok_ads":
       return tiktokCampaignNumbers(f, account, refs);
     case "google_ads":
@@ -101,7 +104,7 @@ function askPlatform(cfg: ServerConfig, f: FetchLike, account: StudioAccountRef,
   }
 }
 
-const CHANNEL_OF: Record<StudioPlatform, Channel> = { facebook_page: "facebook", instagram: "instagram", meta_ads: "meta", tiktok: "tiktok", tiktok_ads: "tiktok", youtube: "youtube", google_ads: "google" };
+const CHANNEL_OF: Record<StudioPlatform, Channel> = { facebook_page: "facebook", instagram: "instagram", meta_ads: "meta", tiktok: "tiktok", tiktok_ads: "tiktok", youtube: "youtube", google_ads: "google", google_business: "google_business" };
 
 interface SourceConn {
   id: string;

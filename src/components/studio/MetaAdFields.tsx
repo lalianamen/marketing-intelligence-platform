@@ -136,7 +136,7 @@ function Chips({ name, items, onRemove }: { name: string; items: Named[]; onRemo
   );
 }
 
-function Interests({ account, field, start }: { account: string; field: string; start: Named[] }) {
+export function Interests({ account, field, start, placeholder, none }: { account: string; field: string; start: Named[]; placeholder: string; none: string }) {
   const t = useT();
   const [items, setItems] = useState(start);
   const [q, setQ] = useState("");
@@ -167,19 +167,19 @@ function Interests({ account, field, start }: { account: string; field: string; 
           onChange={(e) => setQ(e.target.value)}
           // Enter must not send the whole form.
           onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
-          placeholder={t("Type a word: construction, home improvement…")}
+          placeholder={placeholder}
           className={input}
         />
       </div>
       {word.length >= 2 && !shown && <p className="mt-1 text-xs text-gray-500">{t("Searching…")}</p>}
       {shown?.error && <p className="mt-1 text-xs text-red-700">{t(shown.error)}</p>}
-      {shown && !shown.error && shown.list.length === 0 && <p className="mt-1 text-xs text-gray-500">{t("Meta has no such interest. Try a simpler word.")}</p>}
+      {shown && !shown.error && shown.list.length === 0 && <p className="mt-1 text-xs text-gray-500">{none}</p>}
       {shown && shown.list.length > 0 && (
         <ul className="mt-1 max-h-56 overflow-y-auto rounded-lg border border-gray-200 bg-white" data-testid="interest-results">
           {shown.list.filter((x) => !items.some((i) => i.id === x.id)).map((x) => (
             <li key={x.id}>
               <button type="button" onClick={() => setItems([...items, { id: x.id, name: x.name }])} className="block w-full px-3 py-2 text-left hover:bg-brand-50">
-                {x.name} {x.path && <span className="text-xs text-gray-500">{x.path}</span>}
+                {x.name} {x.path && <span className="text-xs text-gray-500">{t(x.path)}</span>}
               </button>
             </li>
           ))}
@@ -259,7 +259,7 @@ export function MetaAudienceFields({ account, variant, options: o, open }: Props
       <details open={open} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm" data-testid="meta-audience">
         <summary className="cursor-pointer font-medium text-gray-700">{t("Interests and own audiences: who exactly to look for, whom to leave out")}</summary>
         <div className="mt-3 space-y-4">
-          <Interests account={account} field={name("interest")} start={o.interests} />
+          <Interests account={account} field={name("interest")} start={o.interests} placeholder={t("Type a word: construction, home improvement…")} none={t("Meta has no such interest. Try a simpler word.")} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Audiences title={t("Show only to these audiences")} help="include" hint={t("For example people who were on your website, or people similar to your customers.")} field={name("audience_in")} start={o.include} list={audiences} />
             <Audiences title={t("Do not show to these audiences")} help="exclude" hint={t("For example those who already bought.")} field={name("audience_out")} start={o.exclude} list={audiences} />

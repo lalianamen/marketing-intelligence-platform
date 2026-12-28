@@ -185,11 +185,12 @@ export function studioStorageConfigured(cfg: ServerConfig): boolean {
 }
 
 /** Which Ad Studio sign-ins the administrator has set up. */
-export function studioProviders(cfg: ServerConfig): { meta: boolean; google: boolean; googleAds: boolean; tiktok: boolean; tiktokAds: boolean } {
+export function studioProviders(cfg: ServerConfig): { meta: boolean; google: boolean; googleBusiness: boolean; googleAds: boolean; tiktok: boolean; tiktokAds: boolean } {
   const key = Boolean(cfg.tokenEncryptionKey);
   return {
     meta: key && Boolean(cfg.meta.appId && cfg.meta.appSecret),
     google: key && Boolean(cfg.google.clientId && cfg.google.clientSecret),
+    googleBusiness: key && Boolean(cfg.google.clientId && cfg.google.clientSecret),
     googleAds: key && Boolean(cfg.google.clientId && cfg.google.clientSecret && cfg.google.adsEnabled),
     tiktok: key && Boolean(cfg.studio.tiktok.clientKey && cfg.studio.tiktok.clientSecret),
     tiktokAds: key && Boolean(cfg.studio.tiktokAds.appId && cfg.studio.tiktokAds.secret),

@@ -1,5 +1,7 @@
 import { AREAS } from "../../lib/studio/platforms";
-import { googleChannels, googleSchedule, LANGUAGES, type Targeting } from "../../lib/studio/targeting";
+import { googleAges, googleChannels, googleSchedule, LANGUAGES, type Targeting } from "../../lib/studio/targeting";
+import { GOOGLE_BUTTON, META_BUTTONS, type AdOptions } from "../../lib/studio/adOptions";
+import { tk } from "../../lib/i18n";
 import { tagList } from "../../lib/studio/postOptions";
 import { addToPlaylist } from "./youtubeManage";
 import { parseAdsAccountId } from "../connectors/google";
@@ -143,51 +145,116 @@ export function adsIds(externalId: string): { cid: string; login: string | null 
   return { cid: p.customerId, login: p.loginCustomerId };
 }
 
+export interface GoogleCircle {
+  lat: number;
+  lng: number;
+  miles: number;
+}
+
 const ratio = (w: number | null, h: number | null) => (w && h ? w / h : 0);
 
 /** Which Demand Gen picture slot a picture fits, by its shape. */
-export function imageSlot(width: number | null, height: number | null): "marketingImages" | "squareMarketingImages" | "portraitMarketingImages" | null {
+export function imageSlot(width: number | null, height: number | null): "marketingImages" | "squareMarketingImages" | "portraitMarketingImages" | "tallPortraitMarketingImages" | null {
   const r = ratio(width, height);
   if (!r) return null;
   if (Math.abs(r - 1.91) < 0.05) return "marketingImages";
   if (Math.abs(r - 1) < 0.02) return "squareMarketingImages";
   if (Math.abs(r - 0.8) < 0.02) return "portraitMarketingImages";
+  if (Math.abs(r - 9 / 16) < 0.005) return "tallPortraitMarketingImages";
   return null;
 }
 
-/** All operations for one paused Demand Gen campaign, in the order Google needs them. */
+/** What Google calls the chosen place, language and dates (looked up before the campaign is built). */
 export interface GoogleTargetIds {
   /** geoTargetConstants/… resource names. */
   places: string[];
+  /** Circles on the map: "20 miles around Glendale". */
+  circles?: GoogleCircle[];
   /** languageConstants/… resource names. */
   languages: string[];
 }
 
-export function demandGenOperations(job: CampaignJob, files: { logo: string; image?: string }, ids?: GoogleTargetIds): unknown[] {
+/** Days in the ad account's own time zone, "YYYY-MM-DD". */
+export interface GoogleDates {
+  /** null = at once: Google refuses a start hour that has already passed. */
+  start: string | null;
+  end: string | null;
+}
+
+const micros = (money: number) => String(Math.round(money * 1_000_000));
+
+/** The bid strategy behind each goal. A price limit becomes the target Google keeps the average near. */
+function bidding(goal: CampaignJob["campaign"]["goal"], price: number | null): Record<string, unknown> {
+  if (goal === "conversions") return { maximizeConversions: price ? { targetCpaMicros: micros(price) } : {} };
+  return price ? { targetCpc: { targetCpcMicros: micros(price) } } : { targetSpend: {} };
+}
+
+/** Screens the ad must not appear on (a bid of 0 switches a kind of device off). */
+const DEVICES_OFF = { all: [], mobile: ["DESKTOP", "CONNECTED_TV"], desktop: ["MOBILE", "TABLET", "CONNECTED_TV"] } as const;
+
+/** Age, gender and interests as one Google audience; null = everyone in the place. */
+export function googleAudience(cid: string, t: Targeting, o?: Pick<AdOptions, "interests">): Record<string, unknown>[] | null {
+  const dimensions: Record<string, unknown>[] = [];
+  const age = googleAges(t.ageMin, t.ageMax);
+  if (age) dimensions.push({ age: { ageRanges: [age], includeUndetermined: false } });
+  if (t.gender !== "all") dimensions.push({ gender: { genders: [t.gender.toUpperCase()], includeUndetermined: false } });
+  if (o?.interests.length) dimensions.push({ audienceSegments: { segments: o.interests.map((i) => ({ userInterest: { userInterestCategory: `customers/${cid}/userInterests/${i.id}` } })) } });
+  return dimensions.length ? dimensions : null;
+}
+
+/** All operations for one paused Demand Gen campaign, in the order Google needs them. */
+export function demandGenOperations(job: CampaignJob, files: { logo: string; image?: string }, ids?: GoogleTargetIds, dates?: GoogleDates): unknown[] {
   const cid = job.account.external_id.split("~")[0]!; // "client~manager": resource names use the client
   const c = job.campaign;
   const m = job.media[0]!;
   const rn = (type: string, n: number) => `customers/${cid}/${type}/-${n}`;
   const text = (s: string, max: number) => ({ text: s.trim().slice(0, max) });
+  const short = c.id.slice(0, 8);
   const headline = c.headline || c.name;
   const channels = googleChannels(c.targeting.placements);
-  const places = ids?.places.length ? ids.places : c.targeting.area !== "custom" ? [`geoTargetConstants/${AREAS[c.targeting.area].google}`] : [];
+  const circles = ids?.circles ?? [];
+  const places = ids?.places.length ? ids.places : circles.length === 0 && c.targeting.area !== "custom" ? [`geoTargetConstants/${AREAS[c.targeting.area].google}`] : [];
+  const audience = googleAudience(cid, c.targeting, c.options);
+  const button = c.options?.button ?? "LEARN_MORE";
+  // Place, language, devices and hours stand on the campaign: Google takes a radius only there.
+  const onCampaign = (criterion: Record<string, unknown>) => ({ campaignCriterionOperation: { create: { campaign: rn("campaigns", 2), ...criterion } } });
   const ops: unknown[] = [
-    { campaignBudgetOperation: { create: { resourceName: rn("campaignBudgets", 1), name: `${c.name} · budget · ${c.id.slice(0, 8)}`, amountMicros: String(Math.round(c.dailyBudget * 1_000_000)), deliveryMethod: "STANDARD", explicitlyShared: false } } },
+    {
+      campaignBudgetOperation: {
+        create: {
+          resourceName: rn("campaignBudgets", 1),
+          name: `${c.name} · budget · ${short}`,
+          ...(c.budgetType === "total" ? { period: "CUSTOM_PERIOD", totalAmountMicros: micros(c.dailyBudget) } : { amountMicros: micros(c.dailyBudget) }),
+          deliveryMethod: "STANDARD",
+          explicitlyShared: false,
+        },
+      },
+    },
     {
       campaignOperation: {
         create: {
           resourceName: rn("campaigns", 2),
-          name: `${c.name} · ${c.id.slice(0, 8)}`,
+          name: `${c.name} · ${short}`,
           status: "PAUSED",
           advertisingChannelType: "DEMAND_GEN",
           campaignBudget: rn("campaignBudgets", 1),
-          targetSpend: {},
+          ...bidding(c.goal, c.options?.resultPrice ?? null),
+          demandGenCampaignSettings: { upgradedTargeting: false },
+          // Only people who are in the place, not those who merely read about it.
+          geoTargetTypeSetting: { positiveGeoTargetType: "PRESENCE" },
+          ...(dates ? { ...(dates.start ? { startDateTime: `${dates.start} 00:00:00` } : {}), ...(dates.end ? { endDateTime: `${dates.end} 23:59:59` } : {}) } : {}),
           containsEuPoliticalAdvertising: "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING",
         },
       },
     },
-    ...(c.targeting.schedule ? googleSchedule(c.targeting.schedule) : []).map((adSchedule) => ({ campaignCriterionOperation: { create: { campaign: rn("campaigns", 2), adSchedule } } })),
+    ...places.map((g) => onCampaign({ location: { geoTargetConstant: g } })),
+    ...circles.map((p) =>
+      onCampaign({ proximity: { geoPoint: { latitudeInMicroDegrees: Math.round(p.lat * 1_000_000), longitudeInMicroDegrees: Math.round(p.lng * 1_000_000) }, radius: p.miles, radiusUnits: "MILES" } }),
+    ),
+    ...(ids?.languages ?? []).map((l) => onCampaign({ language: { languageConstant: l } })),
+    ...DEVICES_OFF[c.targeting.devices].map((type) => onCampaign({ device: { type }, bidModifier: 0 })),
+    ...(c.targeting.schedule ? googleSchedule(c.targeting.schedule) : []).map((adSchedule) => onCampaign({ adSchedule })),
+    ...(audience ? [{ audienceOperation: { create: { resourceName: rn("audiences", 7), name: `${c.name.slice(0, 200)} · ${short}`, dimensions: audience } } }] : []),
     {
       adGroupOperation: {
         create: {
@@ -196,41 +263,103 @@ export function demandGenOperations(job: CampaignJob, files: { logo: string; ima
           campaign: rn("campaigns", 2),
           status: "ENABLED",
           ...(channels ? { demandGenAdGroupSettings: { channelControls: { selectedChannels: channels } } } : {}),
+          ...(audience ? { audienceSetting: { useAudienceGrouped: true }, optimizedTargetingEnabled: c.options?.widen ?? false } : {}),
         },
       },
     },
-    ...places.map((g) => ({ adGroupCriterionOperation: { create: { adGroup: rn("adGroups", 3), location: { geoTargetConstant: g } } } })),
-    ...(ids?.languages ?? []).map((l) => ({ adGroupCriterionOperation: { create: { adGroup: rn("adGroups", 3), language: { languageConstant: l } } } })),
-    { assetOperation: { create: { resourceName: rn("assets", 4), name: `Logo · ${c.id.slice(0, 8)}`, imageAsset: { data: files.logo } } } },
+    ...(audience ? [{ adGroupCriterionOperation: { create: { adGroup: rn("adGroups", 3), audience: { audience: rn("audiences", 7) } } } }] : []),
+    { assetOperation: { create: { resourceName: rn("assets", 4), name: `Logo · ${short}`, imageAsset: { data: files.logo } } } },
   ];
   const common = {
     headlines: [text(headline, 40)],
     descriptions: [text(c.primaryText || headline, 90)],
     logoImages: [{ asset: rn("assets", 4) }],
-    businessName: text(c.businessName, 25),
   };
   if (m.kind === "video") {
     const yt = job.youtubeIds[m.id];
-    ops.push({ assetOperation: { create: { resourceName: rn("assets", 5), name: `Video · ${c.id.slice(0, 8)}`, youtubeVideoAsset: { youtubeVideoId: yt } } } });
+    ops.push({ assetOperation: { create: { resourceName: rn("assets", 5), name: `Video · ${short}`, youtubeVideoAsset: { youtubeVideoId: yt } } } });
+    ops.push({ assetOperation: { create: { resourceName: rn("assets", 6), name: `Button · ${short}`, callToActionAsset: { callToAction: GOOGLE_BUTTON[button] ?? "LEARN_MORE" } } } });
     ops.push({
       adGroupAdOperation: {
         create: {
           adGroup: rn("adGroups", 3),
           status: "ENABLED",
-          ad: { name: `${c.name} · ad`, finalUrls: [c.linkUrl], demandGenVideoResponsiveAd: { ...common, longHeadlines: [text(c.primaryText || headline, 90)], videos: [{ asset: rn("assets", 5) }] } },
+          ad: {
+            name: `${c.name} · ad`,
+            finalUrls: [c.linkUrl],
+            demandGenVideoResponsiveAd: {
+              ...common,
+              businessName: text(c.businessName, 25),
+              longHeadlines: [text(c.primaryText || headline, 90)],
+              videos: [{ asset: rn("assets", 5) }],
+              callToActions: [{ asset: rn("assets", 6) }],
+            },
+          },
         },
       },
     });
   } else {
     const slot = imageSlot(m.width, m.height)!;
-    ops.push({ assetOperation: { create: { resourceName: rn("assets", 5), name: `Picture · ${c.id.slice(0, 8)}`, imageAsset: { data: files.image } } } });
+    ops.push({ assetOperation: { create: { resourceName: rn("assets", 5), name: `Picture · ${short}`, imageAsset: { data: files.image } } } });
     ops.push({
       adGroupAdOperation: {
-        create: { adGroup: rn("adGroups", 3), status: "ENABLED", ad: { name: `${c.name} · ad`, finalUrls: [c.linkUrl], demandGenMultiAssetAd: { ...common, [slot]: [{ asset: rn("assets", 5) }] } } },
+        create: {
+          adGroup: rn("adGroups", 3),
+          status: "ENABLED",
+          ad: {
+            name: `${c.name} · ad`,
+            finalUrls: [c.linkUrl],
+            demandGenMultiAssetAd: { ...common, businessName: c.businessName.trim().slice(0, 25), callToActionText: META_BUTTONS[button] ?? "Learn more", [slot]: [{ asset: rn("assets", 5) }] },
+          },
+        },
       },
     });
   }
   return ops;
+}
+
+type Row = Record<string, Record<string, unknown> | undefined>;
+
+async function adsSearch(f: FetchLike, cfg: GoogleAdsCfg, token: string, cid: string, login: string | null | undefined, query: string): Promise<Row[]> {
+  const r = await requestJson(
+    f,
+    `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${cid}/googleAds:search`,
+    { method: "POST", headers: adsHeaders(cfg, token, cid, login), json: { query } },
+    googleStudioError,
+  );
+  return (r.results as Row[] | undefined) ?? [];
+}
+
+const dayIn = (d: Date, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+
+/** The chosen days in the ad account's time zone; a start today or earlier means at once. */
+export function googleDates(startAt: Date, endAt: Date | null, tz: string, now = new Date()): GoogleDates {
+  const today = dayIn(now, tz);
+  const start = dayIn(startAt, tz);
+  return { start: start <= today ? null : start, end: endAt ? dayIn(endAt, tz) : null };
+}
+
+/** Says before building what Google would refuse: a budget under its minimum, or no counted actions. */
+async function checkAdsAccount(f: FetchLike, cfg: GoogleAdsCfg, job: CampaignJob, cid: string, login: string | null): Promise<GoogleDates> {
+  const c = job.campaign;
+  const ask = (q: string) => adsSearch(f, cfg, job.account.token, cid, login, q);
+  const customer = (await ask("SELECT customer.currency_code, customer.time_zone FROM customer LIMIT 1"))[0]?.customer;
+  const tz = String(customer?.timeZone ?? "America/Los_Angeles");
+  const currency = String(customer?.currencyCode ?? "");
+  const dates = googleDates(c.startAt, c.endAt, tz);
+  if (/^[A-Z]{3}$/.test(currency)) {
+    const min = await ask(`SELECT currency_constant.code, currency_constant.demand_gen_info.minimum_budget_per_day_micros FROM currency_constant WHERE currency_constant.code = '${currency}'`)
+      .then((r) => Number((r[0]?.currencyConstant?.demandGenInfo as { minimumBudgetPerDayMicros?: string } | undefined)?.minimumBudgetPerDayMicros ?? 0) / 1_000_000)
+      .catch(() => 0); // not told: Google itself checks the budget when the campaign is built
+    const days = dates.end ? Math.round((Date.parse(dates.end) - Date.parse(dates.start ?? dayIn(new Date(), tz))) / 86400_000) + 1 : 1;
+    const perDay = c.budgetType === "total" ? c.dailyBudget / Math.max(1, days) : c.dailyBudget;
+    if (min > 0 && perDay < min) throw new StudioError("invalid", `google ads: the budget is too small. Google asks for at least ${min} ${currency} a day`);
+  }
+  if (c.goal === "conversions") {
+    const counted = await ask("SELECT conversion_action.id FROM conversion_action WHERE conversion_action.status = 'ENABLED' LIMIT 1");
+    if (counted.length === 0) throw new StudioError("invalid", "google ads: this account does not count any actions on your website yet. Set up conversions in Google Ads (Goals → Conversions), or choose the goal \"Visits to my website\"");
+  }
+  return dates;
 }
 
 export async function buildGoogleCampaign(cfg: GoogleAdsCfg, job: CampaignJob): Promise<StepResult> {
@@ -239,15 +368,16 @@ export async function buildGoogleCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
   const { cid, login } = adsIds(job.account.external_id);
   const m = job.media[0];
   if (!m) throw new StudioError("invalid", "no file chosen");
-  if (c.goal !== "traffic" && c.goal !== "awareness") throw new StudioError("invalid", "google ads: this goal is not available here; choose website visits or reach");
-  if (c.budgetType === "total") throw new StudioError("invalid", "google ads: choose a daily budget");
+  if (c.goal !== "traffic" && c.goal !== "conversions") throw new StudioError("invalid", "google ads: this goal is not available here; choose website visits or sign-ups and purchases");
+  if (c.budgetType === "total" && !c.endAt) throw new StudioError("invalid", "google ads: a budget for the whole period needs an end date");
   if (!c.linkUrl) throw new StudioError("invalid", "add the website address the ad opens");
   if (!job.logo) throw new StudioError("invalid", "google ads: choose a square logo picture (at least 128×128)");
   if (Math.abs(ratio(job.logo.width, job.logo.height) - 1) > 0.02) throw new StudioError("invalid", "google ads: the logo must be square");
   if (m.kind === "video" && !job.youtubeIds[m.id]) throw new StudioError("invalid", "google ads: publish this video to your YouTube channel from Ad Studio first, then create the ad");
-  if (m.kind === "image" && !imageSlot(m.width, m.height)) throw new StudioError("invalid", "google ads: the picture must be landscape 1.91:1 (e.g. 1200×628), square (1:1) or portrait 4:5");
+  if (m.kind === "image" && !imageSlot(m.width, m.height)) throw new StudioError("invalid", "google ads: the picture must be landscape 1.91:1 (e.g. 1200×628), square (1:1), portrait 4:5 or tall 9:16");
   if (job.state.campaign) return { done: true, externalId: String(job.state.campaign), url: null, state: job.state };
 
+  const dates = await checkAdsAccount(f, cfg, job, cid, login);
   const ids = await googleTargetIds(f, cfg, job.account.token, cid, c.targeting, login);
   const files = {
     logo: (await job.readFile(job.logo)).toString("base64"),
@@ -256,7 +386,7 @@ export async function buildGoogleCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
   const r = await requestJson(
     f,
     `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${cid}/googleAds:mutate`,
-    { method: "POST", headers: adsHeaders(cfg, job.account.token, cid, login), json: { mutateOperations: demandGenOperations(job, files, ids) } },
+    { method: "POST", headers: adsHeaders(cfg, job.account.token, cid, login), json: { mutateOperations: demandGenOperations(job, files, ids, dates) } },
     googleStudioError,
   );
   const results = (r.mutateOperationResponses as Record<string, { resourceName?: string }>[] | undefined) ?? [];
@@ -266,11 +396,36 @@ export async function buildGoogleCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
   return { done: true, externalId: campaign, url: `https://ads.google.com/aw/campaigns?campaignId=${id}&ocid=${cid}`, state: { campaign } };
 }
 
+/** Interests of the Google Ads form: Google's own lists "ready to buy" (in-market) and "keen on" (affinity). */
+export async function searchGoogleInterests(f: FetchLike, cfg: GoogleAdsCfg, account: { external_id: string; token: string }, q: string): Promise<{ id: string; name: string; path: string }[]> {
+  const { cid, login } = adsIds(account.external_id);
+  const word = q.replace(/[^\p{L}\p{N} &-]/gu, "").trim().slice(0, 60);
+  if (word.length < 2) return [];
+  const rows = await adsSearch(
+    f, cfg, account.token, cid, login,
+    `SELECT user_interest.user_interest_id, user_interest.name, user_interest.taxonomy_type FROM user_interest WHERE user_interest.name LIKE '%${word}%' AND user_interest.taxonomy_type IN ('IN_MARKET', 'AFFINITY') LIMIT 40`,
+  );
+  return rows
+    .map((r) => r.userInterest)
+    .filter((u): u is Record<string, unknown> => /^\d{1,30}$/.test(String(u?.userInterestId ?? "")))
+    // People about to buy bring more orders than people who are just keen on the topic.
+    .sort((a, b) => Number(b.taxonomyType === "IN_MARKET") - Number(a.taxonomyType === "IN_MARKET"))
+    .map((u) => ({ id: String(u.userInterestId), name: String(u.name ?? ""), path: u.taxonomyType === "IN_MARKET" ? tk("looking to buy now") : tk("keen on the topic") }));
+}
+
 /** Looks up typed places (Google's own place suggestions) and language constants. */
 export async function googleTargetIds(f: FetchLike, cfg: GoogleAdsCfg, token: string, cid: string, t: Targeting, login?: string | null): Promise<GoogleTargetIds> {
   const places: string[] = [];
+  const circles: GoogleCircle[] = [];
+  if (t.area === "la_radius") circles.push({ lat: AREAS.la_radius.meta.lat, lng: AREAS.la_radius.meta.lng, miles: t.radiusMiles });
   if (t.area === "custom") {
     for (const p of t.places) {
+      // Loaded only here: the list of cities is large.
+      const city = (await import("../geo/places")).usCityPoint(p.q);
+      if (city) {
+        circles.push({ ...city, miles: t.radiusMiles });
+        continue;
+      }
       const r = await requestJson(
         f,
         `https://googleads.googleapis.com/${cfg.apiVersion}/geoTargetConstants:suggest`,
@@ -300,7 +455,7 @@ export async function googleTargetIds(f: FetchLike, cfg: GoogleAdsCfg, token: st
     );
     for (const row of (r.results as { languageConstant?: { resourceName?: string } }[] | undefined) ?? []) if (row.languageConstant?.resourceName) languages.push(row.languageConstant.resourceName);
   }
-  return { places: [...new Set(places)], languages };
+  return { places: [...new Set(places)], circles, languages };
 }
 
 export async function switchGoogleCampaign(cfg: GoogleAdsCfg, sw: CampaignSwitch): Promise<void> {

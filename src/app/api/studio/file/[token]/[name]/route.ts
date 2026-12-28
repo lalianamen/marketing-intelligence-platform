@@ -2,7 +2,7 @@ import { type NextRequest } from "next/server";
 import { getPool } from "@/server/db";
 import { loadConfig } from "@/server/config";
 import { verifyFileLinkToken } from "@/server/studio/fileLink";
-import { forInstagram } from "@/server/studio/pictures";
+import { forGoogleBusiness, forInstagram } from "@/server/studio/pictures";
 import { download, downloadBytes } from "@/server/studio/storage";
 
 // A library file behind a short-lived signed link (see fileLink.ts). Platforms fetch files from
@@ -21,9 +21,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     [id],
   )).rows[0];
   if (!m) return new Response("Not found", { status: 404 });
-  if (m.mime.startsWith("image/") && req.nextUrl.searchParams.get("for") === "instagram") {
+  const prepare = { instagram: forInstagram, google: forGoogleBusiness }[req.nextUrl.searchParams.get("for") ?? ""];
+  if (m.mime.startsWith("image/") && prepare) {
     try {
-      const jpeg = await forInstagram(await downloadBytes(m.storage_path));
+      const jpeg = await prepare(await downloadBytes(m.storage_path));
       return new Response(new Uint8Array(jpeg), { headers: { "content-type": "image/jpeg", "content-length": String(jpeg.length), "cache-control": "private, max-age=600", "x-content-type-options": "nosniff" } });
     } catch {
       return new Response("Not available", { status: 502 });

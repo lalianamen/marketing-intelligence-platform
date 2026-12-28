@@ -3,7 +3,7 @@ import type { CampaignGoal } from "./platforms";
 import type { PlacementId, Targeting } from "./targeting";
 
 /**
- * Ad settings only Meta has (Facebook + Instagram): interests, own audiences, website events,
+ * Ad settings beyond the shared ones, mostly Meta's (Facebook + Instagram; Google takes a few, see googleAdOptions): interests, own audiences, website events,
  * where a chat opens, the button, a price limit. Saved with the campaign and in the account's
  * defaults; everything is optional, so an ad works without opening them.
  */
@@ -65,6 +65,24 @@ export const META_BUTTONS = {
   DOWNLOAD: tk("Download"),
 } as const;
 export type MetaButton = keyof typeof META_BUTTONS;
+
+/** The same buttons in Google Ads (it has no "Get offer"). */
+export const GOOGLE_BUTTON: Partial<Record<MetaButton, string>> = {
+  LEARN_MORE: "LEARN_MORE",
+  SIGN_UP: "SIGN_UP",
+  GET_QUOTE: "GET_QUOTE",
+  CONTACT_US: "CONTACT_US",
+  BOOK_TRAVEL: "BOOK_NOW",
+  SHOP_NOW: "SHOP_NOW",
+  SUBSCRIBE: "SUBSCRIBE",
+  APPLY_NOW: "APPLY_NOW",
+  DOWNLOAD: "DOWNLOAD",
+};
+
+/** What Google Ads takes from the settings below: the button, the price limit, interests and how strictly to follow them. */
+export function googleAdOptions(o: AdOptions): Partial<AdOptions> {
+  return { button: GOOGLE_BUTTON[o.button] ? o.button : "LEARN_MORE", resultPrice: o.resultPrice, interests: o.interests, widen: o.widen };
+}
 
 export const META_CATEGORIES = {
   NONE: tk("No, an ordinary ad"),

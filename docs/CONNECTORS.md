@@ -380,6 +380,9 @@ business's numbers. No scraping, no review texts (Yelp's API terms forbid storin
   4. Approved = quota 300 per minute in Cloud console (0 = not yet). Until then sign-in ends with a plain
      "Google has not opened its Business Profile data to this platform yet".
   5. Add the scope `https://www.googleapis.com/auth/business.manage` to the OAuth consent screen (Data access).
+- The same steps with links are in Platform setup → Google Business Profile. The Media library also uses this access to publish
+  photos, videos and posts, edit the profile and answer reviews (`src/server/studio/googleBusiness.ts`); there review texts and
+  names are shown on the screen only, never stored. A profile connected there becomes this data connector by itself.
 
 ## CallRail (implemented, not verified live)
 
