@@ -16,7 +16,7 @@ import type { CampaignGoal } from "@/lib/studio/platforms";
 /** Inside a Google Ads form the explanations speak about Google. */
 export const GoogleForm = createContext(false);
 
-function HelpBody({ help, meta }: { help: SettingHelp; meta: boolean }) {
+export function HelpBody({ help, meta }: { help: SettingHelp; meta: boolean }) {
   const t = useT();
   const google = useContext(GoogleForm);
   const h: SettingHelp = google ? { ...help, ...help.google } : help;

@@ -1,0 +1,380 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { createSearchAdAction, draftSearchAdAction, type WhereForm } from "@/app/app/search-ads/actions";
+import { Hint } from "@/components/Hint";
+import { useT } from "@/components/I18nProvider";
+import { Rich } from "@/components/Rich";
+import { Card, Notice } from "@/components/ui";
+import { fmtMoney } from "@/lib/format";
+import { SEARCH_GOAL, SEARCH_HELP, type SearchHelpId } from "@/lib/help/searchAds";
+import { AREA_IDS, AREAS } from "@/lib/studio/platforms";
+import { LIMITS, SEARCH_GOALS, SEARCH_LANGUAGES, searchOutcome, type MatchType, type Problem, type SearchGoal, type SearchLanguage } from "@/lib/studio/searchAds";
+import { WEEKDAYS } from "@/lib/studio/targeting";
+import { HelpBody } from "./AdHelp";
+import { MoneyInput } from "./MoneyInput";
+import { PaymentCheck } from "./PaymentCheck";
+
+// Two steps on one page: what, where and how much → the assistant's words and texts, all editable →
+// "Create, switched off". The server reads and checks everything again.
+
+const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+const primary = "inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-5 py-2 text-[15px] font-semibold text-white hover:bg-brand-700 disabled:opacity-50";
+const HOURS = Array.from({ length: 25 }, (_, h) => h);
+const TONE = { info: "text-gray-700", good: "text-green-800", warn: "text-amber-800" } as const;
+const MARK = { info: "•", good: "✓", warn: "!" } as const;
+
+/** One group while it is edited: every list is a text box, one item per line. */
+interface GroupText {
+  id: number;
+  name: string;
+  about: string;
+  keywords: string;
+  headlines: string;
+  descriptions: string;
+}
+const rows = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+
+function Name({ help, htmlFor, note, children }: { help: SearchHelpId; htmlFor?: string; note?: string; children: React.ReactNode }) {
+  const text = <>{children}{note && <span className="font-normal text-gray-500"> {note}</span>}</>;
+  return (
+    <span className="flex items-center gap-1.5 text-sm font-medium text-gray-800">
+      {htmlFor ? <label htmlFor={htmlFor}>{text}</label> : <span>{text}</span>}
+      <Hint><HelpBody help={SEARCH_HELP[help]} meta={false} /></Hint>
+    </span>
+  );
+}
+
+/** How many lines there are and which are too long for Google. */
+function LineCheck({ value, max, chars }: { value: string; max: number; chars: number }) {
+  const t = useT();
+  const list = rows(value);
+  const long = list.filter((x) => x.length > chars);
+  return (
+    <span className="mt-1 block space-y-0.5 text-xs">
+      <span className={`block ${list.length > max ? "text-amber-800" : "text-gray-500"}`}>{t("{n} of {max} lines, up to {chars} characters each", { n: list.length, max, chars })}</span>
+      {long.map((x) => <span key={x} className="block text-amber-800">{t("Too long, {n} characters: {text}", { n: x.length, text: x })}</span>)}
+    </span>
+  );
+}
+
+/** Roughly how the ad looks in Google. */
+function Preview({ link, group, callouts, phone }: { link: string; group: GroupText; callouts: string[]; phone: string }) {
+  const t = useT();
+  const host = link.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#]/)[0];
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-4 text-sm" data-testid="search-preview">
+      <p className="mb-2 text-xs text-gray-500">{t("Roughly how it looks in Google")}</p>
+      <p className="text-xs"><span className="font-semibold text-gray-900">{t("Sponsored")}</span> <span className="text-gray-600">· {host}</span></p>
+      <p className="mt-1 text-lg leading-snug text-brand-700">{rows(group.headlines).slice(0, 3).join(" | ") || "…"}</p>
+      <p className="mt-1 text-gray-700">{rows(group.descriptions).slice(0, 2).join(" ")}</p>
+      {callouts.length > 0 && <p className="mt-1 text-gray-600">{callouts.slice(0, 4).join(" · ")}</p>}
+      {phone.trim() && <p className="mt-1 font-medium text-brand-700">☎ {phone}</p>}
+    </div>
+  );
+}
+
+export function SearchAdBuilder({
+  accounts,
+  company,
+  website,
+  ai,
+  today,
+  start,
+}: {
+  accounts: { id: string; name: string; externalId: string; currency: string | null }[];
+  company: string;
+  website: string;
+  ai: { id: string; label: string }[];
+  today: string;
+  start: { goal: SearchGoal; area: string; places: string; radius: string };
+}) {
+  const t = useT();
+  const [account, setAccount] = useState(accounts[0]!.id);
+  const [link, setLink] = useState(website);
+  const [what, setWhat] = useState("");
+  const [goal, setGoal] = useState<SearchGoal>(start.goal);
+  const [phone, setPhone] = useState("");
+  const [language, setLanguage] = useState<SearchLanguage>("en");
+  const [provider, setProvider] = useState(ai[0]?.id ?? "");
+  const [where, setWhere] = useState<WhereForm>({ area: start.area, places: start.places, radius: start.radius, hours: false, days: [1, 2, 3, 4, 5], fromHour: 8, toHour: 18 });
+  const [budget, setBudget] = useState("");
+  const [maxClick, setMaxClick] = useState("");
+  const [end, setEnd] = useState("");
+  const [groups, setGroups] = useState<GroupText[] | null>(null);
+  const [match, setMatch] = useState<MatchType>("PHRASE");
+  const [negatives, setNegatives] = useState("");
+  const [callouts, setCallouts] = useState("");
+  const [pageRead, setPageRead] = useState(true);
+  const [problem, setProblem] = useState<(Problem & { at: "draft" | "create" }) | null>(null);
+  const [drafting, startDraft] = useTransition();
+  const [creating, startCreate] = useTransition();
+
+  const acc = accounts.find((a) => a.id === account)!;
+  const set = (patch: Partial<WhereForm>) => setWhere((w) => ({ ...w, ...patch }));
+  const edit = (id: number, patch: Partial<GroupText>) => setGroups((g) => g!.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  const broken = (at: "draft" | "create", p?: Problem) => setProblem({ ...(p ?? { text: "Something went wrong. Please try again." }), at });
+  const num = (s: string) => Number(s.replace(",", ".")) || 0;
+  const outcome = searchOutcome({ goal, budget: num(budget), maxClick: num(maxClick), hours: where.hours, phone: Boolean(phone.trim()) });
+
+  const draft = () =>
+    startDraft(async () => {
+      setProblem(null);
+      try {
+        const r = await draftSearchAdAction({ link, what, goal, language, provider, where });
+        if (!r.ok) return broken("draft", r.problem);
+        setGroups(r.draft.groups.map((g, id) => ({ id, name: g.name, about: g.about, keywords: g.keywords.join("\n"), headlines: g.headlines.join("\n"), descriptions: g.descriptions.join("\n") })));
+        setNegatives(r.draft.negatives.join("\n"));
+        setCallouts(r.draft.callouts.join("\n"));
+        setPageRead(r.pageRead);
+        if (r.phone) setPhone((p) => p || r.phone!);
+      } catch {
+        broken("draft");
+      }
+    });
+
+  const create = () =>
+    startCreate(async () => {
+      setProblem(null);
+      // On success the action opens this page again with the new ad on top.
+      const r = await createSearchAdAction({ account, link, goal, phone, budget, end, where, plan: { groups, match, negatives, callouts, maxClick } });
+      if (r && !r.ok) broken("create", r.problem);
+    });
+
+  const error = (at: "draft" | "create") => problem?.at === at && <Notice tone="red">{t(problem.text, problem.vars)}</Notice>;
+
+  return (
+    <div className="space-y-5" data-testid="search-builder">
+      <Card title={t("1. What, where and how much")}>
+        <div className="space-y-5">
+          <PaymentCheck account={acc.id} platform="google_ads" externalId={acc.externalId} name={acc.name} />
+          {accounts.length > 1 && (
+            <div>
+              <label htmlFor="s-account" className="text-sm font-medium text-gray-800">{t("Ad account")}</label>
+              <select id="s-account" value={account} onChange={(e) => setAccount(e.target.value)} className={input}>
+                {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </div>
+          )}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div>
+              <Name help="site" htmlFor="s-link">{t("Page the ad opens")}</Name>
+              <input id="s-link" value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" maxLength={400} placeholder="your-site.com" className={input} />
+            </div>
+            <div>
+              <Name help="what" htmlFor="s-what" note={ai.length ? t("(optional)") : undefined}>{t("What to advertise")}</Name>
+              <input id="s-what" value={what} onChange={(e) => setWhat(e.target.value)} maxLength={500} placeholder={start.goal === "calls" ? "AC repair, heating installation" : "contractor license exam prep"} className={input} />
+              {ai.length > 0 && <span className="mt-1 block text-xs text-gray-500">{t("Empty: the assistant decides from your page.")}</span>}
+            </div>
+          </div>
+
+          <fieldset>
+            <legend className="text-sm font-medium text-gray-800">{t("What should the ad bring?")}</legend>
+            <div className="mt-1 space-y-2">
+              {SEARCH_GOALS.map((g) => {
+                const h = SEARCH_GOAL[g];
+                return (
+                  <label key={g} className="grid cursor-pointer gap-x-5 gap-y-2 rounded-lg bg-white px-3 py-3 text-sm ring-1 ring-gray-300 has-[:checked]:bg-brand-50 has-[:checked]:ring-brand-500 lg:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
+                    <span className="flex items-start gap-2 font-medium">
+                      <input type="radio" name="s-goal" value={g} checked={goal === g} onChange={() => setGoal(g)} aria-label={t(h.label)} aria-describedby={`s-goal-${g}`} className="mt-1" />
+                      {t(h.label)}
+                    </span>
+                    <span id={`s-goal-${g}`} className="block space-y-1 text-gray-700">
+                      <span className="block">{t(h.what)}</span>
+                      <span className="block"><span className="font-semibold text-brand-700">{t("Suits")}:</span> {t(h.fit)}</span>
+                      <span className="block"><span className="font-semibold text-green-800">▲ {t("Raises")}:</span> {t(h.up)}</span>
+                      <span className="block"><span className="font-semibold text-amber-800">▼ {t("Lowers")}:</span> {t(h.down)}</span>
+                      <span className="block"><span className="font-semibold text-gray-900">{t("Needed")}:</span> {t(h.need)}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div>
+              <Name help="where" htmlFor="s-area">{t("Where to show")}</Name>
+              <select id="s-area" value={where.area} onChange={(e) => set({ area: e.target.value })} className={input}>
+                {AREA_IDS.map((id) => <option key={id} value={id}>{t(AREAS[id].label)}</option>)}
+                <option value="custom">{t("Other places: type cities, ZIP codes, states…")}</option>
+              </select>
+              {where.area === "custom" && (
+                <>
+                  <textarea aria-label={t("Places, one per line")} rows={3} maxLength={4000} value={where.places} onChange={(e) => set({ places: e.target.value })} placeholder={"Glendale, CA\n90028\nNevada"} className={input} />
+                  <span className="mt-1 block text-xs text-gray-500">{t("One per line. Write a city with its state: “Glendale, CA”.")}</span>
+                </>
+              )}
+              {(where.area === "custom" || where.area === "la_radius") && (
+                <label className="mt-2 flex items-center gap-2 text-sm text-gray-700">
+                  {t("Radius around the city, miles")}
+                  <input type="number" min={1} max={50} value={where.radius} onChange={(e) => set({ radius: e.target.value })} className="w-20 rounded-lg border border-gray-300 px-2 py-2 text-sm" />
+                </label>
+              )}
+            </div>
+            <div>
+              <Name help="phone" htmlFor="s-phone" note={goal === "calls" ? undefined : t("(optional)")}>{t("Phone")}</Name>
+              <input id="s-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} placeholder="+1 213 555 0100" className={input} />
+            </div>
+            <div>
+              <Name help="budget" htmlFor="s-budget">{t("Budget per day")}</Name>
+              <MoneyInput id="s-budget" currency={acc.currency} min={1} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="20" className="mt-1" />
+            </div>
+            {goal !== "conversions" && (
+              <div>
+                <Name help="maxClick" htmlFor="s-click" note={t("(optional)")}>{t("The most to pay for one click")}</Name>
+                <MoneyInput id="s-click" currency={acc.currency} min={0.01} value={maxClick} onChange={(e) => setMaxClick(e.target.value)} placeholder={num(budget) > 0 ? String(Math.round((num(budget) / 5) * 100) / 100) : "4"} className="mt-1" />
+              </div>
+            )}
+          </div>
+
+          <fieldset>
+            <legend><Name help="hours">{t("When to show")}</Name></legend>
+            <div className="mt-1 flex flex-wrap gap-4 text-sm">
+              <label className="flex items-center gap-1.5"><input type="radio" name="s-hours" checked={!where.hours} onChange={() => set({ hours: false })} /> {t("All the time")}</label>
+              <label className="flex items-center gap-1.5"><input type="radio" name="s-hours" checked={where.hours} onChange={() => set({ hours: true })} /> {t("Only on these days and hours")}</label>
+            </div>
+            {where.hours && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                {WEEKDAYS.map(([d, label]) => (
+                  <label key={d} className="flex items-center gap-1">
+                    <input type="checkbox" checked={where.days.includes(d)} onChange={(e) => set({ days: e.target.checked ? [...where.days, d] : where.days.filter((x) => x !== d) })} /> {t(label)}
+                  </label>
+                ))}
+                <span className="flex items-center gap-2">
+                  <select aria-label={t("From hour")} value={where.fromHour} onChange={(e) => set({ fromHour: Number(e.target.value) })} className="rounded-lg border border-gray-300 px-2 py-2">{HOURS.slice(0, 24).map((h) => <option key={h} value={h}>{h}:00</option>)}</select>
+                  –
+                  <select aria-label={t("To hour")} value={where.toHour} onChange={(e) => set({ toHour: Number(e.target.value) })} className="rounded-lg border border-gray-300 px-2 py-2">{HOURS.slice(1).map((h) => <option key={h} value={h}>{h}:00</option>)}</select>
+                </span>
+              </div>
+            )}
+          </fieldset>
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            {ai.length > 0 && (
+              <div>
+                <Name help="language" htmlFor="s-lang">{t("Language of the ad")}</Name>
+                <select id="s-lang" value={language} onChange={(e) => setLanguage(e.target.value as SearchLanguage)} className={input}>
+                  {(Object.keys(SEARCH_LANGUAGES) as SearchLanguage[]).map((l) => <option key={l} value={l}>{t(SEARCH_LANGUAGES[l])}</option>)}
+                </select>
+              </div>
+            )}
+            {ai.length > 1 && (
+              <div>
+                <label htmlFor="s-ai" className="text-sm font-medium text-gray-800">{t("Who writes")}</label>
+                <select id="s-ai" value={provider} onChange={(e) => setProvider(e.target.value)} className={input}>
+                  {ai.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                </select>
+              </div>
+            )}
+            <div>
+              <label htmlFor="s-end" className="text-sm font-medium text-gray-800">{t("Last day")} <span className="font-normal text-gray-500">{t("(optional)")}</span></label>
+              <input id="s-end" type="date" min={today} value={end} onChange={(e) => setEnd(e.target.value)} className={input} />
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-brand-300 bg-brand-50 p-3 text-sm" data-testid="search-outcome">
+            <p className="font-semibold text-gray-900">{t("What these settings lead to")}</p>
+            <ul className="mt-1 space-y-1" aria-live="polite">
+              {outcome.map((l) => (
+                <li key={l.text} className={`flex gap-2 ${TONE[l.tone]}`}>
+                  <span aria-hidden className="w-3 shrink-0 text-center font-semibold">{MARK[l.tone]}</span>
+                  <span>{t(l.text, { ...l.vars, ...Object.fromEntries(Object.entries(l.money ?? {}).map(([k, v]) => [k, fmtMoney(v, acc.currency)])) })}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {ai.length === 0 && (
+            <Notice tone="blue">
+              <Rich text={t("With an AI connected, the assistant reads your page and writes everything itself: [connect it once](/app/assistant), Gemini lets you begin for free. Without AI you get a simple draft in English from what you typed above.")} />
+            </Notice>
+          )}
+          {error("draft")}
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={draft} disabled={drafting || creating} aria-busy={drafting} className={primary} data-testid="search-draft">
+              {drafting ? t("Reading your page and writing…") : groups ? t("Suggest again") : t("Suggest words and texts")}
+            </button>
+            <span className="text-sm text-gray-600">
+              {groups ? t("This replaces the words and texts below, your changes too.") : ai.length > 0 ? t("Takes up to a minute. Your AI account pays for it, usually a few cents. Nothing goes to Google yet.") : t("Nothing goes to Google yet.")}
+            </span>
+          </div>
+        </div>
+      </Card>
+
+      {groups && (
+        <Card title={t("2. Check the words and texts")}>
+          <div className="space-y-6" data-testid="search-review">
+            {!pageRead && <Notice tone="amber">{t("The page did not open for the assistant, so the texts are written without it. Check the address and every fact.")}</Notice>}
+            <p className="text-sm text-gray-700">{t("Change anything you like, one item per line. Check above all that every promise in the texts is true: Google and customers hold you to it.")}</p>
+            {groups.map((g, i) => (
+              <section key={g.id} className="space-y-4 rounded-xl border border-gray-200 bg-gray-50/60 p-3 sm:p-4" data-testid="search-group">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <label className="min-w-0 flex-1 text-sm font-medium text-gray-800">
+                    {t("Group {n}", { n: i + 1 })}
+                    <input value={g.name} onChange={(e) => edit(g.id, { name: e.target.value })} maxLength={80} className={input} />
+                  </label>
+                  {groups.length > 1 && <button type="button" onClick={() => setGroups(groups.filter((x) => x.id !== g.id))} className="py-2 text-sm font-medium text-red-700 hover:underline">{t("Remove this group")}</button>}
+                </div>
+                {g.about && <p className="text-sm text-gray-700">{g.about}</p>}
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <div>
+                    <Name help="keywords" htmlFor={`s-k${g.id}`}>{t("What people type")}</Name>
+                    <textarea id={`s-k${g.id}`} rows={10} value={g.keywords} onChange={(e) => edit(g.id, { keywords: e.target.value })} className={input} />
+                    <LineCheck value={g.keywords} max={LIMITS.keywords} chars={LIMITS.keywordChars} />
+                  </div>
+                  <div>
+                    <Name help="headlines" htmlFor={`s-h${g.id}`}>{t("Headlines")}</Name>
+                    <textarea id={`s-h${g.id}`} rows={10} value={g.headlines} onChange={(e) => edit(g.id, { headlines: e.target.value })} className={input} />
+                    <LineCheck value={g.headlines} max={LIMITS.headlines} chars={LIMITS.headlineChars} />
+                  </div>
+                  <div>
+                    <Name help="descriptions" htmlFor={`s-d${g.id}`}>{t("Descriptions")}</Name>
+                    <textarea id={`s-d${g.id}`} rows={6} value={g.descriptions} onChange={(e) => edit(g.id, { descriptions: e.target.value })} className={input} />
+                    <LineCheck value={g.descriptions} max={LIMITS.descriptions} chars={LIMITS.descriptionChars} />
+                  </div>
+                  <Preview link={link} group={g} callouts={rows(callouts)} phone={phone} />
+                </div>
+              </section>
+            ))}
+            {groups.length < LIMITS.groups && (
+              <button
+                type="button"
+                onClick={() => setGroups([...groups, { id: Math.max(...groups.map((g) => g.id)) + 1, name: "", about: "", keywords: "", headlines: company.length <= LIMITS.headlineChars ? company : "", descriptions: "" }])}
+                className="text-sm font-medium text-brand-700 hover:underline"
+              >
+                {t("+ one more group (another service)")}
+              </button>
+            )}
+            <fieldset>
+              <legend><Name help="match">{t("How close a search must be")}</Name></legend>
+              <div className="mt-1 flex flex-wrap gap-4 text-sm">
+                <label className="flex items-center gap-1.5"><input type="radio" name="s-match" checked={match === "PHRASE"} onChange={() => setMatch("PHRASE")} /> {t("Same meaning (recommended)")}</label>
+                <label className="flex items-center gap-1.5"><input type="radio" name="s-match" checked={match === "EXACT"} onChange={() => setMatch("EXACT")} /> {t("Only these phrases")}</label>
+              </div>
+            </fieldset>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div>
+                <Name help="negatives" htmlFor="s-neg">{t("Stop words: do not show the ad")}</Name>
+                <textarea id="s-neg" rows={8} value={negatives} onChange={(e) => setNegatives(e.target.value)} className={input} />
+                <LineCheck value={negatives} max={LIMITS.negatives} chars={LIMITS.keywordChars} />
+              </div>
+              <div>
+                <Name help="callouts" htmlFor="s-call" note={t("(optional)")}>{t("Short advantages")}</Name>
+                <textarea id="s-call" rows={8} value={callouts} onChange={(e) => setCallouts(e.target.value)} className={input} />
+                <LineCheck value={callouts} max={LIMITS.callouts} chars={LIMITS.calloutChars} />
+              </div>
+            </div>
+            {error("create")}
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={create} disabled={creating || drafting} aria-busy={creating} className={primary} data-testid="search-create">
+                {creating ? t("Saving…") : t("Create the ad, switched off")}
+              </button>
+              <span className="text-sm text-gray-600">{t("Nothing is spent until you press Switch on. Google takes the money from the card in your ad account.")}</span>
+            </div>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}

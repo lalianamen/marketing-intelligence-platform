@@ -42,6 +42,15 @@ export const SCREENS = {
     how: [tk("Upload a photo or a video."), tk("Connect your pages on the “Connectors” tab."), tk("Press “Place” on a file, tick where to post it and, if you want, set an ad budget.")],
     cost: tk("Storing and posting are free. You pay only for ads, straight from the card in your ad account."),
   },
+  search_ads: {
+    what: tk("Contextual ads: a person types “ac repair near me” into Google and sees your ad above the usual results. These people are already looking, so they are closer to a purchase than those who see ads in a feed."),
+    how: [
+      tk("Fill in the page, the place and the daily budget."),
+      tk("Press “Suggest words and texts”: the assistant writes the words, stop words and ad texts. You check and change them."),
+      tk("Create the ad. It appears on Google switched off, and starts only when you press Switch on."),
+    ],
+    cost: tk("You pay Google for clicks and calls from the ad, from the card in your ad account. The platform charges nothing."),
+  },
   studio_channels: {
     what: tk("Your pages and ad accounts: where files are posted and where ads run."),
     how: [tk("Connect only the networks you use. One is enough to start."), tk("Sign in on the network's own page and tick what the platform may use. You can disconnect at any time.")],

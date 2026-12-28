@@ -6,6 +6,7 @@ import { loadConfigWithKeys } from "../platformKeys";
 import { redact } from "../crypto";
 import type { CampaignGoal } from "../../lib/studio/platforms";
 import { adOptionsFromStored } from "../../lib/studio/adOptions";
+import type { SearchPlan } from "../../lib/studio/searchAds";
 import { siteHost, tagCaption, tagUrl } from "../../lib/studio/fileResults";
 import { PLATFORMS } from "../../lib/studio/platforms";
 import { cleanOptions } from "../../lib/studio/postOptions";
@@ -163,6 +164,7 @@ interface CampaignRow {
   targeting: Partial<Targeting> | null;
   budget_type: BudgetType;
   options: Record<string, unknown> | null;
+  search: SearchPlan | null;
   state: Record<string, unknown>;
   attempts: number;
 }
@@ -175,7 +177,7 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
          where status = 'creating' and next_attempt_at <= now() and (lease_until is null or lease_until < now())
          order by next_attempt_at limit 1 for update skip locked)
       returning c.id, c.company_id, c.account_id, c.name, c.goal, c.media_ids, c.logo_media_id, c.headline, c.primary_text, c.link_url, c.phone,
-                c.daily_budget, c.currency, c.start_at, c.end_at, c.area, c.targeting, c.budget_type, c.options, c.state, c.attempts`,
+                c.daily_budget, c.currency, c.start_at, c.end_at, c.area, c.targeting, c.budget_type, c.options, c.search, c.state, c.attempts`,
   );
   const c = claimed.rows[0];
   if (!c) return false;
@@ -195,7 +197,8 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
     const account = await usableAccount(db, cfg, c.company_id, c.account_id);
     // The ad's tag in its link: by it a visit or a sale finds this ad and its file.
     const src = await hasAppDatabase(db, c.company_id);
-    const opensSite = c.goal !== "calls" && c.goal !== "messages";
+    // A search ad opens the website even when its goal is calls: the phone is a button next to it.
+    const opensSite = Boolean(c.search) || (c.goal !== "calls" && c.goal !== "messages");
     const tagged = c.link_url && opensSite ? tagUrl(c.link_url, account.platform, c.id, { paid: true, src }) : null;
     const res = await campaignStep(cfg, {
       account,
@@ -217,6 +220,7 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
         targeting: targetingFromStored(c.area, c.targeting && Object.keys(c.targeting).length ? c.targeting : null),
         budgetType: c.budget_type === "total" ? "total" : "daily",
         options: adOptionsFromStored(c.options),
+        search: c.search,
       },
       media,
       logo,

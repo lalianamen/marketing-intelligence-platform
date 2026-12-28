@@ -5,6 +5,7 @@ import { buildMetaCampaign, publishFacebookPage, publishInstagram, switchMetaCam
 import { publishTikTok } from "./tiktok";
 import { buildTikTokCampaign, switchTikTokCampaign } from "./tiktokAds";
 import { buildGoogleCampaign, publishYouTube, switchGoogleCampaign, type GoogleAdsCfg } from "./google";
+import { buildSearchCampaign } from "./googleSearch";
 import { publishGoogleBusiness } from "./googleBusiness";
 import type { CampaignJob, CampaignSwitch, PublishJob, StepResult } from "./types";
 
@@ -47,7 +48,7 @@ export function campaignStep(cfg: ServerConfig, job: CampaignJob): Promise<StepR
     case "tiktok_ads":
       return buildTikTokCampaign(job);
     case "google_ads":
-      return buildGoogleCampaign(googleAdsCfg(cfg), job);
+      return job.campaign.search ? buildSearchCampaign(googleAdsCfg(cfg), job) : buildGoogleCampaign(googleAdsCfg(cfg), job);
     default:
       throw new StudioError("invalid", "this account is for posts, not for ads");
   }

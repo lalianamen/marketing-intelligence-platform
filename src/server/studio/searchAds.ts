@@ -1,0 +1,130 @@
+import "server-only";
+import { LOCALES, type Locale } from "@/lib/i18n";
+import { zonedTimeToUtc } from "@/lib/dates";
+import type { ProviderId } from "@/lib/assistant/providers";
+import { AREAS } from "@/lib/studio/platforms";
+import type { Targeting } from "@/lib/studio/targeting";
+import { parseSearchDraft, searchPrompt, simpleDraft, type DraftFacts, type SearchDraft, type SearchGoal, type SearchLanguage, type SearchPlan } from "@/lib/studio/searchAds";
+import type { Queryable } from "../db";
+import { askAi } from "../listingAi";
+import { loadConfig } from "../config";
+import { loadConfigWithKeys } from "../platformKeys";
+import { getResourceForCompany, toDatasetRef } from "../registry/registry";
+import { getWarehouse } from "../warehouse";
+import { usableAccount } from "./accounts";
+import type { CampaignItem } from "./data";
+import { searchStats, type SearchStats } from "./googleSearch";
+import { PlaceError, type PlaceContext } from "./place";
+import { googleAdsCfg } from "./platformCalls";
+import { readSitePage } from "./siteText";
+import type { StudioAccountRow } from "./accounts";
+
+// Google Search ads: the draft (the page + searches from Search Console + the person's own AI) and
+// saving a checked plan as a campaign. Building on Google is the same background work as other ads.
+
+/** Searches in which the site was already seen (Search Console, last 90 days), most seen first. */
+export async function knownQueries(db: Queryable, companyId: string, limit = 40): Promise<string[]> {
+  const resource = await getResourceForCompany(db, companyId);
+  if (!resource || resource.status !== "ready") return [];
+  const runs = (
+    await db.query<{ id: string }>(
+      `select r.id from public.sync_runs r join public.company_connections c on c.id = r.connection_id
+        where c.company_id = $1 and c.provider_id = 'google_search_console' and c.status <> 'disconnected'`,
+      [companyId],
+    )
+  ).rows.map((r) => r.id);
+  if (runs.length === 0) return [];
+  const day = (ago: number) => new Date(Date.now() - ago * 86400_000).toISOString().slice(0, 10);
+  const wh = await getWarehouse(resource.provider, loadConfig());
+  const rows = await wh.rawGroupSums(toDatasetRef(resource), { syncRunIds: runs, source: "google_search_console", range: { from: day(90), to: day(0) }, dims: ["query"], sums: ["impressions"], limit: 2000 });
+  return rows
+    .filter((r) => r.keys[0]?.trim())
+    .sort((a, b) => (b.values[0] ?? 0) - (a.values[0] ?? 0))
+    .slice(0, limit)
+    .map((r) => r.keys[0]!.slice(0, 100));
+}
+
+const soon = <T>(p: Promise<T>, ms: number, instead: T): Promise<T> =>
+  Promise.race([p.catch(() => instead), new Promise<T>((r) => setTimeout(() => r(instead), ms))]);
+
+export interface DraftInput {
+  link: string;
+  what: string;
+  targeting: Targeting;
+  goal: SearchGoal;
+  language: SearchLanguage;
+  locale: Locale;
+  /** null: no AI connected, a plain draft from the typed services. */
+  provider: ProviderId | null;
+}
+
+export type DraftResult = { ok: true; draft: SearchDraft; pageRead: boolean; phone: string | null } | { ok: false; error: string };
+
+export async function draftSearchAd(db: Queryable, encKey: string, who: { userId: string; company: { id: string; name: string } }, x: DraftInput): Promise<DraftResult> {
+  const [page, queries] = await Promise.all([readSitePage(x.link), soon(knownQueries(db, who.company.id), 12_000, [])]);
+  if (!page && !x.what) return { ok: false, error: "The page did not open. Check the address, or write what you want to advertise." };
+  const t = x.targeting;
+  const facts: DraftFacts = {
+    company: who.company.name,
+    site: x.link,
+    what: x.what,
+    place: t.area === "custom" ? t.places.slice(0, 5).map((p) => p.q).join("; ") : t.area === "la_radius" || t.area === "los_angeles" ? "Los Angeles, CA" : AREAS[t.area].label,
+    // A typed "Glendale, CA" is a city; a state, ZIP code or country is not a word people add to a search.
+    local: t.area === "la_radius" || t.area === "los_angeles" || (t.area === "custom" && t.places.some((p) => /^[^,\d]+,/.test(p.q))),
+    goal: x.goal,
+    language: x.language,
+    explainIn: x.locale === "ru" ? "Russian" : (LOCALES.find((l) => l.code === x.locale)?.label ?? "English"),
+    page,
+    queries,
+  };
+  if (!x.provider) {
+    if (!x.what) return { ok: false, error: "Write what you want to advertise: without AI the words are made from it." };
+    const draft = simpleDraft(facts);
+    return draft ? { ok: true, draft, pageRead: Boolean(page), phone: page?.phone ?? null } : { ok: false, error: "Write the service shorter, for example: AC repair." };
+  }
+  const r = await askAi(db, encKey, who.userId, x.provider, searchPrompt(facts));
+  if (!r.ok) return { ok: false, error: r.message };
+  const draft = parseSearchDraft(r.text);
+  return draft ? { ok: true, draft, pageRead: Boolean(page), phone: page?.phone ?? null } : { ok: false, error: "The AI did not answer in the expected form. Please try again." };
+}
+
+export interface SearchCampaignInput {
+  account: StudioAccountRow;
+  goal: SearchGoal;
+  link: string;
+  phone: string | null;
+  budget: number;
+  /** YYYY-MM-DD or "". */
+  end: string;
+  targeting: Targeting;
+  plan: SearchPlan;
+}
+
+/** Saves a checked plan; the background work then builds it on Google, switched off. */
+export async function insertSearchCampaign(db: Queryable, ctx: PlaceContext, x: SearchCampaignInput): Promise<void> {
+  const rl = await db.query<{ ok: boolean }>("select private.rate_limit_hit($1, 50, 86400) as ok", [`studio-campaign:${ctx.company.id}`]);
+  if (!rl.rows[0]?.ok) throw new PlaceError("Too many new campaigns today for this company.");
+  const start = new Date(Date.now() + 60_000);
+  let end: Date | null = null;
+  if (x.end) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.end)) throw new PlaceError("The end date does not look right.");
+    end = zonedTimeToUtc(x.end, "23:59", ctx.company.timezone);
+    if (end.getTime() <= start.getTime() + 3600_000) throw new PlaceError("The end date must be after the start date.");
+  }
+  const currency = typeof x.account.details.currency === "string" ? x.account.details.currency : null;
+  const t = x.targeting;
+  await db.query(
+    `insert into public.studio_campaigns (workspace_id, company_id, account_id, name, goal, media_ids, link_url, phone, daily_budget, currency, start_at, end_at, area, targeting, search, created_by)
+     values ($1, $2, $3, $4, $5, '{}', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+    [
+      ctx.company.workspace_id, ctx.company.id, x.account.id, `Search · ${x.plan.groups.map((g) => g.name).join(", ")}`.slice(0, 120), x.goal, x.link, x.phone, x.budget, currency,
+      start.toISOString(), end?.toISOString() ?? null, JSON.stringify({ id: t.area, radius_miles: t.radiusMiles }), JSON.stringify(t), JSON.stringify(x.plan), ctx.userId,
+    ],
+  );
+}
+
+export async function searchCampaignStats(db: Queryable, companyId: string, c: Pick<CampaignItem, "account_id" | "search_ref">): Promise<SearchStats> {
+  const cfg = await loadConfigWithKeys();
+  const account = await usableAccount(db, cfg, companyId, c.account_id);
+  return searchStats(fetch, googleAdsCfg(cfg), account, c.search_ref!);
+}

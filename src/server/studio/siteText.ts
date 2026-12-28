@@ -1,0 +1,80 @@
+import type { SitePage } from "../../lib/studio/searchAds";
+import { assertPublicHost, normalizeSiteUrl } from "../net/publicUrl";
+import type { FetchLike } from "./http";
+
+// Reads the page an ad will open, so the assistant writes about what is really there.
+// Only public https sites; every redirect is checked the same way.
+
+const MAX_BYTES = 1_500_000;
+const TEXT_CHARS = 6000;
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", mdash: "—", ndash: "–", rsquo: "'", lsquo: "'", copy: "©" };
+const decode = (s: string) =>
+  s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] !== "#") return ENTITIES[e.toLowerCase()] ?? " ";
+    const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+    return n > 31 && n < 0x110000 ? String.fromCodePoint(n) : " ";
+  });
+const plain = (html: string) => decode(html.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+
+export function parsePage(html: string): SitePage {
+  const body = html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|noscript|svg|template|iframe)\b[\s\S]*?<\/\1\s*>/gi, " ");
+  const meta = (name: string) => {
+    for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
+      if (!new RegExp(`(?:name|property)\\s*=\\s*["']${name}["']`, "i").test(tag)) continue;
+      const c = /content\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+      if (c) return decode(c[1] ?? c[2] ?? "").replace(/\s+/g, " ").trim();
+    }
+    return "";
+  };
+  const tel = /href\s*=\s*["']tel:([^"']+)["']/i.exec(html)?.[1] ?? "";
+  const phone = decodeURIComponent(tel.replace(/%(?![0-9a-f]{2})/gi, "")).replace(/[^\d+]/g, "");
+  return {
+    title: plain(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "").slice(0, 200),
+    description: (meta("description") || meta("og:description")).slice(0, 400),
+    headings: [...body.matchAll(/<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/gi)].map((m) => plain(m[1]!)).filter(Boolean).slice(0, 25).map((h) => h.slice(0, 150)),
+    text: plain(/<body\b[^>]*>([\s\S]*)/i.exec(body)?.[1] ?? body).slice(0, TEXT_CHARS),
+    phone: /^\+?\d{10,15}$/.test(phone) ? phone : null,
+  };
+}
+
+async function readLimited(res: Response): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  while (size < MAX_BYTES) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    size += value.length;
+  }
+  await reader.cancel().catch(() => undefined);
+  return new TextDecoder().decode(Buffer.concat(parts));
+}
+
+/** null: the page did not open or has nothing to read. */
+export async function readSitePage(address: string, opts: { fetch?: FetchLike; check?: (url: string) => Promise<void> } = {}): Promise<SitePage | null> {
+  const f = opts.fetch ?? fetch;
+  const check = opts.check ?? ((u: string) => assertPublicHost(u));
+  const signal = AbortSignal.timeout(10_000);
+  let url = address;
+  try {
+    for (let hop = 0; hop < 4; hop++) {
+      if (!normalizeSiteUrl(url)) return null;
+      await check(url);
+      const res = await f(url, { redirect: "manual", signal, headers: { accept: "text/html", "user-agent": "Mozilla/5.0 (compatible; MarketingIntelligence/1.0)" } });
+      const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (next) {
+        url = new URL(next, url).toString().replace(/^http:/, "https:");
+        continue;
+      }
+      if (!res.ok || !/html/i.test(res.headers.get("content-type") ?? "")) return null;
+      const page = parsePage(await readLimited(res));
+      return page.title || page.text ? page : null;
+    }
+  } catch {
+    // Not reachable, too slow or not public: the draft goes on without the page.
+  }
+  return null;
+}
