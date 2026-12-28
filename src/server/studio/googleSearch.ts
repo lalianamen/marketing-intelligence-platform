@@ -3,7 +3,7 @@ import type { SearchPlan } from "../../lib/studio/searchAds";
 import { excludedPeople, fineOf } from "../../lib/studio/searchFine";
 import { AREAS } from "../../lib/studio/platforms";
 import { googleSchedule } from "../../lib/studio/targeting";
-import { adsHeaders, adsIds, adsSearch, checkAdsAccount, googlePlace, googleStudioError, googleTargetIds, micros, type GoogleAdsCfg, type GoogleDates, type GoogleTargetIds } from "./google";
+import { adsHeaders, adsIds, adsSearch, checkAdsAccount, googlePlaceIds, googlePlaces, googleStudioError, googleTargetIds, micros, type GoogleAdsCfg, type GoogleDates, type GoogleTargetIds } from "./google";
 import { requestJson, StudioError, type FetchLike } from "./http";
 import type { CampaignJob, StepResult } from "./types";
 
@@ -107,12 +107,11 @@ export async function buildSearchCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
   const { cid, login } = adsIds(job.account.external_id);
   const dates = await checkAdsAccount(f, cfg, job, cid, login);
   const ids = await googleTargetIds(f, cfg, job.account.token, cid, { ...c.targeting, languages: [] }, login);
-  const exclude: string[] = [];
-  for (const q of fineOf(plan).exclude) exclude.push(await googlePlace(f, cfg, job.account.token, cid, q, login));
+  const exclude = await googlePlaceIds(f, cfg, job.account.token, cid, fineOf(plan).exclude, login);
   const r = await requestJson(
     f,
     `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${cid}/googleAds:mutate`,
-    { method: "POST", headers: adsHeaders(cfg, job.account.token, cid, login), json: { mutateOperations: searchOperations(job, plan, { ...ids, exclude: [...new Set(exclude)] }, dates) } },
+    { method: "POST", headers: adsHeaders(cfg, job.account.token, cid, login), json: { mutateOperations: searchOperations(job, plan, { ...ids, exclude }, dates) } },
     googleStudioError,
   );
   const results = (r.mutateOperationResponses as Record<string, { resourceName?: string }>[] | undefined) ?? [];
@@ -158,4 +157,23 @@ export async function searchStats(f: FetchLike, cfg: GoogleAdsCfg, account: { ex
   const policy = ads.map((a) => a.adGroupAd?.policySummary as { approvalStatus?: string; reviewStatus?: string } | undefined);
   const review = policy.some((p) => p?.approvalStatus === "DISAPPROVED") ? "rejected" : policy.some((p) => p?.reviewStatus === "REVIEW_IN_PROGRESS") ? "in_review" : "ok";
   return { impressions: n("impressions"), clicks: n("clicks"), spend: n("costMicros") / 1_000_000, conversions: n("conversions"), review };
+}
+
+/** What Google will make of the typed places, before anything is built. */
+export interface PlacesCheck {
+  /** Cities that become a circle of the chosen radius. */
+  cities: string[];
+  /** Whole places by Google's own name: a state, a ZIP code, a city we have no centre for. */
+  whole: { q: string; name: string }[];
+  /** Not known to Google. */
+  missing: string[];
+}
+
+export async function checkPlaces(f: FetchLike, cfg: GoogleAdsCfg, account: { external_id: string; token: string }, typed: string[], circles = true): Promise<PlacesCheck> {
+  const { cid, login } = adsIds(account.external_id);
+  const { usCityPoint } = await import("../geo/places");
+  const cities = circles ? typed.filter((q) => usCityPoint(q)) : [];
+  const rest = typed.filter((q) => !cities.includes(q));
+  const known = rest.length ? await googlePlaces(f, cfg, account.token, cid, rest, login) : new Map<string, { name: string }>();
+  return { cities, whole: rest.flatMap((q) => (known.has(q) ? [{ q, name: known.get(q)!.name }] : [])), missing: rest.filter((q) => !known.has(q)) };
 }

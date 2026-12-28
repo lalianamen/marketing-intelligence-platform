@@ -14,7 +14,7 @@ import { getResourceForCompany, toDatasetRef } from "../registry/registry";
 import { getWarehouse } from "../warehouse";
 import { usableAccount } from "./accounts";
 import type { CampaignItem } from "./data";
-import { ownClickPrice, searchStats, type SearchStats } from "./googleSearch";
+import { checkPlaces, type PlacesCheck, ownClickPrice, searchStats, type SearchStats } from "./googleSearch";
 import { PlaceError, type PlaceContext } from "./place";
 import { googleAdsCfg } from "./platformCalls";
 import { readSitePage } from "./siteText";
@@ -69,9 +69,10 @@ export async function draftSearchAd(db: Queryable, encKey: string, who: { userId
     company: who.company.name,
     site: x.link,
     what: x.what,
-    place: t.area === "custom" ? t.places.slice(0, 5).map((p) => p.q).join("; ") : t.area === "la_radius" || t.area === "los_angeles" ? "Los Angeles, CA" : AREAS[t.area].label,
+    place: t.area === "custom" ? t.places.slice(0, 5).map((p) => p.q).join("; ") + (t.places.length > 5 ? ` and ${t.places.length - 5} more places` : "") : t.area === "la_radius" || t.area === "los_angeles" ? "Los Angeles, CA" : AREAS[t.area].label,
     // A typed "Glendale, CA" is a city; a state, ZIP code or country is not a word people add to a search.
-    local: t.area === "la_radius" || t.area === "los_angeles" || (t.area === "custom" && t.places.some((p) => /^[^,\d]+,/.test(p.q))),
+    // With many cities the words would name only the first ones, so they name none.
+    local: t.area === "la_radius" || t.area === "los_angeles" || (t.area === "custom" && t.places.length <= 3 && t.places.some((p) => /^[^,\d]+,/.test(p.q))),
     goal: x.goal,
     language: x.language,
     explainIn: x.locale === "ru" ? "Russian" : (LOCALES.find((l) => l.code === x.locale)?.label ?? "English"),
@@ -133,4 +134,9 @@ export async function searchCampaignStats(db: Queryable, companyId: string, c: P
 export async function accountClickPrice(db: Queryable, companyId: string, accountId: string): Promise<OwnPrice | null> {
   const cfg = await loadConfigWithKeys();
   return ownClickPrice(fetch, googleAdsCfg(cfg), await usableAccount(db, cfg, companyId, accountId));
+}
+
+export async function checkTypedPlaces(db: Queryable, companyId: string, accountId: string, typed: string[], circles = true): Promise<PlacesCheck> {
+  const cfg = await loadConfigWithKeys();
+  return checkPlaces(fetch, googleAdsCfg(cfg), await usableAccount(db, cfg, companyId, accountId), typed, circles);
 }

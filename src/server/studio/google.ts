@@ -432,24 +432,52 @@ export async function searchGoogleInterests(f: FetchLike, cfg: GoogleAdsCfg, acc
     .map((u) => ({ id: String(u.userInterestId), name: String(u.name ?? ""), path: u.taxonomyType === "IN_MARKET" ? tk("looking to buy now") : tk("keen on the topic") }));
 }
 
-/** One typed place ("Nevada", "90028", "Fresno, CA") as Google's own geoTargetConstants/… name. */
-export async function googlePlace(f: FetchLike, cfg: GoogleAdsCfg, token: string, cid: string, q: string, login?: string | null): Promise<string> {
-  const r = await requestJson(
-    f,
-    `https://googleads.googleapis.com/${cfg.apiVersion}/geoTargetConstants:suggest`,
-    { method: "POST", headers: adsHeaders(cfg, token, cid, login), json: { locale: "en", ...(/^\d{5}$/.test(q) ? { countryCode: "US" } : {}), locationNames: { names: [q] } } },
-    googleStudioError,
-  );
-  const hit = ((r.geoTargetConstantSuggestions as { geoTargetConstant?: { resourceName?: string; status?: string } }[] | undefined) ?? [])
-    .map((x) => x.geoTargetConstant)
-    .find((g) => g?.resourceName && (g.status ?? "ENABLED") === "ENABLED")?.resourceName;
-  if (!hit) throw new StudioError("invalid", `google ads did not find the place "${q}"`);
-  return hit;
+export interface GooglePlace {
+  /** Google's own geoTargetConstants/… name. */
+  id: string;
+  /** How Google names it: "Nevada, United States". */
+  name: string;
+}
+
+/** Typed places ("Nevada", "90028", "Fresno, CA") as Google knows them. A place Google does not know is not in the answer. */
+export async function googlePlaces(f: FetchLike, cfg: GoogleAdsCfg, token: string, cid: string, typed: string[], login?: string | null): Promise<Map<string, GooglePlace>> {
+  const out = new Map<string, GooglePlace>();
+  const isZip = (q: string) => /^\d{5}$/.test(q);
+  const all = [...new Set(typed)];
+  for (const [list, country] of [[all.filter(isZip), "US"], [all.filter((q) => !isZip(q)), null]] as const) {
+    // Google takes at most 25 names in one request.
+    for (let i = 0; i < list.length; i += 25) {
+      const names = list.slice(i, i + 25);
+      const r = await requestJson(
+        f,
+        `https://googleads.googleapis.com/${cfg.apiVersion}/geoTargetConstants:suggest`,
+        { method: "POST", headers: adsHeaders(cfg, token, cid, login), json: { locale: "en", ...(country ? { countryCode: country } : {}), locationNames: { names } } },
+        googleStudioError,
+      );
+      const hits = (r.geoTargetConstantSuggestions as { searchTerm?: string; geoTargetConstant?: { resourceName?: string; status?: string; canonicalName?: string } }[] | undefined) ?? [];
+      for (const q of names) {
+        const hit = hits.find(
+          (h) => (names.length === 1 || h.searchTerm?.trim().toLowerCase() === q.toLowerCase()) && h.geoTargetConstant?.resourceName && (h.geoTargetConstant.status ?? "ENABLED") === "ENABLED",
+        )?.geoTargetConstant;
+        if (hit) out.set(q, { id: hit.resourceName!, name: (hit.canonicalName ?? q).split(",").join(", ") });
+      }
+    }
+  }
+  return out;
+}
+
+/** The same, for building an ad: every place must be known. */
+export async function googlePlaceIds(f: FetchLike, cfg: GoogleAdsCfg, token: string, cid: string, typed: string[], login?: string | null): Promise<string[]> {
+  if (typed.length === 0) return [];
+  const known = await googlePlaces(f, cfg, token, cid, typed, login);
+  const missing = typed.find((q) => !known.has(q));
+  if (missing) throw new StudioError("invalid", `google ads did not find the place "${missing}"`);
+  return [...new Set(typed.map((q) => known.get(q)!.id))];
 }
 
 /** Looks up typed places (Google's own place suggestions) and language constants. */
 export async function googleTargetIds(f: FetchLike, cfg: GoogleAdsCfg, token: string, cid: string, t: Targeting, login?: string | null): Promise<GoogleTargetIds> {
-  const places: string[] = [];
+  const names: string[] = [];
   const circles: GoogleCircle[] = [];
   if (t.area === "la_radius") circles.push({ lat: AREAS.la_radius.meta.lat, lng: AREAS.la_radius.meta.lng, miles: t.radiusMiles });
   if (t.area === "custom") {
@@ -460,9 +488,10 @@ export async function googleTargetIds(f: FetchLike, cfg: GoogleAdsCfg, token: st
         circles.push({ ...city, miles: t.radiusMiles });
         continue;
       }
-      places.push(await googlePlace(f, cfg, token, cid, p.q, login));
+      names.push(p.q);
     }
   }
+  const places = await googlePlaceIds(f, cfg, token, cid, names, login);
   const languages: string[] = [];
   const codes = t.languages.map((c) => LANGUAGES[c].google as string);
   if (codes.length) {
@@ -478,7 +507,7 @@ export async function googleTargetIds(f: FetchLike, cfg: GoogleAdsCfg, token: st
     );
     for (const row of (r.results as { languageConstant?: { resourceName?: string } }[] | undefined) ?? []) if (row.languageConstant?.resourceName) languages.push(row.languageConstant.resourceName);
   }
-  return { places: [...new Set(places)], circles, languages };
+  return { places, circles, languages };
 }
 
 export async function switchGoogleCampaign(cfg: GoogleAdsCfg, sw: CampaignSwitch): Promise<void> {

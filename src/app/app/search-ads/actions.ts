@@ -11,7 +11,8 @@ import { kickStudio } from "@/server/studio/data";
 import { adLink, adPhone, PlaceError } from "@/server/studio/place";
 import { StudioError } from "@/server/studio/http";
 import type { OwnPrice } from "@/lib/studio/clickPrice";
-import { accountClickPrice, draftSearchAd, insertSearchCampaign } from "@/server/studio/searchAds";
+import { accountClickPrice, checkTypedPlaces, draftSearchAd, insertSearchCampaign } from "@/server/studio/searchAds";
+import type { PlacesCheck } from "@/server/studio/googleSearch";
 import { isSearchGoal, isSearchLanguage, readPlan, type Problem, type SearchDraft } from "@/lib/studio/searchAds";
 import { parseTargeting, type Targeting } from "@/lib/studio/targeting";
 
@@ -106,6 +107,35 @@ export async function ownClickPriceAction(accountId: string): Promise<OwnPrice |
   }
 }
 
+/** Which of the typed places Google knows, shown under the list while the person types. null: nothing to say now. */
+export async function checkPlacesAction(accountId: string, w: WhereForm): Promise<{ ok: true; check: PlacesCheck } | Failed | null> {
+  const ctx = await getManageContext("studio");
+  const db = getPool();
+  const where = readWhere(w);
+  if (!where.ok) return no(where.error);
+  const account = (await listStudioAccounts(db, ctx.company.id)).find((a) => a.id === accountId && a.platform === "google_ads" && a.status === "connected");
+  if (!account) return null;
+  const rl = await db.query<{ ok: boolean }>("select private.rate_limit_hit($1, 120, 3600) as ok", [`search-places:${ctx.userId}`]);
+  if (!rl.rows[0]?.ok) return null;
+  try {
+    return { ok: true, check: await checkTypedPlaces(db, ctx.company.id, account.id, where.value.places.map((p) => p.q)) };
+  } catch (err) {
+    if (err instanceof StudioError) return null;
+    throw err;
+  }
+}
+
+/** Typed places Google does not know. Google not answering is no reason to stop: the build looks them up again. */
+async function unknownPlaces(db: ReturnType<typeof getPool>, companyId: string, accountId: string, where: string[], exclude: string[]): Promise<string[]> {
+  try {
+    const [a, b] = await Promise.all([where.length ? checkTypedPlaces(db, companyId, accountId, where) : null, exclude.length ? checkTypedPlaces(db, companyId, accountId, exclude, false) : null]);
+    return [...(a?.missing ?? []), ...(b?.missing ?? [])];
+  } catch (err) {
+    if (err instanceof StudioError) return [];
+    throw err;
+  }
+}
+
 export async function createSearchAdAction(x: CreateRequest): Promise<Failed> {
   const ctx = await getManageContext("studio");
   const db = getPool();
@@ -128,6 +158,8 @@ export async function createSearchAdAction(x: CreateRequest): Promise<Failed> {
   if (plan.value.maxClick && x.goal === "conversions") plan.value.maxClick = null;
   if (plan.value.fine && x.goal !== "conversions") plan.value.fine.resultPrice = null;
   if (plan.value.maxClick && plan.value.maxClick > budget) return no("The price limit is higher than the budget for one day. Raise the budget or lower the limit.");
+  const unknown = await unknownPlaces(db, ctx.company.id, account.id, where.value.places.map((p) => p.q), plan.value.fine?.exclude ?? []);
+  if (unknown.length) return { ok: false, problem: { text: "Google does not know these places: {list}. Correct or remove them.", vars: { list: unknown.join("; ") } } };
   try {
     await insertSearchCampaign(db, { company: ctx.company, userId: ctx.userId }, { account, goal: x.goal, link: link.link, phone, budget, end: String(x.end ?? ""), targeting: where.value, plan: plan.value });
   } catch (err) {

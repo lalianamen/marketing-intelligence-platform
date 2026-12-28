@@ -12,6 +12,7 @@ import { LIMITS, SEARCH_GOALS, SEARCH_LANGUAGES, searchOutcome, type MatchType, 
 import { WEEKDAYS } from "@/lib/studio/targeting";
 import { DEFAULT_FINE, readFine } from "@/lib/studio/searchFine";
 import type { OwnPrice, TradeId } from "@/lib/studio/clickPrice";
+import { PlacesFound } from "./PlacesFound";
 import { ClickPrice } from "./ClickPrice";
 import { MoneyInput } from "./MoneyInput";
 import { PaymentCheck } from "./PaymentCheck";
@@ -214,6 +215,7 @@ export function SearchAdBuilder({
                 <>
                   <textarea aria-label={t("Places, one per line")} rows={3} maxLength={4000} value={where.places} onChange={(e) => set({ places: e.target.value })} placeholder={"Glendale, CA\n90028\nNevada"} className={input} />
                   <span className="mt-1 block text-xs text-gray-500">{t("One per line. Write a city with its state: “Glendale, CA”.")}</span>
+                  <PlacesFound account={account} where={where} />
                 </>
               )}
               {(where.area === "custom" || where.area === "la_radius") && (

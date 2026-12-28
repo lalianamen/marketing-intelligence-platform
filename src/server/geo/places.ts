@@ -105,6 +105,13 @@ export function usCityPoint(typed: string): { lat: number; lng: number } | null 
   const m = /^([^,]+),\s*([A-Za-z .]+?)(?:,\s*(?:US|USA|United States))?$/.exec(typed.trim());
   if (!m) return null;
   const state = US_STATES[m[2]!.toUpperCase()] ?? Object.values(US_STATES).find((s) => s.toLowerCase() === m[2]!.toLowerCase());
-  const p = state ? placeOf("US", state, m[1]!) : null;
-  return p?.precision === "city" ? { lat: p.lat, lng: p.lng } : null;
+  if (!state) return null;
+  const city = m[1]!.trim();
+  // The list of cities has its own spelling: "New York City", "St. Louis" but "Saint Paul", "Fort Worth".
+  const spellings = [city, city.replace(/^(st\.?|saint) /i, "St. "), city.replace(/^st\.? /i, "Saint "), city.replace(/^ft\.? /i, "Fort "), ...(/^new york$/i.test(city) ? ["New York City"] : [])];
+  for (const name of spellings) {
+    const p = placeOf("US", state, name);
+    if (p?.precision === "city") return { lat: p.lat, lng: p.lng };
+  }
+  return null;
 }

@@ -6,6 +6,8 @@ import { DEFAULT_FINE, fineOf, readFine } from "@/lib/studio/searchFine";
 import { DEFAULT_TARGETING } from "@/lib/studio/targeting";
 import { adsErrorReasons } from "@/server/studio/google";
 import { buildSearchCampaign, ownClickPrice, searchOperations, searchStats } from "@/server/studio/googleSearch";
+import { checkPlaces } from "@/server/studio/googleSearch";
+import { usCityPoint } from "@/server/geo/places";
 import { parsePage, readSitePage } from "@/server/studio/siteText";
 import { adLink, adPhone } from "@/server/studio/place";
 import type { CampaignJob } from "@/server/studio/types";
@@ -253,5 +255,23 @@ describe("search ads: the price calculator", () => {
     const f = vi.fn().mockResolvedValue(json({ results: [{ metrics: { clicks: "10", costMicros: "30000000" } }, { metrics: { clicks: "30", costMicros: "50000000" } }] }));
     expect(await ownClickPrice(f, { apiVersion: "v26" }, { external_id: "1234567890", token: "t" })).toEqual({ clicks: 40, price: 2 });
     expect(await ownClickPrice(vi.fn().mockResolvedValue(json({})), { apiVersion: "v26" }, { external_id: "1234567890", token: "t" })).toBeNull();
+  });
+});
+
+describe("typed places", () => {
+  it("knows the big US cities however they are written", () => {
+    const typed = "New York, NY;Chicago, IL;Philadelphia, PA;Indianapolis, IN;Washington, DC;Nashville, TN;Oklahoma City, OK;Louisville, KY;Kansas City, MO;St. Louis, MO;Saint Louis, MO;St. Paul, MN;St Paul, MN;Ft. Worth, TX;St. Petersburg, FL;Boise, ID;Winston-Salem, NC;Honolulu, HI;Augusta, GA;Riverside, CA;Minneapolis, MN".split(";");
+    expect(typed.filter((q) => !usCityPoint(q))).toEqual([]);
+    expect(usCityPoint("Nowhereville, CA")).toBeNull();
+  });
+
+  it("asks Google once for the rest and names the ones it does not know", async () => {
+    const f = vi.fn().mockImplementation(async (_u: string, init: RequestInit) => {
+      const names: string[] = JSON.parse(String(init.body)).locationNames.names;
+      return json({ geoTargetConstantSuggestions: names.filter((n) => n !== "Nowhereville, CA").map((n) => ({ searchTerm: n, geoTargetConstant: { resourceName: "geoTargetConstants/1", status: "ENABLED", canonicalName: `${n},United States` } })) });
+    });
+    const r = await checkPlaces(f, { apiVersion: "v26" }, { external_id: "1234567890", token: "tok" }, ["Los Angeles, CA", "Nevada", "Nowhereville, CA", "90028"]);
+    expect(r).toEqual({ cities: ["Los Angeles, CA"], whole: [{ q: "Nevada", name: "Nevada, United States" }, { q: "90028", name: "90028, United States" }], missing: ["Nowhereville, CA"] });
+    expect(f).toHaveBeenCalledTimes(2);
   });
 });

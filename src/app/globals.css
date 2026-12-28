@@ -100,6 +100,7 @@ html.dark:not(:has(.landing)) {
   --color-brand-500: #4f8af0;
   --color-brand-600: #3b76e0;
   --color-brand-700: #8db5ff;
+  --color-brand-900: #c9dbff;
   --color-green-50: #10261b;
   --color-green-100: #153523;
   --color-green-200: #1f4d33;
@@ -109,6 +110,7 @@ html.dark:not(:has(.landing)) {
   --color-green-800: #9de6bb;
   --color-green-900: #c4f2d6;
   --color-red-50: #2c1517;
+  --color-red-100: #3d1b1e;
   --color-red-200: #5c2327;
   --color-red-300: #7a2c31;
   --color-red-600: #e5484d;
@@ -116,6 +118,7 @@ html.dark:not(:has(.landing)) {
   --color-red-800: #ffa9ac;
   --color-red-900: #ffd0d2;
   --color-amber-50: #2a2110;
+  --color-amber-100: #3a2d12;
   --color-amber-200: #5a4517;
   --color-amber-300: #7a5c1c;
   --color-amber-600: #d99a26;
@@ -127,6 +130,7 @@ html.dark:not(:has(.landing)) {
   --color-blue-100: #152b4a;
   --color-blue-200: #1d3a63;
   --color-blue-600: #3b82f6;
+  --color-blue-700: #6ea8fb;
   --color-blue-800: #9cc3ff;
   --color-blue-900: #c6dcff;
 
@@ -171,6 +175,7 @@ html.dark:not(:has(.landing)) {
   --color-brand-500: #4f8af0;
   --color-brand-600: #3b76e0;
   --color-brand-700: #8db5ff;
+  --color-brand-900: #c9dbff;
   --color-green-50: #10261b;
   --color-green-100: #153523;
   --color-green-200: #1f4d33;
@@ -180,6 +185,7 @@ html.dark:not(:has(.landing)) {
   --color-green-800: #9de6bb;
   --color-green-900: #c4f2d6;
   --color-red-50: #2c1517;
+  --color-red-100: #3d1b1e;
   --color-red-200: #5c2327;
   --color-red-300: #7a2c31;
   --color-red-600: #e5484d;
@@ -187,6 +193,7 @@ html.dark:not(:has(.landing)) {
   --color-red-800: #ffa9ac;
   --color-red-900: #ffd0d2;
   --color-amber-50: #2a2110;
+  --color-amber-100: #3a2d12;
   --color-amber-200: #5a4517;
   --color-amber-300: #7a5c1c;
   --color-amber-600: #d99a26;
@@ -198,6 +205,7 @@ html.dark:not(:has(.landing)) {
   --color-blue-100: #152b4a;
   --color-blue-200: #1d3a63;
   --color-blue-600: #3b82f6;
+  --color-blue-700: #6ea8fb;
   --color-blue-800: #9cc3ff;
   --color-blue-900: #c6dcff;
 
