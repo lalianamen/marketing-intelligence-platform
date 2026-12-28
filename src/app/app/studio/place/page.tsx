@@ -274,6 +274,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                     </p>
                   ))}
                   {googleAds.map(adAccount)}
+                  <p className="text-sm text-gray-600" data-testid="to-search-ads"><Rich text={t("This is an ad with your picture or video. Want people who search for you themselves? That needs no file: [Google Search ads](/app/search-ads).")} /></p>
                 </PlaceSection>
               </div>
             </Card>

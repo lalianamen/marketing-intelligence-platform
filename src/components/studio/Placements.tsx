@@ -6,6 +6,7 @@ import { AGE_MAX, targetingFromStored, type Targeting } from "@/lib/studio/targe
 import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { STATUS_LABEL, STATUS_TONE } from "@/components/studio/StudioTabs";
 import { SubmitButton } from "@/components/SubmitButton";
+import { SearchAdInfo } from "@/components/studio/SearchAdInfo";
 import { AdStats } from "@/components/studio/AdStats";
 import { PaymentCheck } from "@/components/studio/PaymentCheck";
 import { hasPaymentCheck } from "@/lib/studio/payment";
@@ -77,7 +78,7 @@ export async function Placements({ posts, campaigns, manage, tz, back, company }
         <li key={c.id} className="space-y-1 rounded-xl border border-gray-200 bg-white p-4 text-sm shadow-sm" data-testid="campaign-row">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-gray-900">
-              {t("Ad")} · {label(c.platform)}
+              {t("Ad")} · {c.search ? t("Google Search") : label(c.platform)}
             </span>
             <Badge tone={STATUS_TONE[c.status] ?? "gray"}>{t(STATUS_LABEL[c.status] ?? c.status)}</Badge>
             <span className="text-gray-500">{c.account_name}</span>
@@ -96,6 +97,7 @@ export async function Placements({ posts, campaigns, manage, tz, back, company }
               <AdStats company={company} c={c} />
             </Suspense>
           )}
+          {c.search && <SearchAdInfo company={company} c={c} />}
           <div className="flex flex-wrap items-center gap-3 pt-1">
             {c.url && (
               <a href={c.url} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline">

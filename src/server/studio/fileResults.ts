@@ -75,7 +75,7 @@ async function loadPlacements(db: Queryable, companyId: string): Promise<Placeme
      select c.id, true, a.id, a.name, a.platform, coalesce(c.currency, a.details->>'currency'), c.media_ids,
             coalesce(c.state->>'campaign_id', c.state->>'campaign'), coalesce((c.state->>'tracked')::boolean, false), c.created_at::date::text
        from public.studio_campaigns c join public.studio_accounts a on a.id = c.account_id
-      where c.company_id = $1 and c.status in ('paused', 'active', 'ended') and coalesce(c.state->>'campaign_id', c.state->>'campaign') is not null
+      where c.company_id = $1 and c.search is null and c.status in ('paused', 'active', 'ended') and coalesce(c.state->>'campaign_id', c.state->>'campaign') is not null
       order by since desc limit 1000`,
     [companyId],
   );

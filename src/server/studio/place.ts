@@ -156,6 +156,25 @@ export interface CampaignPlan {
   values: unknown[];
 }
 
+/** The typed page address as https, or null when empty. */
+export function adLink(typed: string): string | null {
+  const s = typed.trim();
+  if (!s) return null;
+  try {
+    const u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`);
+    if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error();
+    return u.toString().replace(/^http:/, "https:");
+  } catch {
+    return fail("The website address does not look right.");
+  }
+}
+
+/** The typed phone in international form (US when no country code), or null when empty. */
+export function adPhone(typed: string): string | null {
+  const raw = typed.replace(/[^\d+]/g, "");
+  return raw ? (raw.startsWith("+") ? raw : `+1${raw.replace(/^1/, "")}`) : null;
+}
+
 export async function checkCampaign(db: Queryable, ctx: PlaceContext, input: CampaignInput, all?: StudioAccountRow[]): Promise<CampaignPlan> {
   const account = (all ?? (await listStudioAccounts(db, ctx.company.id))).find((a) => a.id === input.accountId);
   if (!account || !(AD_PLATFORMS as readonly string[]).includes(account.platform)) fail("Choose the ad account.");
@@ -188,20 +207,9 @@ export async function checkCampaign(db: Queryable, ctx: PlaceContext, input: Cam
   const headline = input.headline.trim().slice(0, 200);
   const text = input.text.trim().slice(0, 2000);
   if (text.length > PLATFORMS[a.platform as StudioPlatform].maxCaption) fail(`${label}: the ad text is longer than ${PLATFORMS[a.platform as StudioPlatform].maxCaption} characters.`);
-  let link: string | null = input.link.trim() || null;
-  if (link && !/^https?:\/\//i.test(link)) link = `https://${link}`;
-  if (link) {
-    try {
-      const u = new URL(link);
-      if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error();
-      link = u.toString().replace(/^http:/, "https:");
-    } catch {
-      fail("The website address does not look right.");
-    }
-  }
+  const link = adLink(input.link);
   if (goal !== "calls" && goal !== "messages" && !link) fail("Add the website address the ad opens.");
-  const phoneRaw = input.phone.replace(/[^\d+]/g, "");
-  const phone = phoneRaw ? (phoneRaw.startsWith("+") ? phoneRaw : `+1${phoneRaw.replace(/^1/, "")}`) : null;
+  const phone = adPhone(input.phone);
   if (goal === "calls" && !(phone && /^\+[0-9]{8,15}$/.test(phone))) fail("Add the phone number people should call, e.g. +1 213 555 0100.");
   const budget = Number(input.budget.replace(",", "."));
   if (!(budget >= 1 && budget <= 100000)) fail(input.budgetType === "total" ? "Set the budget for the whole period (at least 1)." : "Set a daily budget (at least 1).");

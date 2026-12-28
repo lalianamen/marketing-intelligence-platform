@@ -1,6 +1,7 @@
 import type { CampaignGoal, MediaKind, StudioPlatform } from "../../lib/studio/platforms";
 import type { BudgetType, Targeting } from "../../lib/studio/targeting";
 import type { AdOptions } from "../../lib/studio/adOptions";
+import type { SearchPlan } from "../../lib/studio/searchAds";
 import type { PostOptions } from "../../lib/studio/postOptions";
 import type { FetchLike } from "./http";
 
@@ -73,6 +74,8 @@ export interface CampaignJob {
     budgetType: BudgetType;
     /** Settings only Meta has. */
     options?: AdOptions;
+    /** Google Search ads: words and texts instead of a file. */
+    search?: SearchPlan | null;
   };
   media: StudioMedia[];
   logo: StudioMedia | null;

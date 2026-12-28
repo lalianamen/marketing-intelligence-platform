@@ -25,8 +25,25 @@ export const YOUTUBE_SCOPES = [
 ];
 export const ADS_SCOPE = "https://www.googleapis.com/auth/adwords";
 
+/**
+ * Google Ads answers "Request contains an invalid argument" and keeps the real reason (which text or
+ * setting, which rule) in the details: up to three reasons in Google's own words, or "".
+ */
+export function adsErrorReasons(body: string): string {
+  try {
+    const j = JSON.parse(body) as { error?: { details?: { errors?: { message?: string; trigger?: { stringValue?: string }; details?: { policyFindingDetails?: { policyTopicEntries?: { topic?: string }[] } } }[] }[] } };
+    const all = (j.error?.details ?? []).flatMap((d) => d.errors ?? []).map((e) => {
+      const topics = (e.details?.policyFindingDetails?.policyTopicEntries ?? []).map((p) => p.topic).filter(Boolean).join(", ");
+      return `${e.message ?? ""}${e.trigger?.stringValue ? ` ("${e.trigger.stringValue.slice(0, 60)}")` : ""}${topics ? ` [${topics}]` : ""}`.trim();
+    });
+    return [...new Set(all.filter(Boolean))].slice(0, 3).join(" ");
+  } catch {
+    return "";
+  }
+}
+
 export function googleStudioError(status: number, body: string): StudioError {
-  const msg = `google: ${errorMessage(body) || `error ${status}`}`;
+  const msg = `google: ${adsErrorReasons(body) || errorMessage(body) || `error ${status}`}`;
   if (/quotaExceeded|uploadLimitExceeded|RESOURCE_EXHAUSTED|rateLimitExceeded/.test(body)) return new StudioError("rate", msg);
   if (/youtubeSignupRequired/.test(body)) return new StudioError("invalid", "google: this Google account has no YouTube channel yet; create one on youtube.com");
   if (/CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION|DEVELOPER_TOKEN_NOT_APPROVED|NOT_ADS_USER/.test(body)) return new StudioError("permission", msg);
@@ -135,7 +152,7 @@ export interface GoogleAdsCfg {
   loginCustomerId?: string;
 }
 
-function adsHeaders(cfg: GoogleAdsCfg, token: string, customer: string, login?: string | null): Record<string, string> {
+export function adsHeaders(cfg: GoogleAdsCfg, token: string, customer: string, login?: string | null): Record<string, string> {
   if (!/^v\d{1,3}$/.test(cfg.apiVersion)) throw new StudioError("not_configured", "google ads: invalid API version");
   return { ...bearer(token), ...(cfg.developerToken ? { "developer-token": cfg.developerToken } : {}), "login-customer-id": login || cfg.loginCustomerId || customer };
 }
@@ -183,7 +200,7 @@ export interface GoogleDates {
   end: string | null;
 }
 
-const micros = (money: number) => String(Math.round(money * 1_000_000));
+export const micros = (money: number) => String(Math.round(money * 1_000_000));
 
 /** The bid strategy behind each goal. A price limit becomes the target Google keeps the average near. */
 function bidding(goal: CampaignJob["campaign"]["goal"], price: number | null): Record<string, unknown> {
@@ -322,7 +339,7 @@ export function demandGenOperations(job: CampaignJob, files: { logo: string; ima
 
 type Row = Record<string, Record<string, unknown> | undefined>;
 
-async function adsSearch(f: FetchLike, cfg: GoogleAdsCfg, token: string, cid: string, login: string | null | undefined, query: string): Promise<Row[]> {
+export async function adsSearch(f: FetchLike, cfg: GoogleAdsCfg, token: string, cid: string, login: string | null | undefined, query: string): Promise<Row[]> {
   const r = await requestJson(
     f,
     `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${cid}/googleAds:search`,
@@ -341,15 +358,15 @@ export function googleDates(startAt: Date, endAt: Date | null, tz: string, now =
   return { start: start <= today ? null : start, end: endAt ? dayIn(endAt, tz) : null };
 }
 
-/** Says before building what Google would refuse: a budget under its minimum, or no counted actions. */
-async function checkAdsAccount(f: FetchLike, cfg: GoogleAdsCfg, job: CampaignJob, cid: string, login: string | null): Promise<GoogleDates> {
+/** Says before building what Google would refuse: a budget under its minimum (Demand Gen only), or no counted actions. */
+export async function checkAdsAccount(f: FetchLike, cfg: GoogleAdsCfg, job: CampaignJob, cid: string, login: string | null): Promise<GoogleDates> {
   const c = job.campaign;
   const ask = (q: string) => adsSearch(f, cfg, job.account.token, cid, login, q);
   const customer = (await ask("SELECT customer.currency_code, customer.time_zone FROM customer LIMIT 1"))[0]?.customer;
   const tz = String(customer?.timeZone ?? "America/Los_Angeles");
   const currency = String(customer?.currencyCode ?? "");
   const dates = googleDates(c.startAt, c.endAt, tz);
-  if (/^[A-Z]{3}$/.test(currency)) {
+  if (!c.search && /^[A-Z]{3}$/.test(currency)) {
     const min = await ask(`SELECT currency_constant.code, currency_constant.demand_gen_info.minimum_budget_per_day_micros FROM currency_constant WHERE currency_constant.code = '${currency}'`)
       .then((r) => Number((r[0]?.currencyConstant?.demandGenInfo as { minimumBudgetPerDayMicros?: string } | undefined)?.minimumBudgetPerDayMicros ?? 0) / 1_000_000)
       .catch(() => 0); // not told: Google itself checks the budget when the campaign is built
