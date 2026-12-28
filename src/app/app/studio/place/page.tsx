@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { packFor } from "@/lib/packs";
 import { getCompanyContext } from "@/server/appContext";
@@ -20,7 +21,7 @@ import { MediaThumb, StudioHeader, fmtSize } from "@/components/studio/StudioTab
 import { Placements } from "@/components/studio/Placements";
 import { SubmitButton } from "@/components/SubmitButton";
 import { AutoRefresh } from "@/components/AutoRefresh";
-import { Card, Notice } from "@/components/ui";
+import { Badge, Card, Notice } from "@/components/ui";
 import { Rich } from "@/components/Rich";
 import { placeMediaAction } from "../actions";
 import { getT } from "@/server/i18n";
@@ -63,14 +64,84 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
   const hasGoogleAds = ads.some((a) => a.platform === "google_ads");
   // Facebook/Instagram not connected for posting yet: offer it right here and come back to this file.
   const offerMeta = studioProviders(cfg).meta && !publish.some((a) => a.platform === "facebook_page" || a.platform === "instagram");
-  const adPlatforms = [...new Set(ads.map((a) => a.platform))] as ("meta_ads" | "tiktok_ads" | "google_ads")[];
   // Facebook/Instagram connected without the right to run ads: one more press on Facebook opens the form.
   const allowMetaAds = studioProviders(cfg).meta && !offerMeta && !ads.some((a) => a.platform === "meta_ads" && a.status === "connected");
-  const hasMeta = publish.some((a) => a.platform === "facebook_page" || a.platform === "instagram");
   const notes = [...new Set(accounts.map((a) => a.platform))].filter((p) => PLATFORMS[p].note);
   const playlists = await youtubePlaylists(db, ctx.company.id, publish.filter((a) => a.platform === "youtube" && a.status === "connected").map((a) => a.id));
   // From the reach map: "Advertise here" fills the ad's place.
   const where = (sp.where ?? "").trim().slice(0, 120);
+
+  const isMeta = (p: string) => p === "facebook_page" || p === "instagram" || p === "meta_ads";
+  const metaPosts = publish.filter((a) => isMeta(a.platform));
+  const otherPosts = publish.filter((a) => !isMeta(a.platform));
+  const metaAds = ads.filter((a) => isMeta(a.platform));
+  const otherAds = ads.filter((a) => !isMeta(a.platform));
+
+  const connectMeta = (
+    <a
+      href={`/app/connections/meta?media=${file!.id}`}
+      className="inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+      data-testid="place-connect-meta"
+    >
+      {t("Connect Facebook and Instagram")}
+    </a>
+  );
+  // One page to post on, with its own settings behind the gear.
+  const postAccount = (a: (typeof accounts)[number]) => {
+    const d = cleanOptions(a.platform, ((a.defaults?.post ?? {}) as Record<string, unknown>));
+    return (
+      <div key={a.id} className="rounded-xl bg-white ring-1 ring-gray-200 has-[.pub-pick:checked]:ring-brand-500" data-testid="publish-account">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+          <label className={`flex items-center gap-2 text-sm ${a.status === "expired" ? "text-gray-400" : ""}`}>
+            <input type="checkbox" name="account" value={a.id} disabled={a.status === "expired"} className="pub-pick" />
+            <span>
+              <span className="font-medium">{PLATFORMS[a.platform].label}</span> · {a.name}
+              {a.status === "expired" && ` ${t("(sign-in expired)")}`}
+            </span>
+          </label>
+        </div>
+        <details className="border-t border-gray-100 px-3 py-2 text-sm" data-testid="post-gear">
+          <summary className="cursor-pointer text-xs font-medium text-gray-600">⚙ {t("Settings for this channel")}</summary>
+          <div className="mt-2 grid gap-3 lg:grid-cols-2">
+            {(a.platform === "facebook_page" || a.platform === "instagram") && (
+              <p className="text-xs text-gray-600 lg:col-span-2">
+                {t("This is a free post. Audience, places and budget belong to a paid ad:")}{" "}
+                <a href="#ads" className="font-medium text-brand-700 underline">{t("set up an ad below")}</a>
+              </p>
+            )}
+            <PostOptionFields account={a.id} platform={a.platform} defaults={d} playlists={playlists.get(a.id) ?? []} />
+            <label className="flex items-center gap-2 text-xs text-gray-600 lg:col-span-2">
+              <input type="checkbox" name={optName(a.id, "save_default")} /> {t("Save as this channel's default")}
+            </label>
+          </div>
+        </details>
+      </div>
+    );
+  };
+  // One ad account: its settings open when it is ticked.
+  const adAccount = (a: (typeof accounts)[number]) => (
+    <div key={a.id} className={`group/acc rounded-xl bg-white p-3 ring-1 ${a.status === "expired" ? "ring-gray-200" : "ring-gray-300 has-[.ad-pick:checked]:ring-brand-500"}`} data-testid="ad-account">
+      <label className={`flex items-center gap-2 text-sm ${a.status === "expired" ? "text-gray-400" : ""}`}>
+        <input type="checkbox" name="ad_account" value={a.id} disabled={a.status === "expired"} className="ad-pick" />
+        <span>
+          <span className="font-medium">{PLATFORMS[a.platform].label}</span> · {a.name}
+          {a.status === "expired" && ` ${t("(sign-in expired)")}`}
+        </span>
+      </label>
+      <div className="mt-3 hidden group-has-[.ad-pick:checked]/acc:block">
+        <div className="mb-3"><ServiceInfo id={a.platform} t={t} /></div>
+        <p className="mb-3 text-sm text-gray-600">{t("Tap \"?\" next to any setting: why it is there, what it raises and what it lowers. What you do not touch already has a good value.")}</p>
+        <AdVariants
+          account={a.id}
+          defaults={withPlace(adDefaultsFrom(a.defaults?.ad, pack.adGoal?.[a.platform]), where)}
+          today={today}
+          {...adVariantProps(t, a.platform as AdPlatform)}
+          meta={a.platform === "meta_ads"}
+          currency={typeof a.details.currency === "string" ? a.details.currency : null}
+        />
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-5">
@@ -96,163 +167,110 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
         </div>
 
         {manage ? (
-          <form action={placeMediaAction} className="space-y-5" data-testid="place-form">
+          <form action={placeMediaAction} className="group/place space-y-5" data-testid="place-form">
             <input type="hidden" name="media" value={file!.id} />
 
-            <Card title={<span className="flex items-center gap-2">{t("Publish")} <Hint text={t("A regular post on your page. Free. Mostly your followers see it.")} /></span>}>
-              {offerMeta && (
-                <a
-                  href={`/app/connections/meta?media=${file!.id}`}
-                  className="mb-4 inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
-                  data-testid="place-connect-meta"
-                >
-                  {t("Connect Facebook and Instagram")}
-                </a>
-              )}
-              {publish.length === 0 ? (
-                <p className="text-sm text-gray-600">
-                  <Rich text={t("No pages connected yet. [Connect Facebook, Instagram, TikTok or YouTube](/app/studio/channels).")} />
-                </p>
-              ) : (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    {publish.map((a) => {
-                      const d = cleanOptions(a.platform, ((a.defaults?.post ?? {}) as Record<string, unknown>));
-                      return (
-                        <div key={a.id} className="rounded-xl ring-1 ring-gray-200 has-[.pub-pick:checked]:ring-brand-500" data-testid="publish-account">
-                          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                            <label className={`flex items-center gap-2 text-sm ${a.status === "expired" ? "text-gray-400" : ""}`}>
-                              <input type="checkbox" name="account" value={a.id} disabled={a.status === "expired"} className="pub-pick" />
-                              <span>
-                                <span className="font-medium">{PLATFORMS[a.platform].label}</span> · {a.name}
-                                {a.status === "expired" && ` ${t("(sign-in expired)")}`}
-                              </span>
-                            </label>
-                          </div>
-                          <details className="border-t border-gray-100 px-3 py-2 text-sm" data-testid="post-gear">
-                            <summary className="cursor-pointer text-xs font-medium text-gray-600">⚙ {t("Settings for this channel")}</summary>
-                            <div className="mt-2 grid gap-3 lg:grid-cols-2">
-                              {(a.platform === "facebook_page" || a.platform === "instagram") && (
-                                <p className="text-xs text-gray-600 lg:col-span-2">
-                                  {t("This is a free post. Audience, places and budget belong to a paid ad:")}{" "}
-                                  <a href="#ads" className="font-medium text-brand-700 underline">{t("set up an ad below")}</a>
-                                </p>
-                              )}
-                              <PostOptionFields account={a.id} platform={a.platform} defaults={d} playlists={playlists.get(a.id) ?? []} />
-                              <label className="flex items-center gap-2 text-xs text-gray-600 lg:col-span-2">
-                                <input type="checkbox" name={optName(a.id, "save_default")} /> {t("Save as this channel's default")}
-                              </label>
-                            </div>
-                          </details>
+            <Card title={t("Facebook and Instagram")}>
+              <div data-testid="meta-block">
+                {metaPosts.length === 0 && metaAds.length === 0 ? (
+                  studioProviders(cfg).meta ? connectMeta : (
+                    <p className="text-sm text-gray-600"><Rich text={t("Not connected yet. [Connect Facebook and Instagram](/app/studio/channels).")} /></p>
+                  )
+                ) : (
+                  <div className="space-y-4">
+                    <PlaceSection paid={false} t={t}>
+                      {offerMeta && connectMeta}
+                      {metaPosts.map(postAccount)}
+                    </PlaceSection>
+                    <PlaceSection paid id="ads" t={t}>
+                      {allowMetaAds && (
+                        <div className="space-y-2" data-testid="place-allow-ads">
+                          <a
+                            href={`/api/oauth/meta/start?company=${ctx.company.id}&media=${file!.id}&ads=1`}
+                            className="inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+                          >
+                            {t("Allow ads on Facebook and Instagram")}
+                          </a>
+                          <p className="text-sm text-gray-600">
+                            {t("Facebook opens: press Continue and leave everything switched on. You come back here, and the ad settings appear: goal, budget, places, age, interests, dates. Nothing is spent until you switch an ad on.")}
+                          </p>
                         </div>
-                      );
-                    })}
-                  </div>
-                  <div className="grid gap-4 lg:grid-cols-3">
-                    <div className="lg:col-span-2">
-                      <span className="flex items-center gap-1.5">
-                        <label htmlFor="post-text" className="text-sm font-medium text-gray-800">{t("Text")}</label>
-                        <Hint text={`${t("Used under the picture of the post and, if you leave the ad text empty, in the ad too.")}\n\n${t("Say the main thing in the first line, then one action. A clear text brings more comments and visits to the page.")}`} />
-                      </span>
-                      <textarea id="post-text" name="caption" rows={4} maxLength={5000} placeholder={t("What to say with the post. Hashtags and links work as usual.")} className={input} />
-                      <span className="mt-1 block text-xs text-gray-500">{t("The same text is used for the ads below, unless you write a separate one there.")}</span>
-                    </div>
-                    <div className="space-y-3">
-                      {hasYouTube && (
-                        <label className="block">
-                          <span className="text-sm font-medium text-gray-800">{t("Title")} <span className="font-normal text-gray-500">{t("(YouTube)")}</span></span>
-                          <input name="title" maxLength={100} className={input} />
-                        </label>
                       )}
-                      <fieldset className="space-y-2 text-sm">
-                        <legend className="font-medium text-gray-800">{t("When")}</legend>
-                        <label className="flex items-center gap-2"><input type="radio" name="when" value="now" defaultChecked /> {t("Now")}</label>
-                        <label className="flex items-center gap-2">
-                          <input type="radio" name="when" value="at" /> {t("At")}
-                          <input type="datetime-local" name="at" className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-                        </label>
-                        <p className="text-xs text-gray-500">{t("Time zone:")} {ctx.company.timezone}</p>
-                      </fieldset>
-                    </div>
+                      {metaAds.length === 0 && !allowMetaAds && (
+                        <p className="text-sm text-gray-600"><Rich text={t("No ad account connected yet. [Connect](/app/studio/channels).")} /></p>
+                      )}
+                      {metaAds.map(adAccount)}
+                    </PlaceSection>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
             </Card>
 
-            <div id="ads" className="scroll-mt-20">
-            <Card title={<span className="flex items-center gap-2">{t("Advertise")} <Hint text={t("A paid ad that is shown to new people in the place you choose. You pay the ad platform from the card in your ad account.")} /></span>}>
-              {allowMetaAds && (
-                <div className="mb-4 space-y-2" data-testid="place-allow-ads">
-                  <a
-                    href={`/api/oauth/meta/start?company=${ctx.company.id}&media=${file!.id}&ads=1`}
-                    className="inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
-                  >
-                    {hasMeta ? t("Allow ads on Facebook and Instagram") : t("Connect Facebook and Instagram ads")}
-                  </a>
-                  <p className="text-sm text-gray-600">
-                    {t("Facebook opens: press Continue and leave everything switched on. You come back here, and the ad settings appear: goal, budget, places, age, interests, dates. Nothing is spent until you switch an ad on.")}
-                  </p>
+            {otherPosts.length + otherAds.length > 0 ? (
+              <Card title={t("Other channels")}>
+                <div className="space-y-4" data-testid="other-block">
+                  {otherPosts.length > 0 && <PlaceSection paid={false} t={t}>{otherPosts.map(postAccount)}</PlaceSection>}
+                  {otherAds.length > 0 && <PlaceSection paid t={t}>{otherAds.map(adAccount)}</PlaceSection>}
                 </div>
-              )}
-              {ads.length === 0 && allowMetaAds ? null : ads.length === 0 ? (
-                <p className="text-sm text-gray-600">
-                  <Rich text={t("No ad accounts connected yet. [Connect Meta, TikTok ads or Google Ads](/app/studio/channels).")} />
-                </p>
-              ) : (
-                <div className="group space-y-4">
-                  <p className="hidden text-sm text-gray-600 group-has-[.ad-pick:checked]:block">{t("Tap \"?\" next to any setting: why it is there, what it raises and what it lowers. What you do not touch already has a good value.")}</p>
+              </Card>
+            ) : (
+              <p className="text-sm text-gray-600"><Rich text={t("Also want YouTube, TikTok or Google Ads? [Connect them](/app/studio/channels).")} /></p>
+            )}
+
+            {(publish.length > 0 || ads.length > 0) && (
+              <Card title={t("Text and time")}>
+                <div className="grid gap-4 lg:grid-cols-3">
+                  <div className="lg:col-span-2">
+                    <span className="flex items-center gap-1.5">
+                      <label htmlFor="post-text" className="text-sm font-medium text-gray-800">{t("Text")}</label>
+                      <Hint text={`${t("Used under the picture of the post and, if you leave the ad text empty, in the ad too.")}\n\n${t("Say the main thing in the first line, then one action. A clear text brings more comments and visits to the page.")}`} />
+                    </span>
+                    <textarea id="post-text" name="caption" rows={4} maxLength={5000} placeholder={t("What to say with the post. Hashtags and links work as usual.")} className={input} />
+                    <span className="mt-1 block text-xs text-gray-500">{t("The same text goes into the ad, unless you write a separate one for it.")}</span>
+                  </div>
                   <div className="space-y-3">
-                    {ads.map((a) => (
-                      <div key={a.id} className={`group/acc rounded-xl p-3 ring-1 ${a.status === "expired" ? "ring-gray-200" : "ring-gray-300 has-[.ad-pick:checked]:ring-brand-500"}`} data-testid="ad-account">
-                        <label className={`flex items-center gap-2 text-sm ${a.status === "expired" ? "text-gray-400" : ""}`}>
-                          <input type="checkbox" name="ad_account" value={a.id} disabled={a.status === "expired"} className="ad-pick" />
-                          <span>
-                            <span className="font-medium">{PLATFORMS[a.platform].label}</span> · {a.name}
-                            {a.status === "expired" && ` ${t("(sign-in expired)")}`}
-                          </span>
-                        </label>
-                        <div className="mt-3 hidden group-has-[.ad-pick:checked]/acc:block">
-                          <div className="mb-3"><ServiceInfo id={a.platform} t={t} /></div>
-                          <AdVariants
-                            account={a.id}
-                            defaults={withPlace(adDefaultsFrom(a.defaults?.ad, pack.adGoal?.[a.platform]), where)}
-                            today={today}
-                            {...adVariantProps(t, a.platform as AdPlatform)}
-                            meta={a.platform === "meta_ads"}
-                            currency={typeof a.details.currency === "string" ? a.details.currency : null}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <p className="text-xs text-gray-500 group-has-[.ad-pick:checked]:hidden">{t("Tick an ad account to set the budget, place, audience and dates.")}</p>
-                  <div className="hidden space-y-4 group-has-[.ad-pick:checked]:block" data-testid="ad-fields">
-                    <p className="text-sm font-medium text-gray-800">{t("The ad itself (the same for all ticked accounts)")}</p>
-                    <AdTextFields pack={pack.id} />
-                    <details className="rounded-lg border border-gray-200 px-3 py-2 text-sm">
-                      <summary className="cursor-pointer font-medium text-gray-700">{t("More: campaign name{logo}", { logo: hasGoogleAds ? t(", logo") : "" })}</summary>
-                      <div className="mt-3 grid gap-4 lg:grid-cols-3">
-                        <div>
-                          <FieldName help="name" htmlFor="ad-name" note={t("(only you see it)")}>{t("Campaign name")}</FieldName>
-                          <input id="ad-name" name="name" maxLength={150} placeholder={t(AD_EXAMPLES[pack.id].name)} className={input} />
-                        </div>
-                        {hasGoogleAds && (
-                          <label className="block">
-                            <span className="text-sm font-medium text-gray-800">{t("Logo")} <span className="font-normal text-gray-500">{t("(Google Ads: square picture)")}</span></span>
-                            <select name="logo" className={input}>
-                              <option value="">—</option>
-                              {images.map((m) => <option key={m.id} value={m.id}>{m.file_name}{m.width && m.height ? ` (${m.width}×${m.height})` : ""}</option>)}
-                            </select>
-                          </label>
-                        )}
-                      </div>
-                    </details>
-                    <p className="text-xs text-gray-500">{t("Each variant becomes its own campaign. Campaigns are created switched off. Nothing is spent until you press Switch on. Payment goes from the card in your ad account.")}</p>
+                    {hasYouTube && (
+                      <label className="block">
+                        <span className="text-sm font-medium text-gray-800">{t("Title")} <span className="font-normal text-gray-500">{t("(YouTube)")}</span></span>
+                        <input name="title" maxLength={100} className={input} />
+                      </label>
+                    )}
+                    <fieldset className="min-w-0 space-y-2 text-sm">
+                      <legend className="font-medium text-gray-800">{t("When to publish the post")}</legend>
+                      <label className="flex items-center gap-2"><input type="radio" name="when" value="now" defaultChecked /> {t("Now")}</label>
+                      <label className="flex items-center gap-2">
+                        <input type="radio" name="when" value="at" /> {t("At")}
+                        <input type="datetime-local" name="at" className="w-full min-w-0 max-w-64 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+                      </label>
+                      <p className="text-xs text-gray-500">{t("Time zone:")} {ctx.company.timezone}</p>
+                    </fieldset>
                   </div>
                 </div>
-              )}
-            </Card>
-            </div>
+                <div className="mt-5 hidden space-y-4 border-t border-gray-100 pt-4 group-has-[.ad-pick:checked]/place:block" data-testid="ad-fields">
+                  <p className="text-sm font-medium text-gray-800">{t("The ad itself (the same for all ticked accounts)")}</p>
+                  <AdTextFields pack={pack.id} />
+                  <details className="rounded-lg border border-gray-200 px-3 py-2 text-sm">
+                    <summary className="cursor-pointer font-medium text-gray-700">{t("More: campaign name{logo}", { logo: hasGoogleAds ? t(", logo") : "" })}</summary>
+                    <div className="mt-3 grid gap-4 lg:grid-cols-3">
+                      <div>
+                        <FieldName help="name" htmlFor="ad-name" note={t("(only you see it)")}>{t("Campaign name")}</FieldName>
+                        <input id="ad-name" name="name" maxLength={150} placeholder={t(AD_EXAMPLES[pack.id].name)} className={input} />
+                      </div>
+                      {hasGoogleAds && (
+                        <label className="block">
+                          <span className="text-sm font-medium text-gray-800">{t("Logo")} <span className="font-normal text-gray-500">{t("(Google Ads: square picture)")}</span></span>
+                          <select name="logo" className={input}>
+                            <option value="">—</option>
+                            {images.map((m) => <option key={m.id} value={m.id}>{m.file_name}{m.width && m.height ? ` (${m.width}×${m.height})` : ""}</option>)}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                  </details>
+                  <p className="text-xs text-gray-500">{t("Each variant becomes its own campaign. Campaigns are created switched off. Nothing is spent until you press Switch on. Payment goes from the card in your ad account.")}</p>
+                </div>
+              </Card>
+            )}
 
             {notes.length > 0 && (
               <ul className="space-y-0.5 text-xs text-gray-500">
@@ -273,5 +291,24 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
         <Placements posts={myPosts} campaigns={myCampaigns} manage={manage} tz={ctx.company.timezone} back={back} company={ctx.company.id} />
       </section>
     </div>
+  );
+}
+
+/** Free posts and paid ads of one block, told apart by colour and by a "Free" / "Paid" mark. */
+function PlaceSection({ paid, id, t, children }: { paid: boolean; id?: string; t: Awaited<ReturnType<typeof getT>>; children: ReactNode }) {
+  return (
+    <section
+      id={id}
+      className={`scroll-mt-20 space-y-3 rounded-xl border-l-4 bg-gray-50 p-3 sm:p-4 ${paid ? "border-amber-400" : "border-green-500"}`}
+      data-testid={paid ? "paid-section" : "free-section"}
+    >
+      <h3 className="flex flex-wrap items-center gap-2 text-base font-semibold text-gray-900">
+        {paid ? t("Advertise") : t("Publish a post")}
+        <Badge tone={paid ? "amber" : "green"}>{paid ? t("Costs money") : t("Free")}</Badge>
+        <Hint text={paid ? t("A paid ad that is shown to new people in the place you choose. You pay the ad platform from the card in your ad account.") : t("A regular post on your page. Free. Mostly your followers see it.")} />
+      </h3>
+      {children}
+      {paid && <p className="text-xs text-gray-500">{t("Tick an ad account to open its settings. The ad is created switched off: nothing is spent until you press Switch on.")}</p>}
+    </section>
   );
 }
