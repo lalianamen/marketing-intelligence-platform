@@ -7,8 +7,9 @@ import { getPool } from "@/server/db";
 import { loadConfig, studioStorageConfigured } from "@/server/config";
 import { redact } from "@/server/crypto";
 import { variantSettings, type VariantSettings } from "@/lib/studio/variantForm";
+import type { PaymentInfo } from "@/lib/studio/payment";
 import type { MetaChoices } from "@/server/studio/meta";
-import { audienceSize, interestSearch, loadMetaChoices, type AudienceSize } from "@/server/studio/metaForm";
+import { audienceSize, interestSearch, loadMetaChoices, paymentInfo, type AudienceSize } from "@/server/studio/metaForm";
 import { optionsFromForm, optName, variantIndexes, vName, type AdDefaults } from "@/lib/studio/placeForm";
 import { checkCampaign, checkPost, insertCampaign, insertPost, PlaceError, uuids, type CampaignPlan, type PlaceContext, type PostPlan } from "@/server/studio/place";
 import { objectInfo, removeObjects, signedUploadUrl } from "@/server/studio/storage";
@@ -18,6 +19,7 @@ import { AD_PLATFORMS, PLATFORMS } from "@/lib/studio/platforms";
 import { cleanOptions } from "@/lib/studio/postOptions";
 import { kickStudio } from "@/server/studio/data";
 import { switchCampaign } from "@/server/studio/platformCalls";
+import { loadConfigWithKeys } from "@/server/platformKeys";
 import { StudioError } from "@/server/studio/http";
 import { checkYouTubeWait, type YouTubeWaitResult } from "@/server/studio/youtubeWait";
 
@@ -217,7 +219,7 @@ export async function switchCampaignAction(form: FormData): Promise<void> {
     [UUID.test(id) ? id : null, ctx.company.id],
   )).rows[0];
   if (!c || !["paused", "active"].includes(c.status)) goBack(back, { error: "This campaign cannot be switched right now." });
-  const cfg = loadConfig();
+  const cfg = await loadConfigWithKeys(); // the app keys saved on the Platform setup page
   try {
     const account = await usableAccount(db, cfg, ctx.company.id, c!.account_id);
     await switchCampaign(cfg, { account, state: c!.state, on });
@@ -373,4 +375,9 @@ export async function audienceSizeAction(accountId: string, variant: number, for
   const set = variantSettings(form, accountId, Number(variant) || 0);
   if (!set.ok) return set;
   return askMeta(accountId, "size", (company) => audienceSize(getPool(), company, accountId, set.value));
+}
+
+/** Is there a card in the ad account, and is anything unpaid? Asked while the person looks at the ad. */
+export async function paymentAction(accountId: string): Promise<Answer<PaymentInfo>> {
+  return askMeta(accountId, "payment", (company) => paymentInfo(getPool(), company, accountId));
 }

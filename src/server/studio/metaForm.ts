@@ -2,13 +2,14 @@ import "server-only";
 import type { CampaignGoal } from "@/lib/studio/platforms";
 import { adOptionsFromStored } from "@/lib/studio/adOptions";
 import type { VariantSettings } from "@/lib/studio/variantForm";
+import type { PaymentInfo } from "@/lib/studio/payment";
 import type { Queryable } from "../db";
 import { getLocale } from "../i18n";
 import { loadConfigWithKeys } from "../platformKeys";
 import { usableAccount } from "./accounts";
 import { StudioError } from "./http";
-import { metaAudienceSize, metaCampaignStats, metaChoices, searchMetaInterests, type MetaAdStats, type MetaChoices } from "./meta";
-import { searchGoogleInterests } from "./google";
+import { metaAudienceSize, metaCampaignStats, metaChoices, metaPayment, searchMetaInterests, type MetaAdStats, type MetaChoices } from "./meta";
+import { googlePayment, searchGoogleInterests } from "./google";
 import { googleAdsCfg, metaApp } from "./platformCalls";
 
 // What the ad form and the list of placed ads ask Meta while the person looks at them.
@@ -45,4 +46,13 @@ export async function audienceSize(db: Queryable, companyId: string, accountId: 
 export async function campaignStats(db: Queryable, companyId: string, c: { account_id: string; goal: string; options: Record<string, unknown> | null; campaign_ref: string; ad_ref: string | null }): Promise<MetaAdStats> {
   const { app, account } = await open(db, companyId, c.account_id);
   return metaCampaignStats(fetch, app, account.token, { campaign: c.campaign_ref, ad: c.ad_ref }, c.goal as CampaignGoal, adOptionsFromStored(c.options).event);
+}
+
+/** Can the ad account pay for ads (see lib/studio/payment.ts)? */
+export async function paymentInfo(db: Queryable, companyId: string, accountId: string): Promise<PaymentInfo> {
+  const cfg = await loadConfigWithKeys();
+  const account = await usableAccount(db, cfg, companyId, accountId);
+  if (account.platform === "meta_ads") return metaPayment(fetch, metaApp(cfg), account);
+  if (account.platform === "google_ads") return googlePayment(fetch, googleAdsCfg(cfg), account);
+  return { state: "unknown" };
 }

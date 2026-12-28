@@ -6,6 +6,7 @@ import type { CampaignGoal } from "../../lib/studio/platforms";
 import { AGE_MAX, LANGUAGES, metaPlacementFields, metaSchedule, type Targeting } from "../../lib/studio/targeting";
 import { errorMessage, requestJson, StudioError, type FetchLike } from "./http";
 import { placementTag } from "@/lib/studio/fileResults";
+import type { PaymentInfo } from "@/lib/studio/payment";
 import type { NumbersById, PlatformNumbers } from "./fileResults";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, StepResult, StudioMedia } from "./types";
 
@@ -321,6 +322,9 @@ export function minorUnits(amount: number, currency: string | null): number {
   const zeroDecimal = ["JPY", "KRW", "VND", "CLP", "ISK", "HUF", "TWD", "COP", "IDR", "PYG"];
   return Math.round(amount * (currency && zeroDecimal.includes(currency) ? 1 : 100));
 }
+
+/** The other way round: what Meta reports in cents, in whole units. */
+const wholeUnits = (minor: number, currency: string | null) => minor / minorUnits(1, currency);
 
 type Hit = Record<string, unknown>;
 const cityRadius = (miles: number) => Math.min(50, Math.max(10, miles));
@@ -702,4 +706,27 @@ export async function facebookPostNumbers(f: FetchLike, app: MetaApp, account: {
 /** Views of Instagram posts and Reels (a link in the text cannot be tapped there, so there are no clicks). */
 export async function instagramPostNumbers(f: FetchLike, app: MetaApp, account: { token: string }, ids: string[]): Promise<NumbersById> {
   return eachPost(ids, async (id) => ({ channel: "instagram", views: count(insight(await get(f, app, `/${id}/insights`, account.token, { metric: "views" }), "views")), clicks: null, spend: null }));
+}
+
+/**
+ * Can this ad account pay? Meta creates ads without a payment method but never shows them.
+ * It names the payment method only to people with full access (MANAGE), so "no card" is said only then.
+ */
+export async function metaPayment(f: FetchLike, app: MetaApp, account: { external_id: string; token: string }): Promise<PaymentInfo> {
+  const a = await get(f, app, `/${account.external_id}`, account.token, { fields: "account_status,disable_reason,balance,currency,user_tasks" });
+  const currency = str(a.currency) || null;
+  const status = Number(a.account_status);
+  if (status === 2 && Number(a.disable_reason) === 3) return { state: "payment_stopped" };
+  if ([2, 100, 101, 202].includes(status)) return { state: "stopped" };
+  if ([3, 8, 9].includes(status)) {
+    const owed = Number(a.balance);
+    return { state: "debt", owed: owed > 0 ? wholeUnits(owed, currency) : null, currency };
+  }
+  if (status === 7) return { state: "review" };
+  if (!Array.isArray(a.user_tasks) || !a.user_tasks.includes("MANAGE")) return { state: "unknown" };
+  const m = await get(f, app, `/${account.external_id}`, account.token, { fields: "funding_source,funding_source_details" });
+  const d = (m.funding_source_details ?? {}) as Hit;
+  const id = str(m.funding_source);
+  if ((id && id !== "0") || str(d.id)) return { state: "ok", method: str(d.display_string).slice(0, 60) || null };
+  return { state: "no_card" };
 }
