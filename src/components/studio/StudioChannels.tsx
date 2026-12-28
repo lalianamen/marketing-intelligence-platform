@@ -5,6 +5,8 @@ import { loadConfigWithKeys } from "@/server/platformKeys";
 import { listStudioAccounts } from "@/server/studio/accounts";
 import { isPlatformAdmin } from "@/server/platformKeys";
 import { PLATFORMS, type StudioPlatform } from "@/lib/studio/platforms";
+import { PaymentCheck } from "@/components/studio/PaymentCheck";
+import { hasPaymentCheck } from "@/lib/studio/payment";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { Badge, Button, Card, LinkButton, Notice } from "@/components/ui";
 import { removeAccountAction, setAdsPageAction } from "@/app/app/studio/actions";
@@ -227,6 +229,9 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
                   pendingLabel={t("Removing…")}
                   triggerClassName="text-xs text-red-700 hover:underline"
                 />
+              )}
+              {manage && a.status === "connected" && hasPaymentCheck(a.platform) && (
+                <div className="basis-full"><PaymentCheck account={a.id} platform={a.platform} externalId={a.external_id} name={a.name} /></div>
               )}
             </li>
           ))}

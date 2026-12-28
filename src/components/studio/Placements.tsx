@@ -7,6 +7,8 @@ import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { STATUS_LABEL, STATUS_TONE } from "@/components/studio/StudioTabs";
 import { SubmitButton } from "@/components/SubmitButton";
 import { AdStats } from "@/components/studio/AdStats";
+import { PaymentCheck } from "@/components/studio/PaymentCheck";
+import { hasPaymentCheck } from "@/lib/studio/payment";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { Badge } from "@/components/ui";
 import { cancelPostAction, deleteCampaignAction, retryCampaignAction, retryTargetAction, switchCampaignAction } from "@/app/app/studio/actions";
@@ -86,6 +88,9 @@ export async function Placements({ posts, campaigns, manage, tz, back, company }
             {c.end_at ? ` ${t("to")} ${fmtDateTime(c.end_at, tz)}` : `, ${t("no end date")}`}
           </p>
           {c.error && <p className="text-red-700">{t(c.error)}</p>}
+          {manage && hasPaymentCheck(c.platform) && c.account_status === "connected" && ["creating", "paused", "active"].includes(c.status) && (
+            <PaymentCheck account={c.account_id} platform={c.platform} externalId={c.account_external_id} name={c.account_name} onlyProblems />
+          )}
           {c.campaign_ref && ["active", "paused", "ended"].includes(c.status) && (
             <Suspense fallback={<p className="text-xs text-gray-500">{t("Asking Meta for the numbers…")}</p>}>
               <AdStats company={company} c={c} />

@@ -1,5 +1,7 @@
 import { type ReactNode, Suspense } from "react";
 import { redirect } from "next/navigation";
+import { PaymentCheck } from "@/components/studio/PaymentCheck";
+import { hasPaymentCheck } from "@/lib/studio/payment";
 import { packFor } from "@/lib/packs";
 import { getCompanyContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
@@ -145,6 +147,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
         </span>
       </label>
       <div className="mt-3 hidden group-has-[.ad-pick:checked]/acc:block">
+        {hasPaymentCheck(a.platform) && a.status === "connected" && <div className="mb-3"><PaymentCheck account={a.id} platform={a.platform} externalId={a.external_id} name={a.name} /></div>}
         <div className="mb-3"><ServiceInfo id={a.platform} t={t} /></div>
         <p className="mb-3 text-sm text-gray-600">{t("Tap \"?\" next to any setting: why it is there, what it raises and what it lowers. What you do not touch already has a good value.")}</p>
         <AdVariants

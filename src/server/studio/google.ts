@@ -4,7 +4,8 @@ import { GOOGLE_BUTTON, META_BUTTONS, type AdOptions } from "../../lib/studio/ad
 import { tk } from "../../lib/i18n";
 import { tagList } from "../../lib/studio/postOptions";
 import { addToPlaylist } from "./youtubeManage";
-import { parseAdsAccountId } from "../connectors/google";
+import type { PaymentInfo } from "@/lib/studio/payment";
+import { ADS_ERRORS, parseAdsAccountId } from "../connectors/google";
 import { errorMessage, errorFromStatus, requestJson, StudioError, type FetchLike } from "./http";
 import type { NumbersById } from "./fileResults";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, StepResult } from "./types";
@@ -29,6 +30,7 @@ export function googleStudioError(status: number, body: string): StudioError {
   if (/quotaExceeded|uploadLimitExceeded|RESOURCE_EXHAUSTED|rateLimitExceeded/.test(body)) return new StudioError("rate", msg);
   if (/youtubeSignupRequired/.test(body)) return new StudioError("invalid", "google: this Google account has no YouTube channel yet; create one on youtube.com");
   if (/CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION|DEVELOPER_TOKEN_NOT_APPROVED|NOT_ADS_USER/.test(body)) return new StudioError("permission", msg);
+  if (/CUSTOMER_NOT_ENABLED/.test(body)) return new StudioError("permission", ADS_ERRORS.notEnabled);
   return errorFromStatus(status, msg);
 }
 
@@ -502,4 +504,22 @@ export async function youtubeViews(f: FetchLike, token: string, ids: string[]): 
     }
   }
   return out;
+}
+
+/**
+ * Can this ad account pay? Google never says whether a card is there or works. It tells that the account
+ * is stopped, and whether any payment setup is linked to it; everything else stays "unknown".
+ */
+export async function googlePayment(f: FetchLike, cfg: GoogleAdsCfg, account: { external_id: string; token: string }): Promise<PaymentInfo> {
+  const { cid, login } = adsIds(account.external_id);
+  const ask = (q: string) => adsSearch(f, cfg, account.token, cid, login, q);
+  try {
+    const status = String((await ask("SELECT customer.status FROM customer LIMIT 1"))[0]?.customer?.status ?? "");
+    if (["SUSPENDED", "CANCELED", "CLOSED"].includes(status)) return { state: "stopped" };
+  } catch (err) {
+    if (err instanceof StudioError && err.message === ADS_ERRORS.notEnabled) return { state: "stopped" };
+    throw err;
+  }
+  const setups = await ask("SELECT billing_setup.status FROM billing_setup");
+  return { state: setups.some((r) => ["APPROVED", "APPROVED_HELD"].includes(String(r.billingSetup?.status))) ? "unknown" : "not_set" };
 }
