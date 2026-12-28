@@ -80,8 +80,8 @@ describe("Microsoft Ads: search ads on Bing", () => {
     const id = (
       await pool.query<{ id: string }>(
         `insert into public.studio_campaigns (workspace_id, company_id, account_id, name, goal, media_ids, link_url, daily_budget, start_at, area, targeting, search)
-         values ($1, $2, $3, 'Search', 'traffic', '{}', 'https://coolair.example/', 5, now(), '{"id":"us"}', $4, $5) returning id`,
-        [u.workspaceId, companyId, acc, { ...DEFAULT_TARGETING, area: "us" }, plan],
+         values ($1, $2, $3, 'Search', 'traffic', '{}', 'https://coolair.example/', 5, now(), '{"id":"united_states"}', $4, $5) returning id`,
+        [u.workspaceId, companyId, acc, { ...DEFAULT_TARGETING, area: "united_states" }, plan],
       )
     ).rows[0]!.id;
     const seen = fakeMicrosoft(() => Response.json({ PartialErrors: [{ Code: 9, Message: "Bad text" }] }));
