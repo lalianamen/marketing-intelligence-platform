@@ -77,6 +77,32 @@ export async function checkXKeys(clientId: string, clientSecret: string, redirec
   }
 }
 
+/**
+ * Microsoft Ads: a made-up code is refused either way, but a wrong app gets "invalid client". The
+ * developer token is checked by Microsoft only together with a person's sign-in.
+ */
+export async function checkMicrosoftAdsKeys(clientId: string, clientSecret: string, developerToken: string, redirectUri: string, f: FetchLike = fetch): Promise<CheckResult> {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(clientId)) return { ok: false, message: "The Application (client) ID looks like 00001111-aaaa-2222-bbbb-3333cccc4444. Copy it from the Overview page of your app." };
+  if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(clientSecret)) return { ok: false, message: "This is the Secret ID. Copy the other column of the same table: Value." };
+  if (developerToken.length < 8) return { ok: false, message: "The developer token looks too short. Copy it again from the developer settings of Microsoft Advertising." };
+  try {
+    const res = await f("https://login.microsoftonline.com/common/oauth2/v2.0/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: "authorization_code", code: "platform-setup-check", redirect_uri: redirectUri, scope: "https://ads.microsoft.com/msads.manage offline_access" }).toString(),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const j = await readJson(res);
+    if (res.status >= 500 || res.status === 429) return { ok: false, message: "Microsoft does not answer right now. Try again in a minute." };
+    if (j.error === "invalid_client" || j.error === "unauthorized_client" || /AADSTS(700016|7000215|7000222|50194)/.test(String(j.error_description ?? ""))) {
+      return { ok: false, message: "Microsoft did not accept these keys. Copy the Application (client) ID and the Value of the client secret again, and check that the app is open to any account." };
+    }
+    return { ok: true, message: "Saved. Microsoft checks the developer token when the first person presses Connect Microsoft Ads." };
+  } catch (e) {
+    return net(e);
+  }
+}
+
 /** TikTok ads: the Business API has no sign-in-free check, so only the shape is checked here. */
 export function checkTikTokAdsKeys(appId: string, secret: string): CheckResult {
   if (!/^\d{6,25}$/.test(appId)) return { ok: false, message: "The App ID of a TikTok for Business app is a long number (My Apps → your app)." };

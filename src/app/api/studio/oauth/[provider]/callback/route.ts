@@ -11,6 +11,8 @@ import { startYouTubeWait } from "@/server/studio/youtubeWait";
 import { linkStudioDataSources } from "@/server/studio/dataLink";
 import { discoverTikTokAccount, exchangeTikTokCode } from "@/server/studio/tiktok";
 import { discoverTikTokAdAccounts, exchangeTikTokAdsCode } from "@/server/studio/tiktokAds";
+import { discoverMicrosoftAccounts, exchangeMicrosoftCode } from "@/server/studio/microsoftApi";
+import { microsoftAdsCfg } from "@/server/studio/platformCalls";
 import { discoverXAccount, exchangeXCode } from "@/server/studio/x";
 import { ADS_SCOPE, discoverYouTubeChannels } from "@/server/studio/google";
 import { discoverBusinessLocations, GBP_NOT_OPEN } from "@/server/studio/googleBusiness";
@@ -32,13 +34,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       res.cookies.delete({ name: BACK_COOKIE, path: "/api/studio/oauth" });
       return res;
     }
+    // Bing ads are connected from their own page.
+    if (path === "microsoft_ads") return NextResponse.redirect(new URL(`/app/search-ads?${new URLSearchParams({ on: "bing", ...q })}`, cfg.appUrl));
     // Old names → Connectors' channel notices.
     const map: Record<string, string> = { error: "channel_error", connected: "channels" };
     const out = new URLSearchParams(Object.entries(q).map(([k, v]) => [map[k] ?? k, v]));
     return NextResponse.redirect(new URL(`/app/studio/channels?${out}`, cfg.appUrl));
   };
   const ready = studioProviders(cfg);
-  if (!["tiktok", "google", "tiktok_ads", "x_twitter"].includes(path)) return back({ error: "Unknown platform." });
+  if (!["tiktok", "google", "tiktok_ads", "x_twitter", "microsoft_ads"].includes(path)) return back({ error: "Unknown platform." });
   const { supabase, user } = await getUser();
   if (!user) return NextResponse.redirect(new URL("/login", cfg.appUrl));
   if (url.searchParams.get("error")) return back({ error: "The sign-in was cancelled or not allowed." });
@@ -75,6 +79,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       const x = cfg.studio.x;
       const signIn = await exchangeXCode(fetch, { clientId: x.clientId!, clientSecret: x.clientSecret!, redirectUri: x.redirectUri }, code, decryptSecret(st.verifier_ciphertext, cfg.tokenEncryptionKey!, "studio-verifier"));
       found = [await discoverXAccount(fetch, signIn)];
+    } else if (provider === "microsoft_ads" && ready.microsoftAds && st.verifier_ciphertext) {
+      const app = microsoftAdsCfg(cfg);
+      found = await discoverMicrosoftAccounts(fetch, app, await exchangeMicrosoftCode(fetch, app, code, decryptSecret(st.verifier_ciphertext, cfg.tokenEncryptionKey!, "studio-verifier")));
     } else if (path === "google" && ready.google && st.verifier_ciphertext) {
       const verifier = decryptSecret(st.verifier_ciphertext, cfg.tokenEncryptionKey!, "studio-verifier");
       const tok = await exchangeCode({ clientId: cfg.google.clientId!, clientSecret: cfg.google.clientSecret!, redirectUri: cfg.studio.googleRedirectUri }, code, verifier);
@@ -113,6 +120,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       google: "This Google account has no YouTube channel. Create one on youtube.com, or sign in with the account that owns the channel.",
       google_ads: "This Google account has no Google Ads account. Create one on ads.google.com, or sign in with the account that owns it.",
       google_business: "This Google account has no Business Profile. Sign in with the account that manages it, or create one on business.google.com.",
+      microsoft_ads: "This Microsoft account has no Microsoft Ads account. Create one on ads.microsoft.com, or sign in with the account that owns it.",
       tiktok: "TikTok did not return the account.",
       tiktok_ads: "No TikTok ad account was shared. Connect again and choose your ad account.",
     }[provider as "google"];

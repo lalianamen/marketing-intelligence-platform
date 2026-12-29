@@ -32,12 +32,14 @@ export const SEARCH_HELP = {
     up: tk("A bigger budget: more clicks, and you see sooner which words work."),
     down: tk("A smaller budget: less risk, but the ad may stop showing in the middle of the day."),
     tip: tk("On some days Google may spend up to twice this amount, but never more than 30.4 daily budgets in a month."),
+    bing: { tip: tk("On a busy day Microsoft may spend more than this, usually less than twice as much.") },
   },
   maxClick: {
     what: tk("The most you agree to pay for one click."),
     up: tk("A higher limit: the ad is shown more often and higher on the page."),
     down: tk("A lower limit: cheaper clicks, but fewer of them. Too low, and the ad is not shown at all."),
     tip: tk("Divide the daily budget by 5: with $25 a day, the limit is $5. If there are no views after 2–3 days, raise it."),
+    bing: { what: tk("About how much you agree to pay for one click. When a buyer looks likely, Microsoft may go a little above it.") },
   },
   language: {
     what: tk("The language of the words and texts. The ad is shown to people who search in this language."),

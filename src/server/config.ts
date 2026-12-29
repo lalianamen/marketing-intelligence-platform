@@ -66,6 +66,8 @@ export interface ServerConfig {
     tiktokAds: { appId: string | undefined; secret: string | undefined; redirectUri: string };
     /** X (Twitter) app (console.x.com). */
     x: { clientId: string | undefined; clientSecret: string | undefined; redirectUri: string };
+    /** Microsoft Advertising (Bing ads): an Entra ID app and the platform's developer token. */
+    microsoftAds: { clientId: string | undefined; clientSecret: string | undefined; developerToken: string | undefined; redirectUri: string };
     /** Largest file a person may put in the library (Supabase also has its own per-file limit). */
     maxUploadMb: number;
   };
@@ -156,6 +158,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
         clientSecret: env.X_CLIENT_SECRET || undefined,
         redirectUri: env.X_REDIRECT_URI ?? `${appUrl}/api/studio/oauth/x_twitter/callback`,
       },
+      microsoftAds: {
+        clientId: env.MICROSOFT_ADS_CLIENT_ID || undefined,
+        clientSecret: env.MICROSOFT_ADS_CLIENT_SECRET || undefined,
+        developerToken: env.MICROSOFT_ADS_DEVELOPER_TOKEN || undefined,
+        redirectUri: env.MICROSOFT_ADS_REDIRECT_URI ?? `${appUrl}/api/studio/oauth/microsoft_ads/callback`,
+      },
       maxUploadMb: int("STUDIO_MAX_UPLOAD_MB", 500),
     },
     initialBackfillDays: int("INITIAL_BACKFILL_DAYS", 30),
@@ -192,7 +200,7 @@ export function studioStorageConfigured(cfg: ServerConfig): boolean {
 }
 
 /** Which Ad Studio sign-ins the administrator has set up. */
-export function studioProviders(cfg: ServerConfig): { meta: boolean; google: boolean; googleBusiness: boolean; googleAds: boolean; tiktok: boolean; tiktokAds: boolean; x: boolean } {
+export function studioProviders(cfg: ServerConfig): { meta: boolean; google: boolean; googleBusiness: boolean; googleAds: boolean; tiktok: boolean; tiktokAds: boolean; x: boolean; microsoftAds: boolean } {
   const key = Boolean(cfg.tokenEncryptionKey);
   return {
     meta: key && Boolean(cfg.meta.appId && cfg.meta.appSecret),
@@ -202,5 +210,6 @@ export function studioProviders(cfg: ServerConfig): { meta: boolean; google: boo
     tiktok: key && Boolean(cfg.studio.tiktok.clientKey && cfg.studio.tiktok.clientSecret),
     tiktokAds: key && Boolean(cfg.studio.tiktokAds.appId && cfg.studio.tiktokAds.secret),
     x: key && Boolean(cfg.studio.x.clientId && cfg.studio.x.clientSecret),
+    microsoftAds: key && Boolean(cfg.studio.microsoftAds.clientId && cfg.studio.microsoftAds.clientSecret && cfg.studio.microsoftAds.developerToken),
   };
 }

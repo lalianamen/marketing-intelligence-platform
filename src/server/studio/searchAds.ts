@@ -16,7 +16,9 @@ import { usableAccount } from "./accounts";
 import type { CampaignItem } from "./data";
 import { checkPlaces, type PlacesCheck, ownClickPrice, searchStats, type SearchStats } from "./googleSearch";
 import { PlaceError, type PlaceContext } from "./place";
-import { googleAdsCfg } from "./platformCalls";
+import { googleAdsCfg, microsoftAdsCfg } from "./platformCalls";
+import { microsoftSearchStats } from "./microsoftAds";
+import { checkMicrosoftPlaces } from "./microsoftPlaces";
 import { readSitePage } from "./siteText";
 import type { StudioAccountRow } from "./accounts";
 
@@ -105,7 +107,7 @@ export interface SearchCampaignInput {
   plan: SearchPlan;
 }
 
-/** Saves a checked plan; the background work then builds it on Google, switched off. */
+/** Saves a checked plan; the background work then builds it on Google or Bing, switched off. */
 export async function insertSearchCampaign(db: Queryable, ctx: PlaceContext, x: SearchCampaignInput): Promise<void> {
   const rl = await db.query<{ ok: boolean }>("select private.rate_limit_hit($1, 50, 86400) as ok", [`studio-campaign:${ctx.company.id}`]);
   if (!rl.rows[0]?.ok) throw new PlaceError("Too many new campaigns today for this company.");
@@ -128,9 +130,10 @@ export async function insertSearchCampaign(db: Queryable, ctx: PlaceContext, x: 
   );
 }
 
-export async function searchCampaignStats(db: Queryable, companyId: string, c: Pick<CampaignItem, "account_id" | "search_ref">): Promise<SearchStats> {
+export async function searchCampaignStats(db: Queryable, companyId: string, c: Pick<CampaignItem, "account_id" | "search_ref" | "created_at">): Promise<SearchStats> {
   const cfg = await loadConfigWithKeys();
   const account = await usableAccount(db, cfg, companyId, c.account_id);
+  if (account.platform === "microsoft_ads") return microsoftSearchStats(fetch, microsoftAdsCfg(cfg), account, c.search_ref!, new Date(c.created_at).toISOString().slice(0, 10));
   return searchStats(fetch, googleAdsCfg(cfg), account, c.search_ref!);
 }
 
@@ -141,5 +144,6 @@ export async function accountClickPrice(db: Queryable, companyId: string, accoun
 
 export async function checkTypedPlaces(db: Queryable, companyId: string, accountId: string, typed: string[], circles = true): Promise<PlacesCheck> {
   const cfg = await loadConfigWithKeys();
-  return checkPlaces(fetch, googleAdsCfg(cfg), await usableAccount(db, cfg, companyId, accountId), typed, circles);
+  const account = await usableAccount(db, cfg, companyId, accountId);
+  return account.platform === "microsoft_ads" ? checkMicrosoftPlaces(fetch, microsoftAdsCfg(cfg), account, typed, circles) : checkPlaces(fetch, googleAdsCfg(cfg), account, typed, circles);
 }

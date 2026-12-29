@@ -1,15 +1,18 @@
 import { Suspense } from "react";
 import { getPool } from "@/server/db";
 import { getT } from "@/server/i18n";
+import { aboutBing } from "@/lib/i18n";
 import type { CampaignItem } from "@/server/studio/data";
 import { StudioError } from "@/server/studio/http";
 import { searchCampaignStats } from "@/server/studio/searchAds";
 import { AGE_GROUPS, fineOf, INCOME_GROUPS, narrowsPeople } from "@/lib/studio/searchFine";
 import { fmtInt, fmtMoney } from "@/lib/format";
 
-/** A search ad in the list: its numbers from Google and, on a tap, its words and texts. */
+const words = async (c: CampaignItem) => (c.platform === "microsoft_ads" ? aboutBing(await getT()) : getT());
+
+/** A search ad in the list: its numbers from Google or Bing and, on a tap, its words and texts. */
 export async function SearchAdInfo({ company, c }: { company: string; c: CampaignItem }) {
-  const t = await getT();
+  const t = await words(c);
   const plan = c.search!;
   const fine = fineOf(plan);
   const who = [
@@ -36,6 +39,7 @@ export async function SearchAdInfo({ company, c }: { company: string; c: Campaig
           <Stats company={company} c={c} />
         </Suspense>
       )}
+      {c.skipped && c.skipped.length > 0 && <p className="text-amber-800" data-testid="search-skipped">{t("Microsoft did not take these phrases, the ad works without them: {list}", { list: c.skipped.join("; ") })}</p>}
       <details className="rounded-lg border border-gray-200 px-3 py-2" data-testid="search-words">
         <summary className="cursor-pointer font-medium text-gray-700">{t("Words and texts")}</summary>
         <div className="mt-2 space-y-4">
@@ -59,7 +63,7 @@ export async function SearchAdInfo({ company, c }: { company: string; c: Campaig
 }
 
 async function Stats({ company, c }: { company: string; c: CampaignItem }) {
-  const t = await getT();
+  const t = await words(c);
   let s;
   try {
     s = await searchCampaignStats(getPool(), company, c);

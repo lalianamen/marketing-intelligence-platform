@@ -90,6 +90,8 @@ export default async function ConnectionPage({ params, searchParams }: { params:
   const news = c.provider_id === "app_database" ? asNews((c.settings as Record<string, unknown> | null)?.schema_news) : [];
   const historyRunning = runs.some((r) => r.trigger === "backfill" && (r.status === "queued" || r.status === "running"));
 
+  // Microsoft Ads: the same sign-in makes the search ads on Bing.
+  const alsoAds = c.provider_id === "microsoft_ads" ? [t("Making and switching ads on Bing from here stops too.")] : [];
   const alsoPosts = ["meta_ads", "facebook_page", "instagram", "x_twitter"].includes(c.provider_id);
   return (
     <div className="space-y-6">
@@ -119,7 +121,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
                 label={t("Disconnect")}
                 danger={false}
                 title={t("Disconnect {name}?", { name })}
-                lines={[t("Automatic updates stop and the stored sign-in is removed."), ...(alsoPosts ? [t("Posting to it from the Media library stops too.")] : []), t("Data already imported stays on the dashboard.")]}
+                lines={[t("Automatic updates stop and the stored sign-in is removed."), ...(alsoPosts ? [t("Posting to it from the Media library stops too.")] : []), ...alsoAds, t("Data already imported stays on the dashboard.")]}
                 confirmLabel={t("Disconnect")}
                 pendingLabel={t("Disconnecting…")}
               />
@@ -132,6 +134,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
               lines={[
                 t("The connector and all data it imported will be permanently deleted from the database."),
                 ...(alsoPosts ? [t("Posting to it from the Media library stops too.")] : []),
+                ...alsoAds,
                 t("Dashboard and analytics numbers from this source disappear. Other sources are not affected."),
                 t("This cannot be undone."),
               ]}

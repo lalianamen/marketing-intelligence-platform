@@ -10,7 +10,8 @@ import { usableAccount } from "./accounts";
 import { StudioError } from "./http";
 import { metaAudienceSize, metaCampaignStats, metaChoices, metaPayment, searchMetaInterests, type MetaAdStats, type MetaChoices } from "./meta";
 import { googlePayment, searchGoogleInterests } from "./google";
-import { googleAdsCfg, metaApp } from "./platformCalls";
+import { microsoftPayment } from "./microsoftAds";
+import { googleAdsCfg, metaApp, microsoftAdsCfg } from "./platformCalls";
 
 // What the ad form and the list of placed ads ask Meta while the person looks at them.
 // Every call goes through the company's own connected ad account.
@@ -54,5 +55,6 @@ export async function paymentInfo(db: Queryable, companyId: string, accountId: s
   const account = await usableAccount(db, cfg, companyId, accountId);
   if (account.platform === "meta_ads") return metaPayment(fetch, metaApp(cfg), account);
   if (account.platform === "google_ads") return googlePayment(fetch, googleAdsCfg(cfg), account);
+  if (account.platform === "microsoft_ads") return microsoftPayment(fetch, microsoftAdsCfg(cfg), account);
   return { state: "unknown" };
 }

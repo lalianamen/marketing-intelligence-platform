@@ -14,7 +14,7 @@ import {
   savePlatformKey,
   type PlatformKeyProvider,
 } from "@/server/platformKeys";
-import { checkGoogleClient, checkMetaKeys, checkTikTokAdsKeys, checkTikTokKeys, checkXKeys, type CheckResult } from "@/server/platformCheck";
+import { checkGoogleClient, checkMetaKeys, checkMicrosoftAdsKeys, checkTikTokAdsKeys, checkTikTokKeys, checkXKeys, type CheckResult } from "@/server/platformCheck";
 
 // Platform setup actions: only platform administrators (table platform_admins) may use them.
 
@@ -28,8 +28,18 @@ async function admin(): Promise<string> {
 
 function provider(form: FormData): PlatformKeyProvider {
   const p = String(form.get("provider") ?? "") as PlatformKeyProvider;
-  if (!PLATFORM_KEY_PROVIDERS.includes(p) && p !== "ebay") redirect("/app/platform");
+  if (!PLATFORM_KEY_PROVIDERS.includes(p) && p !== "ebay" && p !== "microsoft_ads") redirect("/app/platform");
   return p;
+}
+
+/** The app's secret and the developer token are kept together. */
+function microsoftSecret(stored: string | undefined): { clientSecret: string; developerToken: string } {
+  try {
+    const m = JSON.parse(stored ?? "") as { clientSecret?: string; developerToken?: string };
+    return { clientSecret: m.clientSecret ?? "", developerToken: m.developerToken ?? "" };
+  } catch {
+    return { clientSecret: "", developerToken: "" };
+  }
 }
 
 async function check(p: PlatformKeyProvider, clientId: string, secret: string): Promise<CheckResult> {
@@ -48,6 +58,10 @@ async function check(p: PlatformKeyProvider, clientId: string, secret: string): 
       /* checked below */
     }
     return checkEbayApp(fetch, { appId: clientId, certId: e.certId ?? "", ruName: e.ruName ?? "" });
+  }
+  if (p === "microsoft_ads") {
+    const m = microsoftSecret(secret);
+    return checkMicrosoftAdsKeys(clientId, m.clientSecret, m.developerToken, cfg.studio.microsoftAds.redirectUri);
   }
   if (p === "meta") return checkMetaKeys(clientId, secret, cfg.meta.apiVersion);
   if (p === "tiktok") return checkTikTokKeys(clientId, secret);
@@ -160,6 +174,22 @@ export async function saveEbayKeysAction(form: FormData): Promise<void> {
   if (!result.ok) go({ error: redact(result.message) }, "ebay");
   await savePlatformKey(db, cfg.tokenEncryptionKey!, "ebay", appId, secret, userId, result);
   go({ ok: result.message }, "ebay");
+}
+
+/** Microsoft Ads: Client ID, client secret and developer token. An empty secret or token keeps the saved one. */
+export async function saveMicrosoftAdsKeysAction(form: FormData): Promise<void> {
+  const userId = await admin();
+  const cfg = loadConfig();
+  if (!cfg.tokenEncryptionKey) go({ error: "TOKEN_ENCRYPTION_KEY is missing on the server, so keys cannot be stored safely." }, "microsoft_ads");
+  const db = getPool();
+  const saved = microsoftSecret((await readPlatformKeys(db, cfg.tokenEncryptionKey!)).microsoft_ads?.secret);
+  const typed = (name: string) => String(form.get(name) ?? "").trim();
+  const clientId = typed("client_id");
+  const secret = JSON.stringify({ clientSecret: typed("client_secret") || saved.clientSecret, developerToken: typed("developer_token") || saved.developerToken });
+  const result = await check("microsoft_ads", clientId, secret);
+  if (!result.ok) go({ error: redact(result.message) }, "microsoft_ads");
+  await savePlatformKey(db, cfg.tokenEncryptionKey!, "microsoft_ads", clientId, secret, userId, result);
+  go({ ok: result.message }, "microsoft_ads");
 }
 
 /** Forget the Merchant API registration mark (the registration itself stays with Google). */

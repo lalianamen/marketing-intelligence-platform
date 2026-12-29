@@ -7,7 +7,7 @@ import { loadConfig, type ServerConfig } from "./config";
 // A saved key wins over the environment variable, so no Vercel change or redeploy is needed.
 // The secret is encrypted with TOKEN_ENCRYPTION_KEY (AAD names the provider) and never sent back.
 
-export type PlatformKeyProvider = "meta" | "tiktok" | "tiktok_ads" | "google_ads" | "ebay" | "etsy" | "google_merchant" | "x_twitter";
+export type PlatformKeyProvider = "meta" | "tiktok" | "tiktok_ads" | "google_ads" | "ebay" | "etsy" | "google_merchant" | "x_twitter" | "microsoft_ads";
 export const PLATFORM_KEY_PROVIDERS: PlatformKeyProvider[] = ["meta", "tiktok", "tiktok_ads", "etsy", "x_twitter"];
 
 export interface PlatformKey {
@@ -27,7 +27,7 @@ const aad = (p: PlatformKeyProvider) => `platform-key:${p}`;
 
 /** Overlay saved keys on the environment config (pure: easy to test). */
 export function applyPlatformKeys(cfg: ServerConfig, keys: Partial<Record<PlatformKeyProvider, PlatformKey>>): ServerConfig {
-  const out: ServerConfig = { ...cfg, google: { ...cfg.google }, meta: { ...cfg.meta }, studio: { ...cfg.studio, tiktok: { ...cfg.studio.tiktok }, tiktokAds: { ...cfg.studio.tiktokAds }, x: { ...cfg.studio.x } } };
+  const out: ServerConfig = { ...cfg, google: { ...cfg.google }, meta: { ...cfg.meta }, studio: { ...cfg.studio, tiktok: { ...cfg.studio.tiktok }, tiktokAds: { ...cfg.studio.tiktokAds }, x: { ...cfg.studio.x }, microsoftAds: { ...cfg.studio.microsoftAds } } };
   if (keys.meta) {
     out.meta.appId = keys.meta.clientId;
     out.meta.appSecret = keys.meta.secret;
@@ -47,6 +47,15 @@ export function applyPlatformKeys(cfg: ServerConfig, keys: Partial<Record<Platfo
   if (keys.x_twitter) {
     out.studio.x.clientId = keys.x_twitter.clientId;
     out.studio.x.clientSecret = keys.x_twitter.secret;
+  }
+  // Microsoft Ads: the app's secret and the developer token are kept together as JSON.
+  if (keys.microsoft_ads) {
+    try {
+      const m = JSON.parse(keys.microsoft_ads.secret) as { clientSecret?: string; developerToken?: string };
+      if (m.clientSecret && m.developerToken) Object.assign(out.studio.microsoftAds, { clientId: keys.microsoft_ads.clientId, clientSecret: m.clientSecret, developerToken: m.developerToken });
+    } catch {
+      /* unreadable: treat as not saved */
+    }
   }
   // Stores (products pack): eBay keeps Cert ID and RuName together as JSON in the secret.
   const commerce: NonNullable<ServerConfig["commerce"]> = { ...cfg.commerce };

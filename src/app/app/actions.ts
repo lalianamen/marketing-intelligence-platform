@@ -284,10 +284,10 @@ export async function updateScheduleAction(form: FormData): Promise<void> {
   redirect(`/app/connections/${id}?saved=1#schedule`);
 }
 
-/** Facebook, Instagram and X: reports and posting are one connection, so they end together. */
+/** Facebook, Instagram, X and Microsoft Ads: reports and posting are one connection, so they end together. */
 async function sharedChannelOf(userId: string, connectionId: string): Promise<[companyId: string, platform: string, externalId: string] | null> {
   const c = UUID.test(connectionId) ? await loadConnection(getPool(), userId, connectionId) : null;
-  if (!c?.external_account_id || c.access !== "manage" || ![...META_PROVIDERS, "x_twitter"].includes(c.provider_id)) return null;
+  if (!c?.external_account_id || c.access !== "manage" || ![...META_PROVIDERS, "x_twitter", "microsoft_ads"].includes(c.provider_id)) return null;
   if (await hasRunningCampaigns(getPool(), c.company_id, c.provider_id, c.external_account_id)) {
     redirect(`/app/connections/${connectionId}?error=` + encodeURIComponent("Switch off this account's running campaigns first."));
   }

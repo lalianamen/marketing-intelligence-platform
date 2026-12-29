@@ -77,6 +77,7 @@ const PROVIDER_ORIGIN: Record<string, Origin> = {
   facebook_page: "facebook_page",
   instagram: "instagram",
   x_twitter: "x_twitter",
+  microsoft_ads: "microsoft_ads",
 };
 
 /** Adds the mart rows into per-metric day sums; real rows win over sample rows per origin. */

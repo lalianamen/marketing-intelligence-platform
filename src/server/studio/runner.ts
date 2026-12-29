@@ -58,9 +58,9 @@ export async function readStudioFile(m: StudioMedia, range?: { start: number; en
 }
 
 /** What to do after an error: try again later, or stop with a sentence for the person. */
-function afterError(err: unknown, attempts: number): { retry: boolean; message: string; auth: boolean } {
+function afterError(err: unknown, attempts: number): { retry: boolean; message: string; auth: boolean; state?: Record<string, unknown> } {
   if (err instanceof StudioError) {
-    return { retry: err.retryable && attempts < MAX_ATTEMPTS, message: err.message, auth: err.kind === "auth" };
+    return { retry: err.retryable && attempts < MAX_ATTEMPTS, message: err.message, auth: err.kind === "auth", state: err.state };
   }
   console.error(JSON.stringify({ level: "error", msg: "studio.unexpected", error: redact(String((err as Error)?.message ?? err)) }));
   return { retry: attempts < 3, message: "Something went wrong on our side. We will try again.", auth: false };
@@ -252,8 +252,8 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
     await db.query(
       e.retry
         ? `update public.studio_campaigns set error = $2, lease_until = null, next_attempt_at = now() + make_interval(secs => $3), updated_at = now() where id = $1`
-        : `update public.studio_campaigns set status = 'failed', error = $2, lease_until = null, updated_at = now() where id = $1`,
-      e.retry ? [c.id, e.message, backoff(c.attempts)] : [c.id, e.message],
+        : `update public.studio_campaigns set status = 'failed', error = $2, state = coalesce($3::jsonb, state), lease_until = null, updated_at = now() where id = $1`,
+      e.retry ? [c.id, e.message, backoff(c.attempts)] : [c.id, e.message, e.state ? JSON.stringify(e.state) : null],
     );
   }
   return true;
@@ -261,7 +261,7 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
 
 /**
  * Campaigns past their end date. Meta and TikTok stop on their own (the end date is set there);
- * Google campaigns are paused here, because they are built without dates.
+ * Google and Microsoft campaigns are paused here.
  */
 async function endFinishedCampaigns(db: Queryable, cfg: ServerConfig): Promise<void> {
   const due = await db.query<{ id: string; company_id: string; account_id: string; state: Record<string, unknown>; platform: string }>(
@@ -270,7 +270,7 @@ async function endFinishedCampaigns(db: Queryable, cfg: ServerConfig): Promise<v
   );
   for (const c of due.rows) {
     try {
-      if (c.platform === "google_ads") {
+      if (c.platform === "google_ads" || c.platform === "microsoft_ads") {
         const account = await usableAccount(db, cfg, c.company_id, c.account_id);
         await switchCampaign(cfg, { account, state: c.state, on: false });
       }

@@ -101,13 +101,16 @@ function askPlatform(cfg: ServerConfig, f: FetchLike, account: StudioAccountRef,
       return tiktokCampaignNumbers(f, account, refs);
     case "google_ads":
       return googleCampaignNumbers(f, googleAdsCfg(cfg), account, refs);
+    case "microsoft_ads":
+      // Search ads have no file, so they are never asked about here.
+      return Promise.resolve({});
     case "tiktok":
       // The TikTok sign-in we ask for lets us post, not read a video's numbers.
       return Promise.resolve({});
   }
 }
 
-const CHANNEL_OF: Record<StudioPlatform, Channel> = { facebook_page: "facebook", instagram: "instagram", meta_ads: "meta", tiktok: "tiktok", tiktok_ads: "tiktok", youtube: "youtube", google_ads: "google", google_business: "google_business", x_twitter: "x" };
+const CHANNEL_OF: Record<StudioPlatform, Channel> = { facebook_page: "facebook", instagram: "instagram", meta_ads: "meta", tiktok: "tiktok", tiktok_ads: "tiktok", youtube: "youtube", google_ads: "google", google_business: "google_business", x_twitter: "x", microsoft_ads: "microsoft" };
 
 interface SourceConn {
   id: string;

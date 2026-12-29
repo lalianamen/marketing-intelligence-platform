@@ -8,7 +8,7 @@ import { CopyField } from "@/components/CopyField";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { Badge, Button, Card, Notice } from "@/components/ui";
-import { checkGoogleAction, checkPlatformKeyAction, forgetMerchantRegistrationAction, removePlatformKeyAction, saveEbayKeysAction, savePlatformKeyAction, switchGoogleAdsAction } from "./actions";
+import { checkGoogleAction, checkPlatformKeyAction, forgetMerchantRegistrationAction, removePlatformKeyAction, saveEbayKeysAction, saveMicrosoftAdsKeysAction, savePlatformKeyAction, switchGoogleAdsAction } from "./actions";
 import { ebayCallbackUrl, ebayDeletionEndpoint, ebayVerificationToken } from "@/server/connectors/ebay";
 import { etsyRedirectUri } from "@/server/connectors/etsy";
 import { MERCHANT_SCOPE } from "@/server/connectors/merchantCenter";
@@ -68,6 +68,47 @@ function Steps({ steps }: { steps: Step[] }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** Keys of three parts. A saved secret can be left empty. */
+function ThreeKeysForm({ provider, action, fields, saved, t }: { provider: PlatformKeyProvider; action: (form: FormData) => Promise<void>; fields: { name: string; label: string; value?: string; secret: boolean }[]; saved?: PlatformKeyStatus; t: TFunction }) {
+  return (
+    <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
+      <form action={action} className="grid gap-3 sm:grid-cols-3" data-testid={`key-form-${provider}`}>
+        {fields.map((f) => (
+          <label key={f.name} className="block text-sm">
+            <span className="font-medium text-gray-800">{f.label}</span>
+            <input
+              name={f.name}
+              type={f.secret ? "password" : "text"}
+              required={!(f.secret && saved)}
+              defaultValue={f.value}
+              placeholder={f.secret && saved ? t("Saved. Leave empty to keep it") : ""}
+              autoComplete={f.secret ? "new-password" : "off"}
+              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            />
+          </label>
+        ))}
+        <div className="sm:col-span-3"><SubmitButton pendingText={t("Checking…")}>{t("Save and check")}</SubmitButton></div>
+      </form>
+      {saved && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-gray-600">
+          <span>{t("Saved")} {new Date(saved.updatedAt).toLocaleString("en-US")}{saved.checkResult && ` · ${t("last check:")} ${t(saved.checkResult.replace(/^(ok|fail): /, ""))}`}</span>
+          <ConfirmButton
+            action={removePlatformKeyAction}
+            fields={{ provider }}
+            label={t("Remove keys")}
+            title={t("Remove these app keys?")}
+            lines={[t("Nobody can connect this platform until new keys are saved."), t("Accounts already connected stop working when their sign-in needs renewing.")]}
+            confirmLabel={t("Remove")}
+            pendingLabel={t("Removing…")}
+            triggerClassName="text-xs text-red-700 hover:underline"
+          />
+        </div>
+      )}
+      <p className="mt-2 text-xs text-gray-500">{t("The secret is stored encrypted and is never shown again. Keys are checked with the platform before they are saved.")}</p>
+    </div>
   );
 }
 
@@ -155,6 +196,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
   const xReady = Boolean(saved.x_twitter || (cfg.studio.x.clientId && cfg.studio.x.clientSecret));
   const googleReady = Boolean(cfg.google.clientId && cfg.google.clientSecret);
   const googleAdsOn = Boolean(saved.google_ads) || cfg.google.adsEnabled;
+  const microsoftReady = Boolean(saved.microsoft_ads || (cfg.studio.microsoftAds.clientId && cfg.studio.microsoftAds.clientSecret && cfg.studio.microsoftAds.developerToken));
   const ebayReady = Boolean(saved.ebay);
   const etsyReady = Boolean(saved.etsy);
   // Google's approval is not told to us; a connected profile proves it.
@@ -183,6 +225,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
           { id: "tiktok", label: "TikTok", ready: tiktokReady },
           { id: "tiktok-ads", label: t("TikTok ads"), ready: tiktokAdsReady },
           { id: "x_twitter", label: "X (Twitter)", ready: xReady },
+          { id: "microsoft_ads", label: "Microsoft Ads (Bing)", ready: microsoftReady },
           { id: "merchant", label: "Google Merchant Center", ready: googleReady && merchantReady },
           { id: "ebay", label: "eBay", ready: ebayReady },
           { id: "etsy", label: "Etsy", ready: etsyReady },
@@ -451,6 +494,41 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
 
       <Section
         t={t}
+        id="microsoft_ads"
+        title="Microsoft Ads (Bing)"
+        ready={microsoftReady}
+        minutes={t("about 20 minutes")}
+        intro={t("Lets users make search ads on Bing and see their spend next to other channels. Microsoft takes no money for this access.")}
+      >
+        {fromEnv("microsoft_ads", microsoftReady)}
+        <Steps
+          steps={[
+            { text: <Rich text={t("Open a **Microsoft Advertising** account, if there is none yet. It is free. When it offers to make the first ad, skip it or leave it switched off.")} />, link: { href: "https://ads.microsoft.com", label: t("Open Microsoft Advertising") } },
+            { text: <Rich text={t("In the same account open the developer settings and press **Request Token**. Copy the token: this is the first key.")} />, link: { href: "https://ads.microsoft.com/cc/Settings/DevSettings", label: t("Open the developer settings") } },
+            {
+              text: <Rich text={t("Register the platform as an app in **Microsoft Entra** (Azure). A personal @outlook.com or @hotmail.com account does not open this page by itself: Microsoft asks to create a free Azure directory first. Press **New registration**, give any name, and under supported accounts choose the option with **any Entra ID tenant and personal Microsoft accounts**.")} />,
+              link: { href: "https://go.microsoft.com/fwlink/?linkid=2083908", label: t("Open app registrations") },
+            },
+            { text: <Rich text={t("In the same form, under Redirect URI choose **Web** and paste this address. Press **Register**.")} />, copy: [{ label: "Redirect URI", value: cfg.studio.microsoftAds.redirectUri }] },
+            { text: <Rich text={t("Copy the **Application (client) ID** from the Overview page. Then open **Certificates & secrets** → **New client secret** and copy its **Value** (not the Secret ID): Microsoft shows it only once. It has an end date, choose the longest.")} /> },
+            { text: <Rich text={t("Paste all three below and press **Save and check**.")} /> },
+          ]}
+        />
+        <ThreeKeysForm
+          t={t}
+          provider="microsoft_ads"
+          action={saveMicrosoftAdsKeysAction}
+          saved={saved.microsoft_ads}
+          fields={[
+            { name: "client_id", label: "Application (client) ID", value: saved.microsoft_ads?.clientId, secret: false },
+            { name: "client_secret", label: "Client secret (Value)", secret: true },
+            { name: "developer_token", label: "Developer token", secret: true },
+          ]}
+        />
+      </Section>
+
+      <Section
+        t={t}
         id="x_twitter"
         title="X (Twitter)"
         ready={xReady}
@@ -573,45 +651,17 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
             { text: <Rich text={t("Paste **App ID**, **Cert ID** (Production) and the **RuName** below and press **Save and check**.")} /> },
           ]}
         />
-        <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
-          <form action={saveEbayKeysAction} className="grid gap-3 sm:grid-cols-3" data-testid="key-form-ebay">
-            {[
-              { name: "app_id", label: "App ID (Client ID)", value: saved.ebay?.clientId, secret: false },
-              { name: "cert_id", label: "Cert ID (Client Secret)", value: undefined, secret: true },
-              { name: "ru_name", label: "RuName", value: undefined, secret: false },
-            ].map((f) => (
-              <label key={f.name} className="block text-sm">
-                <span className="font-medium text-gray-800">{f.label}</span>
-                <input
-                  name={f.name}
-                  type={f.secret ? "password" : "text"}
-                  required={!(f.secret && saved.ebay)}
-                  defaultValue={f.value}
-                  placeholder={f.secret && saved.ebay ? t("Saved. Leave empty to keep it") : ""}
-                  autoComplete={f.secret ? "new-password" : "off"}
-                  className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                />
-              </label>
-            ))}
-            <div className="sm:col-span-3"><SubmitButton pendingText={t("Checking…")}>{t("Save and check")}</SubmitButton></div>
-          </form>
-          {saved.ebay && (
-            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-gray-600">
-              <span>{t("Saved")} {new Date(saved.ebay.updatedAt).toLocaleString("en-US")}{saved.ebay.checkResult && ` · ${t("last check:")} ${t(saved.ebay.checkResult.replace(/^(ok|fail): /, ""))}`}</span>
-              <ConfirmButton
-                action={removePlatformKeyAction}
-                fields={{ provider: "ebay" }}
-                label={t("Remove keys")}
-                title={t("Remove these app keys?")}
-                lines={[t("Nobody can connect this platform until new keys are saved."), t("Accounts already connected stop working when their sign-in needs renewing.")]}
-                confirmLabel={t("Remove")}
-                pendingLabel={t("Removing…")}
-                triggerClassName="text-xs text-red-700 hover:underline"
-              />
-            </div>
-          )}
-          <p className="mt-2 text-xs text-gray-500">{t("The secret is stored encrypted and is never shown again. Keys are checked with the platform before they are saved.")}</p>
-        </div>
+        <ThreeKeysForm
+          t={t}
+          provider="ebay"
+          action={saveEbayKeysAction}
+          saved={saved.ebay}
+          fields={[
+            { name: "app_id", label: "App ID (Client ID)", value: saved.ebay?.clientId, secret: false },
+            { name: "cert_id", label: "Cert ID (Client Secret)", secret: true },
+            { name: "ru_name", label: "RuName", secret: false },
+          ]}
+        />
       </Section>
 
       <Section

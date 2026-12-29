@@ -15,9 +15,10 @@ Last updated: 2026-12-13. Status meanings: **Working** = connected to a real acc
 | Google Ads | Implemented, **not verified live** (no Google Ads account yet); simulated mode working | live, simulated |
 | Your app's database (Supabase) + Funnel | Implemented, **not verified live** (integration-tested against a local database with the generated read-only login) | live |
 | Meta: ads, Facebook Page, Instagram (organic) | Implemented, **not verified live** (one "Connect with Facebook"; mocked tests) | live |
+| Microsoft Ads (Bing): search ads and their numbers | Implemented, **not verified live** (one "Connect Microsoft Ads"; mocked tests) | live |
 | X (Twitter): posting and post numbers | Implemented, **not verified live** (one "Connect with X"; mocked tests) | live |
 | Ad Studio (posting + paid campaigns: Facebook, Instagram, TikTok, YouTube, Meta ads, TikTok ads, Google Ads Demand Gen) | Implemented, **not verified live** (mocked tests; see `docs/AD_STUDIO.md`) | publish / ads |
-| Microsoft Advertising, Semrush, TikTok, WordPress, CRM | Planned (catalog entry only); use CSV meanwhile | — |
+| Semrush, TikTok, WordPress, CRM | Planned (catalog entry only); use CSV meanwhile | — |
 | Stores and marketplaces: Shopify, WooCommerce, Amazon Seller Central, Walmart Marketplace, Mirakl marketplaces (Home Depot suppliers, Lowe's, Best Buy, Macy's…), eBay, Etsy, Google Merchant Center | Implemented, **not verified live** (mocked tests on each API's documented answers) | live |
 | Yelp (page + Yelp Ads) | Implemented, **not verified live** (Reporting API v3; needs a Yelp API key that Yelp enabled for Reporting; mocked tests on Yelp's documented answers) | live |
 
@@ -261,6 +262,18 @@ Google user can read and connects it:
 - Days are Pacific Time. If Meta refuses a metric, the others still load and the update history names the refused one.
 - Dashboard: `fb.*` / `ig.*` views, contact clicks, interactions, new followers. They never count as ad spend or leads.
 
+## Microsoft Ads (Bing) (implemented, not verified live)
+
+- Connect: Search ads → Bing → **Connect Microsoft Ads** (or Add connector → Microsoft Ads). One sign-in for making search ads and for
+  reports (scope `msads.manage`). Every ad account of the person becomes a Media library account and a data connector.
+- Administrator, once: Platform setup → Microsoft Ads (Bing): developer token, app registration in Microsoft Entra (any tenant and
+  personal accounts), client secret. Or env `MICROSOFT_ADS_*`.
+- API: REST v13 (`src/server/studio/microsoftApi.ts`). The account is stored as `account~customer`: every call needs both ids.
+- Reports (`src/server/connectors/microsoftAds.ts`): campaign performance per day, zipped CSV. Microsoft prepares it for a while; when it
+  is not ready in a minute, its id is kept in the connection state and picked up a few minutes later. Last 7 days are loaded again.
+- Conversions come from `ConversionsQualified` and need Microsoft's tag (UET) on the site.
+- Building ads (`src/server/studio/microsoftAds.ts`): step by step, always paused. Places: `microsoftPlaces.ts` reads Microsoft's own file.
+
 ## X (Twitter) (implemented, not verified live)
 
 - X API v2, OAuth 2.0 with PKCE. One sign-in serves posting (Media library) and reports. X replaces the refresh token on every
@@ -493,7 +506,6 @@ yellow label with the reason and "Reload these days" (owner / admin / editor; vi
 | Provider | Notes |
 |---|---|
 | Meta Ads | Marketing API; app review + business verification likely needed. Not verified |
-| Microsoft Advertising | Reporting API; developer token required. Not verified |
 | Microsoft Clarity | Data export API with limited history. Not verified |
 | Semrush | Paid API units (see Semrush pricing). Not verified |
 | TikTok Ads | Marketing API app approval. Not verified |

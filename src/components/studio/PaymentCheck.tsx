@@ -4,7 +4,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { paymentAction } from "@/app/app/studio/actions";
 import { useT } from "@/components/I18nProvider";
 import { fmtMoney } from "@/lib/format";
-import { PAYMENT_TEXT, paymentUrl, type PaymentInfo, type PaymentPlatform } from "@/lib/studio/payment";
+import { PAYMENT_TEXT, PAYMENT_WHO, paymentUrl, type PaymentInfo, type PaymentPlatform } from "@/lib/studio/payment";
 
 // Can this ad account pay? Asked from the platform while the page is open. After the person goes to
 // the platform's payment page and comes back, it is asked again by itself.
@@ -60,7 +60,7 @@ export function PaymentCheck({ account, platform, externalId, name, onlyProblems
   if (!info) return onlyProblems ? null : <p className="text-xs text-gray-500">{t("Checking the payment…")}</p>;
   const say = PAYMENT_TEXT[info.state];
   if (onlyProblems && !say.bad) return null;
-  const who = platform === "meta_ads" ? "Meta" : "Google";
+  const who = PAYMENT_WHO[platform];
   const link = (className: string) => (
     <a href={paymentUrl(platform, externalId)} target="_blank" rel="noopener noreferrer" onClick={() => (left.current = true)} className={className} data-testid="payment-link">
       {t(say.button)} ↗

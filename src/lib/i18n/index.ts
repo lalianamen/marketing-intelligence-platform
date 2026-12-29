@@ -61,6 +61,14 @@ export function makeT(locale: Locale): TFunction {
   return (text, vars) => translate(locale, text, vars);
 }
 
+/**
+ * The search ad pages speak about Google; for the same ads on Bing the names change, the rest of the
+ * text is the same. Only our own text changes, never what a person typed (it comes in `vars`).
+ */
+export function aboutBing(t: TFunction): TFunction {
+  return (text, vars) => fill(t(text).replace(/Google Ads/g, "Microsoft Ads").replace(/Google/g, "Bing"), vars);
+}
+
 export function dictionaryFor(locale: Locale): Dictionary | null {
   return DICTIONARIES[locale];
 }

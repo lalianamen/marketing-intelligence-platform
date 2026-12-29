@@ -18,6 +18,8 @@ export interface SettingHelp {
   meta?: string;
   /** Google Ads: replaces the lines that are different there. */
   google?: { what?: string; up?: string; down?: string; tip?: string };
+  /** Where the same search ad works differently on Bing. */
+  bing?: Partial<Pick<SettingHelp, "what" | "up" | "down" | "tip">>;
 }
 
 export const AD_HELP = {

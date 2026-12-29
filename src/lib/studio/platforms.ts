@@ -1,16 +1,17 @@
 // Ad Studio: what each platform takes. Shared by the pages and the server (no secrets here).
 
-export type StudioPlatform = "facebook_page" | "instagram" | "tiktok" | "youtube" | "google_business" | "x_twitter" | "meta_ads" | "tiktok_ads" | "google_ads";
+export type StudioPlatform = "facebook_page" | "instagram" | "tiktok" | "youtube" | "google_business" | "x_twitter" | "meta_ads" | "tiktok_ads" | "google_ads" | "microsoft_ads";
 export type MediaKind = "image" | "video";
 export type CampaignGoal = "traffic" | "awareness" | "calls" | "video_views" | "engagement" | "conversions" | "messages";
 
 export const PUBLISH_PLATFORMS = ["facebook_page", "instagram", "tiktok", "youtube", "google_business", "x_twitter"] as const;
+/** Ads made from a file of the library. Search ads (Google, Bing) are words only and have their own page. */
 export const AD_PLATFORMS = ["meta_ads", "tiktok_ads", "google_ads"] as const;
 
 export interface PlatformInfo {
   label: string;
   /** Which sign-in brings this account in. */
-  provider: "meta" | "tiktok" | "google" | "tiktok_ads" | "x_twitter";
+  provider: "meta" | "tiktok" | "google" | "tiktok_ads" | "x_twitter" | "microsoft_ads";
   /** What can be posted, as one post. */
   accepts: { images: { min: number; max: number } | null; video: boolean; mixed: boolean };
   maxCaption: number;
@@ -72,6 +73,13 @@ export const PLATFORMS: Record<StudioPlatform, PlatformInfo> = {
     accepts: { images: null, video: true, mixed: false },
     maxCaption: 100,
     note: "Video ads. Your TikTok account must be linked to the ad account (TikTok Ads Manager → Assets → Identities).",
+  },
+  microsoft_ads: {
+    label: "Microsoft Ads (Bing)",
+    provider: "microsoft_ads",
+    accepts: { images: null, video: false, mixed: false },
+    maxCaption: 0,
+    note: "Search ads only: words and texts, no pictures or videos.",
   },
   google_ads: {
     label: "Google Ads (YouTube, Gmail, Discover)",

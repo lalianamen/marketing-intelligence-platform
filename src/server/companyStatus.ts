@@ -102,6 +102,7 @@ export const PROVIDER_LABEL: Record<string, string> = {
   facebook_page: "Facebook Page",
   instagram: "Instagram",
   x_twitter: "X (Twitter)",
+  microsoft_ads: "Microsoft Ads (Bing)",
   app_database: "Supabase",
   yelp_ads: "Yelp",
   google_business_profile: "Google Business Profile",

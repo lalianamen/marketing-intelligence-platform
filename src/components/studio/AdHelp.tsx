@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useRef, useState } from "react";
 import { Hint } from "@/components/Hint";
-import { useT } from "@/components/I18nProvider";
+import { useAboutBing, useT } from "@/components/I18nProvider";
 import { AD_HELP, GOAL_HELP, GOOGLE_GOAL_HELP, type AdHelpId, type SettingHelp } from "@/lib/help/adForm";
 import { fmtMoney } from "@/lib/format";
 import { adOutcome, type OutcomeLine } from "@/lib/studio/adOutcome";
@@ -19,7 +19,8 @@ export const GoogleForm = createContext(false);
 export function HelpBody({ help, meta }: { help: SettingHelp; meta: boolean }) {
   const t = useT();
   const google = useContext(GoogleForm);
-  const h: SettingHelp = google ? { ...help, ...help.google } : help;
+  const bing = useAboutBing();
+  const h: SettingHelp = google ? { ...help, ...help.google } : bing ? { ...help, ...help.bing } : help;
   return (
     <span className="block space-y-2">
       <span className="block">{t(h.what)}</span>
