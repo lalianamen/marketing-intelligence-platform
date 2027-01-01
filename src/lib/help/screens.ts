@@ -14,6 +14,14 @@ export const SCREENS = {
     ],
     cost: FREE,
   },
+  weekly: {
+    what: tk("Last week in three numbers: how much went on ads, what the ads brought and what the whole business earned. Below is one thing to do this week."),
+    how: [
+      tk("Press the button on your phone once. After that the results come by themselves every Monday at 9 in the morning."),
+      tk("On iPhone, first add the platform to the Home Screen: Apple only lets installed apps send notifications."),
+    ],
+    cost: FREE,
+  },
   analytics: {
     what: tk("Charts and tables from all your sources, sorted into boards by topic: search, sales, ads."),
     how: [tk("Pick a board and a period."), tk("Press “Edit boards” to build your own: tick the numbers you want to compare, even from different services.")],
