@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 // Telegram: find groups and channels, keep the ones where the ad may go, post the ad by ticks.
-export default async function TelegramPage() {
+export default async function TelegramPage({ searchParams }: { searchParams: Promise<{ topic?: string; city?: string; lang?: string }> }) {
+  const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("studio");
   const db = getPool();
@@ -33,6 +34,7 @@ export default async function TelegramPage() {
         src={src}
         canSearch={Boolean(tracker?.keySaved)}
         tz={ctx.company.timezone}
+        find={sp.topic ? { topic: sp.topic.slice(0, 80), city: (sp.city ?? "").slice(0, 80), language: sp.lang ?? "" } : undefined}
       />
     </div>
   );

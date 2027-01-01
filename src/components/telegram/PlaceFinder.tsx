@@ -5,18 +5,18 @@ import { addPlaceAction, checkLinksAction, searchPlacesAction } from "@/app/app/
 import { useT } from "@/components/I18nProvider";
 import { Rich } from "@/components/Rich";
 import { Button, Card, Notice } from "@/components/ui";
-import { askAdmin, type FoundPlace, openWithText, type SavedPlace, SEARCH_LANGUAGES, type SearchFor, type SearchLanguage, searchQuery } from "@/lib/telegram";
+import { askAdmin, type FoundPlace, isSearchLanguage, openWithText, type SavedPlace, SEARCH_LANGUAGES, type SearchFor, type SearchLanguage, searchQuery } from "@/lib/telegram";
 import { PlaceFacts } from "./PlaceFacts";
 
 const input = "mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-[15px]";
 const small = "inline-flex min-h-10 items-center justify-center rounded-xl px-3.5 py-2 text-sm font-semibold";
 
 /** Search for groups and channels, or paste known links; every find goes to "My places" or to "Waiting". */
-export function PlaceFinder({ places, canSearch, hasBot, adText }: { places: SavedPlace[]; canSearch: boolean; hasBot: boolean; adText: string }) {
+export function PlaceFinder({ places, canSearch, hasBot, adText, start: first }: { places: SavedPlace[]; canSearch: boolean; hasBot: boolean; adText: string; start?: { topic: string; city: string; language: string } }) {
   const t = useT();
-  const [topic, setTopic] = useState("");
-  const [city, setCity] = useState("");
-  const [language, setLanguage] = useState<SearchLanguage>("ru");
+  const [topic, setTopic] = useState(first?.topic ?? "");
+  const [city, setCity] = useState(first?.city ?? "");
+  const [language, setLanguage] = useState<SearchLanguage>(isSearchLanguage(first?.language) ? first.language : "ru");
   const [what, setWhat] = useState<SearchFor>("groups");
   const [links, setLinks] = useState("");
   const [found, setFound] = useState<FoundPlace[] | null>(null);

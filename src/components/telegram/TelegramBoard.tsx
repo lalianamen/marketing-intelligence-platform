@@ -25,9 +25,11 @@ interface Props {
   src: boolean;
   canSearch: boolean;
   tz: string;
+  /** From "Who do you want to reach?": the search is already filled in. */
+  find?: { topic: string; city: string; language: string };
 }
 
-export function TelegramBoard({ manage, settings, places, media, src, canSearch, tz }: Props) {
+export function TelegramBoard({ manage, settings, places, media, src, canSearch, tz, find }: Props) {
   const t = useT();
   const [text, setText] = useState(settings.adText);
   const [link, setLink] = useState(settings.adLink);
@@ -51,7 +53,7 @@ export function TelegramBoard({ manage, settings, places, media, src, canSearch,
 
   // The search leads until there is something in the list; it does not move while the page is open.
   const [searchFirst] = useState(() => places.every((p) => p.own));
-  const finder = manage && !round && <PlaceFinder places={places} canSearch={canSearch} hasBot={Boolean(settings.botUsername)} adText={text} />;
+  const finder = manage && !round && <PlaceFinder places={places} canSearch={canSearch} hasBot={Boolean(settings.botUsername)} adText={text} start={find} />;
 
   const own = places.find((p) => p.own) ?? null;
   const mine = places.filter((p) => p.allowed || p.own);

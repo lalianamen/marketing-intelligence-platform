@@ -55,6 +55,8 @@ export interface DraftInput {
   what: string;
   /** The person\'s own search phrases, cleaned. */
   own: string[];
+  /** The ad is for these customers only. */
+  audience?: string;
   targeting: Targeting;
   goal: SearchGoal;
   language: SearchLanguage;
@@ -74,6 +76,7 @@ export async function draftSearchAd(db: Queryable, encKey: string, who: { userId
     site: x.link,
     what: x.what,
     own: x.own,
+    audience: x.audience,
     place: t.area === "custom" ? t.places.slice(0, 5).map((p) => p.q).join("; ") + (t.places.length > 5 ? ` and ${t.places.length - 5} more places` : "") : t.area === "la_radius" || t.area === "los_angeles" ? "Los Angeles, CA" : AREAS[t.area].label,
     // A typed "Glendale, CA" is a city; a state, ZIP code or country is not a word people add to a search.
     // With many cities the words would name only the first ones, so they name none.
