@@ -62,7 +62,7 @@ const SOURCES: Record<string, string> = {
   RELATED_VIDEO: tk("Related videos"),
 };
 
-const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+const input = "mt-1 block w-full rounded-xl border border-gray-300 min-h-11 px-3 py-2 text-[15px]";
 
 function Hidden({ account, view }: { account: string; view: View }) {
   return (
@@ -116,8 +116,8 @@ export default async function YouTubePage({ searchParams }: { searchParams: Prom
         <Card title={t("No YouTube channel connected yet")}>
           <p className="text-sm text-gray-600">{t("Connect your channel or create a new one; then you can manage it here.")}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <a href="/app/studio/channels" className="inline-flex items-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700">{t("Connect YouTube")}</a>
-            <a href="/app/studio/channels/youtube" className="inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50">{t("Create a new channel")}</a>
+            <a href="/app/studio/channels" className="min-h-11 inline-flex items-center rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700">{t("Connect YouTube")}</a>
+            <a href="/app/studio/channels/youtube" className="min-h-11 inline-flex items-center rounded-xl bg-white px-4 py-2 text-[15px] font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50">{t("Create a new channel")}</a>
           </div>
         </Card>
       </div>
@@ -159,7 +159,7 @@ export default async function YouTubePage({ searchParams }: { searchParams: Prom
             {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <input type="hidden" name="view" value={view} />
-          <button className="rounded-lg px-2 py-1 text-sm text-brand-700 ring-1 ring-gray-300">{t("Open")}</button>
+          <button className="inline-flex items-center justify-center min-h-11 rounded-xl px-4 py-2 text-[15px] text-brand-700 ring-1 ring-gray-300">{t("Open")}</button>
         </form>
       )}
 

@@ -47,7 +47,7 @@ export function DataCheck({
         {check.auto_reload_at && check.problem_from ? ` · ${t("reloaded automatically once")}` : ""}
       </p>
       {canManage && reconnect && (
-        <a href={reconnect} className="relative z-10 inline-flex items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 min-h-10">
+        <a href={reconnect} className="relative z-10 inline-flex items-center rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700 min-h-11">
           {t("Reconnect")}
         </a>
       )}
@@ -55,7 +55,7 @@ export function DataCheck({
         <form action={reloadProblemDaysAction} className="relative z-10">
           <input type="hidden" name="connection_id" value={connectionId} />
           <input type="hidden" name="back" value={back} />
-          <button className="inline-flex items-center rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50" data-testid="reload-days">
+          <button className="min-h-11 inline-flex items-center rounded-xl bg-white px-4 py-2 text-[15px] font-medium text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50" data-testid="reload-days">
             {t("Reload these days")}
           </button>
         </form>

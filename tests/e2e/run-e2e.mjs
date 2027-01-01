@@ -102,15 +102,17 @@ try {
   await page.click('[data-testid="company-row"] a');
   await page.waitForURL(/\/app$/);
   assert.equal(await page.locator('[data-testid="current-company"]').textContent(), "Sunrise Heating & Air (demo)");
+  await page.getByTestId("today-main").getByText("Connect your ads and your website").waitFor();
+  await page.goto(`${BASE}/app/results`);
   await page.getByText("Connect your first source").waitFor();
-  step("clicking a company opens its dashboard with its own menu");
+  step("clicking a company opens Today with its own menu; Results ask for the first source");
 
   await page.goto(`${BASE}/app/connections`);
   await page.getByText("No connectors yet").waitFor();
   await page.click('a:has-text("+ Add connector") >> nth=0');
   await page.waitForURL(/\/app\/connections\/new$/);
   await page.getByText("Upload a spreadsheet (CSV)").waitFor();
-  assert.equal(await page.getByText("Other platforms").count(), 0, "only connectable sources are listed");
+  assert.equal(await page.getByText("Other platforms", { exact: true }).count(), 0, "only connectable sources are listed");
   step("Data Connections → + Add connector lists only sources that can be connected now");
   await page.click('a:has-text("Connect with an API token")');
   await page.waitForURL(/\/app\/connections\/clarity$/);
@@ -340,7 +342,14 @@ try {
     step("full data: offered on a loaded GA4 connector with what will happen");
   }
 
+  await page.goto(`${BASE}/app`);
+  await page.getByTestId("today-main").waitFor();
+  await page.getByTestId("today-numbers").waitFor();
+  await page.screenshot({ path: `${OUT}/09-today.png`, fullPage: true });
+  step("Today: one main thing and the numbers of 7 days");
+  // An old link to the charts still opens them.
   await page.goto(`${BASE}/app?days=90`);
+  await page.waitForURL(/\/app\/results\?days=90$/);
   await page.getByTestId("connectors-summary").waitFor();
   await page.getByTestId("dashboard-widget").first().waitFor();
   await page.screenshot({ path: `${OUT}/09-dashboard.png`, fullPage: true });
@@ -362,7 +371,7 @@ try {
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   assert.equal(bg, "rgb(14, 17, 22)", "dark page background");
   await page.screenshot({ path: `${OUT}/12-dark-account.png`, fullPage: true });
-  await page.goto(`${BASE}/app?days=90`);
+  await page.goto(`${BASE}/app/results?days=90`);
   await page.screenshot({ path: `${OUT}/13-dark-dashboard.png`, fullPage: true });
   await page.goto(`${BASE}/app/account`);
   await page.getByTestId("appearance").getByLabel("Light").check();
@@ -391,7 +400,8 @@ try {
   await page.goto(`${BASE}/app`);
   assert.equal(await page.locator('button:has-text("Delete company")').count(), 0, "no delete button in the company header");
   await page.evaluate(() => { window.__sameDocument = true; });
-  await page.click('nav[aria-label="Company"] a:has-text("Settings")');
+  await page.getByTestId("menu-toggle").click();
+  await page.click('[data-testid="app-sidebar"] a:has-text("Settings")');
   await page.waitForURL(/\/app\/settings$/);
   await page.click('button:has-text("Delete company")');
   assert.equal(await page.evaluate(() => window.__sameDocument), true, "the menu opens pages without reloading the site");

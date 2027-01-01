@@ -94,8 +94,8 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
   };
 
   const ownName = (key: string) => own.find((o) => `my.${o.key}` === key)?.name || t("My data");
-  const input = "mt-1 block w-full rounded border border-gray-300 bg-white px-2 py-1 text-sm";
-  const small = "rounded-lg bg-white px-2.5 py-1 text-xs text-gray-900 ring-1 ring-gray-300 hover:bg-gray-50 disabled:opacity-40";
+  const input = "mt-1 block w-full rounded-xl border border-gray-300 bg-white min-h-11 px-3 py-2 text-[15px]";
+  const small = "inline-flex items-center justify-center min-h-11 rounded-xl bg-white px-4 py-2 text-[15px] text-gray-900 ring-1 ring-gray-300 hover:bg-gray-50 disabled:opacity-40";
 
   return (
     <details className="mt-3 border-t border-gray-200 pt-3 text-gray-900" open={open} data-testid="universal-editor">
@@ -301,7 +301,7 @@ export function UniversalBlockEditor({ block, options, companyId, period, open }
         </fieldset>
 
         {error && <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
-        <button className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 min-h-10" data-testid="save-universal">{t("Save")}</button>
+        <button className="inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700 min-h-11" data-testid="save-universal">{t("Save")}</button>
       </form>
     </details>
   );

@@ -19,7 +19,7 @@ import type { AudienceSize } from "@/server/studio/metaForm";
 // The settings only Facebook + Instagram ads have. Pixels and audiences come from the ad account
 // itself; nobody copies ids. Everything below the goal is optional.
 
-const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+const input = "mt-1 block w-full rounded-xl border border-gray-300 min-h-11 px-3 py-2 text-[15px]";
 const WEEK = 7 * 86400_000;
 
 type Loaded = { choices: MetaChoices | null; error: string | null };
@@ -116,7 +116,7 @@ export function MetaGoalFields({ account, variant, options: o, currency }: Props
         {choices && !choices.leads.allowed && choices.leads.allowUrl && (
           <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-300" data-testid="leads-allow">
             <p>{t("First allow requests on Facebook: one press, then you come back here. It lets the platform make the form and bring the requests to your list.")}</p>
-            <a href={choices.leads.allowUrl + media} className="inline-flex min-h-10 items-center rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700">{t("Allow requests")}</a>
+            <a href={choices.leads.allowUrl + media} className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700 text-[15px]">{t("Allow requests")}</a>
           </div>
         )}
         {choices?.leads.allowed && choices.leads.terms === false && (
@@ -317,7 +317,7 @@ function PeopleCheck({ account, variant, currency }: { account: string; variant:
           {size && !now && <p className="text-amber-800">{t("The settings have changed. Count again.")}</p>}
         </div>
         {!now?.value && (
-          <button type="button" onClick={check} disabled={busy} className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50 disabled:opacity-50" data-testid="audience-size">
+          <button type="button" onClick={check} disabled={busy} className="inline-flex items-center justify-center min-h-11 rounded-xl bg-white px-4 py-2 text-[15px] font-medium text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50 disabled:opacity-50" data-testid="audience-size">
             {busy ? t("Counting…") : t("How many people is that?")}
           </button>
         )}

@@ -39,7 +39,7 @@ import { AdTextFields } from "@/components/studio/AdTextFields";
 export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+const input = "mt-1 block w-full rounded-xl border border-gray-300 min-h-11 px-3 py-2 text-[15px]";
 const pick = "flex items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1";
 
 // Media library → one file → Place: tick the pages to post on and the ad accounts to advertise on,
@@ -93,7 +93,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
   const connectMeta = (
     <a
       href={`/app/connections/meta?media=${file!.id}`}
-      className="inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+      className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700"
       data-testid="place-connect-meta"
     >
       {t("Connect Facebook and Instagram")}
@@ -102,7 +102,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
   const connectGoogle = (provider: "google" | "google_ads" | "google_business", label: string) => (
     <a
       href={`/api/studio/oauth/${provider}/start?company=${ctx.company.id}&media=${file!.id}`}
-      className="inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+      className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700"
       data-testid={`place-connect-${provider}`}
     >
       {label}
@@ -220,7 +220,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                         <div className="space-y-2" data-testid="place-allow-ads">
                           <a
                             href={`/api/oauth/meta/start?company=${ctx.company.id}&media=${file!.id}&ads=1`}
-                            className="inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+                            className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700"
                           >
                             {t("Allow ads on Facebook and Instagram")}
                           </a>
@@ -315,7 +315,7 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
                       <div className="space-y-1">
                         <a
                           href={`/api/studio/oauth/x_twitter/start?company=${ctx.company.id}&media=${file!.id}`}
-                          className="inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+                          className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700"
                           data-testid="place-connect-x_twitter"
                         >
                           {t("Connect X (Twitter)")}

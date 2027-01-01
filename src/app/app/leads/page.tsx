@@ -25,7 +25,7 @@ export const maxDuration = 60;
 // Requests and calls: everyone who contacted the business, from every source, in one list.
 // Whoever still waits for an answer comes first: that is where the money is lost.
 
-const input = "mt-1 block min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2 text-[15px]";
+const input = "mt-1 block min-h-11 w-full rounded-xl border border-gray-300 px-3 py-2 text-[15px]";
 const act = "inline-flex min-h-11 items-center justify-center rounded-xl px-5 text-[15px] font-semibold";
 const TONE = { new: "amber", talking: "blue", booked: "blue", won: "green", lost: "gray" } as const;
 const PLACES = new Set<string>(Object.values(FORM_PLACES));

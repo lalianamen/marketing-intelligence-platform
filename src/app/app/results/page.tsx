@@ -1,0 +1,472 @@
+import { getCompanyContext } from "@/server/appContext";
+import { getUser } from "@/server/supabase/server";
+import { dataSpaceStatus, loadConnections, PROVIDER_LABEL, type SyncRunRow } from "@/server/companyStatus";
+import { loadAnalytics } from "@/server/analyticsLoader";
+import { sourceLabel } from "@/components/AnalyticsView";
+import { BlockView, fmtValue } from "@/components/BoardBlock";
+import { AppLink } from "@/components/AppLink";
+import { AutoRefresh } from "@/components/AutoRefresh";
+import { EmptyState, Notice, SimulatedBanner } from "@/components/ui";
+import { fmtDelta, fmtMoney, fmtNumber, fmtInt } from "@/lib/format";
+import { getPool } from "@/server/db";
+import { loadChecks } from "@/server/checks/view";
+import { loadConfig } from "@/server/config";
+import { getWarehouse } from "@/server/warehouse";
+import { cachedWarehouseFor } from "@/server/warehouse/readCache";
+import { loadBoardData, type BlockResult, type SeriesResult } from "@/server/analytics/engine";
+import { getDashboard, listResults } from "@/server/dashboard/dashboard";
+import { addDays, localDate } from "@/lib/dates";
+import { resolveRange } from "@/server/metrics/dashboard";
+import { type Block, WIDGET_GALLERY } from "@/lib/boards";
+import type { MetricDef } from "@/lib/metricCatalog";
+import { getT } from "@/server/i18n";
+import type { TFunction } from "@/lib/i18n";
+import type { PeriodSummary } from "@/lib/kpi";
+import { dashboardAction, saveResultsAction } from "../dashboard-actions";
+import { loadReachMap } from "@/server/reachMap";
+import { ReachMap } from "@/components/ReachMap";
+import { loadJourney } from "@/server/journey";
+import { JourneyView } from "@/components/JourneyView";
+import { UniversalBlockEditor } from "@/components/UniversalBlockEditor";
+import { DashboardArrange } from "@/components/DashboardArrange";
+import { PageHelp } from "@/components/ServiceInfo";
+import { Hint } from "@/components/Hint";
+import { blockHelp, metricHelp, WIDGET_HELP } from "@/lib/help";
+
+// The company's home: a dashboard the agency builds from widgets ("spent on ads → money back",
+// sales, leads, charts, a goal, a note), so the client sees the result of the work at a glance.
+
+const PERIODS = ["this_month", "last_month", "7", "28", "90"] as const;
+type Period = (typeof PERIODS)[number];
+
+function periodRange(p: Period, tz: string): { from: string; to: string } {
+  const today = localDate(new Date(), tz);
+  const first = `${today.slice(0, 8)}01`;
+  if (p === "this_month") {
+    const yesterday = addDays(today, -1);
+    return yesterday < first ? { from: first, to: first } : { from: first, to: yesterday };
+  }
+  if (p === "last_month") {
+    const end = addDays(first, -1);
+    return { from: `${end.slice(0, 8)}01`, to: end };
+  }
+  return resolveRange({ days: Number(p) }, tz);
+}
+
+const PERIOD_LABEL: Record<Period, string> = { this_month: "This month", last_month: "Last month", "7": "7 days", "28": "28 days", "90": "90 days" };
+
+const SPAN: Record<Block["width"], string> = {
+  quarter: "lg:col-span-3",
+  third: "lg:col-span-4",
+  half: "sm:col-span-2 lg:col-span-6",
+  two_thirds: "sm:col-span-2 lg:col-span-8",
+  three_quarters: "sm:col-span-2 lg:col-span-9",
+  full: "sm:col-span-2 lg:col-span-12",
+};
+
+function change(cur: number | null, prev: number | null): number | null {
+  if (cur === null || prev === null || prev === 0) return null;
+  return ((cur - prev) / Math.abs(prev)) * 100;
+}
+
+function Delta({ s, t, invert = false }: { s: SeriesResult | { total: number | null; previousTotal: number | null }; t: TFunction; invert?: boolean }) {
+  const d = fmtDelta(change(s.total, s.previousTotal));
+  if (d.tone === "none") return null;
+  const good = invert ? d.tone === "down" : d.tone === "up";
+  return <span className={`text-xs ${d.tone === "flat" ? "text-gray-500" : good ? "text-green-700" : "text-red-700"}`}>{d.text} {t("vs previous period")}</span>;
+}
+
+/** "Spent on ads → money back → each $1 returned $X". */
+/** Where a total comes from, e.g. "Google Ads + Meta Ads". */
+function partsOf(expr: string, catalog: Map<string, MetricDef>, t: TFunction): string {
+  const m = catalog.get(expr);
+  if (!m) return expr;
+  if (!m.sumOf) return `${t(m.label)} · ${t(m.source)}`;
+  return [...new Set(m.sumOf.map((id) => t(catalog.get(id)?.source ?? id)))].join(" + ");
+}
+
+function Hero({ r, t, catalog }: { r: BlockResult; t: TFunction; catalog: Map<string, MetricDef> }) {
+  const spent = r.series[0]!;
+  const back = r.series[1]!;
+  const roas = spent.total && back.total !== null ? back.total / spent.total : null;
+  const roasPrev = spent.previousTotal && back.previousTotal !== null ? back.previousTotal / spent.previousTotal : null;
+  const roi = roas === null ? null : (roas - 1) * 100;
+  return (
+    <div className="grid gap-5 sm:grid-cols-3" data-testid="hero-widget">
+      <div className="space-y-1">
+        <p className="text-sm text-on-ink/80">{t("Spent on ads")}</p>
+        <p className="text-4xl font-bold tracking-tight">{fmtValue(spent.total, spent.unit, spent.currency)}</p>
+        <p className="text-sm text-on-ink/70">{partsOf(spent.expr, catalog, t)}</p>
+      </div>
+      <div className="space-y-1">
+        <p className="text-sm text-on-ink/80">{t("Money back")}</p>
+        <p className="text-4xl font-bold tracking-tight text-sun">{fmtValue(back.total, back.unit, back.currency)}</p>
+        <p className="text-sm text-on-ink/70">{partsOf(back.expr, catalog, t)}</p>
+      </div>
+      <div className="space-y-1">
+        <p className="text-sm text-on-ink/80">{t("Each $1 of ads returned")}</p>
+        <p className="text-4xl font-bold tracking-tight" data-testid="hero-roas">{roas === null ? "—" : fmtMoney(roas, back.currency ?? spent.currency ?? "USD")}</p>
+        <p className="text-sm text-on-ink/70">
+          {roi === null ? t("Needs both ad spend and money back in this period.") : t("ROI {roi}%", { roi: fmtNumber(roi, 0) })}
+          {roasPrev !== null && roas !== null && <> · {t("before: {v}", { v: fmtMoney(roasPrev, back.currency ?? spent.currency ?? "USD") })}</>}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function Goal({ r, t, canEdit }: { r: BlockResult; t: TFunction; canEdit: boolean }) {
+  const s = r.series[0]!;
+  const target = r.block.target ?? null;
+  const pct = target && s.total !== null ? Math.max(0, Math.min(100, (s.total / target) * 100)) : 0;
+  return (
+    <div className="space-y-2" data-testid="goal-widget">
+      <p className="text-2xl font-semibold text-gray-900">
+        {fmtValue(s.total, s.unit, s.currency)} <span className="text-base font-normal text-gray-500">{target ? `${t("of")} ${fmtValue(target, s.unit, s.currency)}` : ""}</span>
+      </p>
+      {target ? (
+        <div className="h-3 rounded-full bg-gray-200" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label={t(r.block.title)}>
+          <div className="h-3 rounded-full bg-brand-600" style={{ width: `${pct}%` }} />
+        </div>
+      ) : (
+        <p className="text-xs text-gray-500">{canEdit ? t("Set the goal while customizing.") : t("No goal set.")}</p>
+      )}
+      {target ? <p className="text-xs text-gray-500">{t("{pct}% of the goal", { pct: fmtNumber(pct, 0) })}</p> : null}
+    </div>
+  );
+}
+
+function Sources({ current, t }: { current: PeriodSummary | null; t: TFunction }) {
+  const single = current && current.currencies.length === 1 ? current.currencies[0]! : null;
+  const sum = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + b, 0);
+  const rows = (current?.bySource ?? [])
+    .map((s) => {
+      const spend = sum(s.totals.spendByCurrency);
+      const revenue = sum(s.totals.billedRevenueByCurrency) + sum(s.totals.attributedRevenueByCurrency);
+      return { label: sourceLabel(s.origin, s.source), spend, leads: s.totals.leads ?? 0, revenue, sim: s.isSimulated };
+    })
+    .filter((r) => r.spend > 0 || r.leads > 0 || r.revenue > 0)
+    .sort((a, b) => b.revenue - a.revenue || b.spend - a.spend);
+  if (!rows.length) return <p className="text-sm text-gray-500">{t("No data in this period.")}</p>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-gray-500">
+            <th className="py-1 pr-3 font-medium">{t("Channel")}</th>
+            <th className="py-1 pr-3 text-right font-medium">{t("Spent")}</th>
+            <th className="py-1 pr-3 text-right font-medium">{t("Leads")}</th>
+            <th className="py-1 pr-3 text-right font-medium">{t("Money back")}</th>
+            <th className="py-1 text-right font-medium">{t("$1 returned")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.label} className="border-t border-gray-100">
+              <td className="py-1.5 pr-3">{r.label}{r.sim ? ` (${t("simulated")})` : ""}</td>
+              <td className="py-1.5 pr-3 text-right tabular-nums">{r.spend ? fmtMoney(r.spend, single) : "—"}</td>
+              <td className="py-1.5 pr-3 text-right tabular-nums">{r.leads ? fmtInt(r.leads) : "—"}</td>
+              <td className="py-1.5 pr-3 text-right tabular-nums">{r.revenue ? fmtMoney(r.revenue, single) : "—"}</td>
+              <td className="py-1.5 text-right tabular-nums">{r.spend && r.revenue ? fmtMoney(r.revenue / r.spend, single ?? "USD") : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!single && current && current.currencies.length > 1 && <p className="mt-2 text-xs text-amber-800">{t("Several currencies: amounts are added as they are.")}</p>}
+      <p className="mt-2 text-xs text-gray-500">{t("Results entered by hand are not split by channel, so they are not in this table.")}</p>
+    </div>
+  );
+}
+
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ p?: string; days?: string; edit?: string; error?: string; notice?: string; reload?: string; open?: string }> }) {
+  const sp = await searchParams;
+  const t = await getT();
+  const ctx = await getCompanyContext("dashboard");
+  const { supabase } = await getUser();
+  const company = ctx.company;
+  const db = getPool();
+  const cfg = loadConfig();
+  const period: Period = (PERIODS as readonly string[]).includes(sp.p ?? "") ? (sp.p as Period) : (PERIODS as readonly string[]).includes(sp.days ?? "") ? (sp.days as Period) : "28";
+  const range = periodRange(period, company.timezone);
+  const [spaces, conns, dash, checks, wh] = await Promise.all([
+    dataSpaceStatus(supabase, [company.id]),
+    loadConnections(supabase, company.id),
+    getDashboard(db, ctx.userId, company.id),
+    loadChecks(db, company.id),
+    // Warehouse reads are remembered until the company's data changes.
+    cachedWarehouseFor(db, company.id, (p) => getWarehouse(p, cfg)),
+  ]);
+  const space = spaces[company.id]!;
+  // "View as client" (ctx.access = read) hides editing even for the agency.
+  const canEdit = dash.access === "manage" && ctx.access === "manage";
+  const edit = canEdit && sp.edit === "1";
+  // The parts load side by side: each BigQuery query takes seconds, so one after another made every reload slow.
+  const ready = space.status === "ready";
+  const needsSources = dash.blocks.some((b) => b.type === "sources");
+  const needsMap = dash.blocks.some((b) => b.type === "map" || b.type === "reach" || b.type === "zones");
+  const needsJourney = dash.blocks.some((b) => b.type === "metric" && (b.chart === "journey" || b.chart === "channels"));
+  const [data, overview, reach, journey, results] = await Promise.all([
+    ready ? loadBoardData(db, wh, ctx.userId, company.id, range, dash.blocks) : null,
+    needsSources && ready ? loadAnalytics(ctx.userId, company, { from: range.from, to: range.to }, wh) : null,
+    needsMap && ready ? loadReachMap(db, wh, ctx.userId, company.id, range) : null,
+    needsJourney && ready ? loadJourney(db, wh, ctx.userId, company.id, range, { encryptionKey: cfg.tokenEncryptionKey }) : null,
+    canEdit ? listResults(db, ctx.userId, company.id) : [],
+  ]);
+  const busy = space.status === "pending" || space.status === "preparing" || conns.runs.some((r) => r.status === "queued" || r.status === "running");
+
+  // Connectors in one line (the details live on the Connectors tab).
+  const lastRun = new Map<string, SyncRunRow>();
+  for (const r of conns.runs) if (!lastRun.has(r.connection_id) && r.status !== "cancelled") lastRun.set(r.connection_id, r);
+  const broken = conns.connections.filter((c) => (c.status !== "connected" && c.status !== "disconnected") || ["failed", "dead"].includes(lastRun.get(c.id)?.status ?? "") || checks.get(c.id)?.status === "problem");
+  const needsSetup = conns.connections.filter((c) => c.mode !== "manual" && !c.activated_at);
+  const seeConnectors = ctx.tabs.includes("connections");
+
+  const hidden = (extra: Record<string, string> = {}) => (
+    <>
+      <input type="hidden" name="company_id" value={company.id} />
+      <input type="hidden" name="p" value={period} />
+      {Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+    </>
+  );
+  const btn = "inline-flex items-center justify-center min-h-11 rounded-xl bg-white px-4 py-2 text-[15px] text-gray-900 ring-1 ring-gray-300 hover:bg-gray-50 disabled:opacity-40";
+  const catalog = data?.catalog ?? [];
+  const catalogMap = new Map(catalog.map((m) => [m.id, m]));
+  const metricOptions = catalog.map((m) => ({ id: m.id, label: t(m.label), source: t(m.source), help: metricHelp(m, t) }));
+  const shown = (data?.blocks ?? []).filter((r) => r.available || edit);
+  const hasSimulated = overview?.data.current?.hasSimulated ?? false;
+  const thisMonth = localDate(new Date(), company.timezone).slice(0, 7);
+
+  return (
+    <div className="space-y-5">
+      {sp.reload && <Notice tone="green">{t("Reloading these days. The check runs again when the load finishes.")}</Notice>}
+      {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
+      {sp.notice && <Notice tone="green">{t(sp.notice)}</Notice>}
+      <AutoRefresh active={busy} />
+
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Results")}</h1>
+          <p className="mt-1 text-[15px] text-gray-600">{range.from} → {range.to} · {company.timezone} · {t("compared with the previous period of the same length.")}</p>
+        </div>
+        {canEdit && (
+          <a href={edit ? `/app/results?p=${period}` : `/app/results?p=${period}&edit=1`} className={`inline-flex min-h-11 items-center justify-center rounded-xl px-5 py-2.5 text-[15px] font-semibold shadow-sm ${edit ? "bg-brand-600 text-white hover:bg-brand-700" : "bg-white text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50"}`} data-testid="customize-dashboard">
+            {edit ? t("Done") : t("Customize dashboard")}
+          </a>
+        )}
+      </div>
+
+      <PageHelp id="dashboard" t={t} />
+
+      <nav aria-label={t("Period")} className="flex w-full gap-1 overflow-x-auto rounded-2xl bg-gray-200/70 p-1 sm:w-fit">
+        {PERIODS.map((p) => (
+          <AppLink key={p} href={`/app/results?p=${p}${edit ? "&edit=1" : ""}`} aria-current={p === period ? "page" : undefined} className={`flex min-h-10 shrink-0 items-center rounded-xl px-4 text-[15px] font-medium ${p === period ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"}`}>{t(PERIOD_LABEL[p])}</AppLink>
+        ))}
+      </nav>
+
+      {conns.connections.length > 0 && (
+        <p className="text-sm text-gray-600" data-testid="connectors-summary">
+          {broken.length === 0 ? t("All {n} sources are fine.", { n: conns.connections.length }) : t("{n} of {total} sources need attention: {names}.", { n: broken.length, total: conns.connections.length, names: broken.map((c) => PROVIDER_LABEL[c.provider_id] ?? c.provider_id).join(", ") })}{" "}
+          {seeConnectors && <a className="text-brand-700 hover:underline" href="/app/connections">{t("Connectors →")}</a>}
+        </p>
+      )}
+      {canEdit && needsSetup.length > 0 && seeConnectors && (
+        <Notice tone="amber">
+          {t("Finish setting up")} {needsSetup.map((c) => PROVIDER_LABEL[c.provider_id] ?? c.provider_id).join(", ")}: {t("choose the data, period and schedule, then start loading.")}{" "}
+          <a className="underline" href={`/app/connections/${needsSetup[0]!.id}#setup`}>{t("Open setup")}</a>
+        </Notice>
+      )}
+      {space.status !== "ready" && <Notice tone="blue">{t("The company's data space is being prepared. Charts appear once it is ready and data is imported.")}</Notice>}
+      {conns.connections.length === 0 && canEdit && seeConnectors && (
+        <EmptyState title={t("Connect your first source")}>
+          {t("Connect ads, analytics or payments, or enter results by hand below while customizing.")} <a className="text-brand-700 underline" href="/app/connections">{t("Connectors")}</a>
+        </EmptyState>
+      )}
+      {hasSimulated && <SimulatedBanner what={t("This company has a sample-data connection.")} />}
+
+      {data?.status === "ready" && (
+        (() => {
+          const cards = shown.map((r) => {
+            const b = r.block;
+            const dark = b.type === "hero";
+            const boxClass = `rounded-2xl p-5 shadow-sm ${dark ? "bg-ink text-on-ink" : b.type === "note" ? "border border-amber-200 bg-amber-50" : "border border-gray-200 bg-white"} ${r.available ? "" : "opacity-60"}`;
+            const inner = (
+              <>
+                <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+                  <h2 className={`text-base font-semibold ${dark ? "text-on-ink" : "text-gray-900"}`}>{t(b.title)} <span className="ml-1 inline-flex align-middle"><Hint dark={dark} text={blockHelp(b, catalogMap, t)} /></span></h2>
+                  {edit && (
+                    <form action={dashboardAction}>{hidden({ op: "remove", block_id: b.id })}<button className={`${btn} text-red-700`} data-testid="remove-widget">{t("Remove")}</button></form>
+                  )}
+                </div>
+                {b.type === "metric" && (b.chart === "journey" || b.chart === "channels") ? (
+                  journey ? (
+                    <div id="journey">
+                      <JourneyView data={journey} mode={b.chart === "channels" ? "channels" : "path"} enable={canEdit ? { companyId: company.id, period } : null} />
+                    </div>
+                  ) : null
+                ) : b.type === "metric" && b.series.length === 0 ? (
+                  <p className="text-sm text-gray-600" data-testid="empty-universal">{t("Empty block: open “Set up” below, add your numbers or pick any data, and choose how to show it.")}</p>
+                ) : !r.available ? (
+                  <p className="text-xs">{t("Needs: {what}. Shown here only while customizing.", { what: [...new Set(r.series.flatMap((s) => s.missing))].join(", ") || t("data") })}</p>
+                ) : b.type === "hero" ? (
+                  <Hero r={r} t={t} catalog={catalogMap} />
+                ) : b.type === "goal" ? (
+                  <Goal r={r} t={t} canEdit={canEdit} />
+                ) : b.type === "map" || b.type === "reach" || b.type === "zones" ? (
+                  reach && data?.status === "ready" ? (
+                    <div id={b.type === "map" ? "map" : b.type}>
+                      <ReachMap kind={b.type === "map" ? "activity" : b.type} data={reach} setupHref={reach.ga4 && canEdit && seeConnectors ? `/app/connections/${reach.ga4.connectionId}#history` : null} enable={canEdit ? { companyId: company.id, period } : null} />
+                    </div>
+                  ) : null
+                ) : b.type === "sources" ? (
+                  <Sources current={overview?.data.current ?? null} t={t} />
+                ) : b.type === "note" ? (
+                  b.text ? <p className="whitespace-pre-line text-sm leading-relaxed text-gray-800">{b.text}</p> : <p className="text-sm text-gray-500">{canEdit ? t("Write what you did this month while customizing: the client sees it here.") : t("No note yet.")}</p>
+                ) : b.type === "overview" ? (
+                  <p className="text-sm text-gray-500">{t("The summary cards live in Analytics.")}</p>
+                ) : (
+                  <BlockView r={r} />
+                )}
+                {edit && b.type === "metric" && (
+                  <UniversalBlockEditor block={b} options={metricOptions} companyId={company.id} period={period} open={sp.open === b.id || b.series.length === 0} />
+                )}
+                {edit && (b.type === "note" || b.type === "goal" || b.type === "hero" || b.type === "sources" || b.type === "map" || b.type === "reach" || b.type === "zones") && (
+                  <form action={dashboardAction} className="mt-3 space-y-2 border-t border-gray-200 pt-3 text-gray-900">
+                    {hidden({ op: "edit", block_id: b.id })}
+                    <label className="block text-xs text-gray-600">{t("Title")}
+                      <input name="title" defaultValue={b.title} maxLength={80} className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" />
+                    </label>
+                    {b.type === "note" && (
+                      <label className="block text-xs text-gray-600">{t("Text the client sees")}
+                        <textarea name="text" defaultValue={b.text ?? ""} maxLength={2000} rows={5} className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" data-testid="note-text" />
+                      </label>
+                    )}
+                    {b.type === "goal" && (
+                      <label className="block text-xs text-gray-600">{t("Goal for the period")}
+                        <input name="target" type="number" min="0" step="any" defaultValue={b.target ?? ""} required className="mt-1 block w-40 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" />
+                      </label>
+                    )}
+                    <button className={btn}>{t("Save")}</button>
+                  </form>
+                )}
+              </>
+            );
+            return { b, boxClass, inner };
+          });
+          if (edit && cards.length > 0)
+            return <DashboardArrange companyId={company.id} items={cards.map(({ b, boxClass, inner }) => ({ id: b.id, width: b.width, type: b.type, className: boxClass, children: inner }))} />;
+          return (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12" data-testid="dashboard">
+              {cards.map(({ b, boxClass, inner }) => (
+                <section key={b.id} id={`w-${b.id}`} className={`${SPAN[b.width]} scroll-mt-4 ${boxClass}`} data-testid="dashboard-widget" data-widget-type={b.type}>
+                  {inner}
+                </section>
+              ))}
+              {shown.length === 0 && (
+                <div className="sm:col-span-2 lg:col-span-12">
+                  <EmptyState title={t("Nothing to show yet")}>
+                    {t("The widgets need data that is not here yet: connect ad platforms and payments, or enter results by hand.")}
+                    {canEdit ? ` ${t("Use Customize dashboard to change the widgets.")}` : ""}
+                  </EmptyState>
+                </div>
+              )}
+            </div>
+          );
+        })()
+      )}
+
+      {edit && data?.status === "ready" && (
+        <section className="space-y-4 rounded-xl border border-dashed border-brand-300 bg-brand-50/40 p-4 text-sm" data-testid="widget-gallery">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">{t("Add a widget")}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <form action={dashboardAction}>{hidden({ op: "reset" })}<button className={btn}>{t("Back to standard widgets")}</button></form>
+              {/* Every change is saved at once; "Done" only leaves the editing view (also here, not only at the top). */}
+              <a href={`/app/results?p=${period}`} className="inline-flex items-center justify-center rounded-xl bg-gray-900 px-4 py-2 text-[15px] font-semibold text-white hover:bg-gray-700 min-h-11" data-testid="customize-done">{t("Done")}</a>
+            </div>
+          </div>
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {WIDGET_GALLERY.map((w) => (
+              <li key={w.key} className="relative">
+                <span className="absolute right-2.5 top-2.5 z-10 inline-flex"><Hint text={t(WIDGET_HELP[w.key] ?? w.hint)} /></span>
+                <form action={dashboardAction} className="h-full">
+                  {hidden({ op: "add_widget", widget: w.key })}
+                  <button className={`flex h-full min-h-16 w-full flex-col items-start rounded-lg border p-3 text-left hover:shadow-sm ${w.key === "custom" ? "border-brand-400 bg-brand-50 hover:border-brand-600" : "border-gray-200 bg-white hover:border-brand-300"}`} data-testid={`add-widget-${w.key}`}>
+                    <span className="pr-7 font-medium text-gray-900">+ {t(w.title)}</span>
+                    <span className="text-xs text-gray-500">{t(w.hint)}</span>
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <form action={dashboardAction} className="space-y-2 rounded-lg border border-gray-200 bg-white p-3">
+              {hidden({ op: "add_goal" })}
+              <p className="flex items-center gap-2 font-medium">{t("Goal with progress bar")} <Hint text={t("Choose a number and how much you want by the end of the period, for example 40 calls. The bar shows how close you are.")} /></p>
+              <label className="block text-xs text-gray-600">{t("Number")}
+                <select name="metric" className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                  {catalog.filter((m) => m.unit !== "percent").map((m) => <option key={m.id} value={m.id}>{t(m.label)} · {t(m.source)}</option>)}
+                </select>
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <label className="block text-xs text-gray-600">{t("Goal for the period")}
+                  <input name="target" type="number" min="0" step="any" required className="mt-1 block w-32 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+                </label>
+                <label className="block flex-1 text-xs text-gray-600">{t("Title")}
+                  <input name="title" maxLength={80} placeholder={t("e.g. Sales goal this month")} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+                </label>
+              </div>
+              <button className="inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700 min-h-11">{t("Add goal")}</button>
+            </form>
+
+          </div>
+        </section>
+      )}
+
+      {edit && (
+        <section id="results" className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 text-sm" data-testid="manual-results">
+          <div>
+            <h2 className="text-base font-semibold">{t("Results entered by hand")}</h2>
+            <p className="text-xs text-gray-600">{t("For sales that are not in a connected source (for example jobs closed by phone). Enter a month's totals; the dashboard spreads them over the month's days. Leave every number empty to delete a month.")}</p>
+          </div>
+          <form action={saveResultsAction} className="flex flex-wrap items-end gap-2">
+            {hidden()}
+            <label className="block text-xs text-gray-600">{t("Month")}
+              <input type="month" name="month" required defaultValue={thisMonth} className="mt-1 block rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+            </label>
+            <label className="block text-xs text-gray-600">{t("Leads and calls")}
+              <input name="leads" inputMode="numeric" className="mt-1 block w-28 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+            </label>
+            <label className="block text-xs text-gray-600">{t("Sales")}
+              <input name="sales" inputMode="numeric" className="mt-1 block w-28 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+            </label>
+            <label className="block text-xs text-gray-600">{t("Money received")}
+              <input name="revenue" inputMode="decimal" className="mt-1 block w-32 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+            </label>
+            <label className="block text-xs text-gray-600">{t("Currency")}
+              <input name="currency" defaultValue={results[0]?.currency ?? "USD"} maxLength={3} pattern="[A-Z]{3}" className="mt-1 block w-20 rounded-lg border border-gray-300 px-3 py-2 text-sm uppercase" />
+            </label>
+            <button className="inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700 min-h-11" data-testid="save-results">{t("Save month")}</button>
+          </form>
+          {results.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="text-left text-xs text-gray-500"><th className="py-1 pr-3 font-medium">{t("Month")}</th><th className="py-1 pr-3 text-right font-medium">{t("Leads and calls")}</th><th className="py-1 pr-3 text-right font-medium">{t("Sales")}</th><th className="py-1 text-right font-medium">{t("Money received")}</th></tr></thead>
+                <tbody>
+                  {results.map((m) => (
+                    <tr key={m.month} className="border-t border-gray-100">
+                      <td className="py-1 pr-3">{m.month.slice(0, 7)}</td>
+                      <td className="py-1 pr-3 text-right tabular-nums">{fmtInt(m.leads)}</td>
+                      <td className="py-1 pr-3 text-right tabular-nums">{fmtInt(m.sales)}</td>
+                      <td className="py-1 text-right tabular-nums">{fmtMoney(m.revenue, m.currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
