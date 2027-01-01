@@ -214,8 +214,8 @@ export async function readAppDbSnapshot(
   );
 }
 
-const SIGNUP_EVENTS = ["account_created", "signup", "sign_up"];
-const PAID_EVENTS = ["purchase", "subscription_started"];
+export const SIGNUP_EVENTS = ["account_created", "signup", "sign_up"];
+export const PAID_EVENTS = ["purchase", "subscription_started"];
 
 export class AppDatabaseConnector implements Connector {
   readonly providerId = "app_database" as const;
@@ -612,12 +612,22 @@ export async function loadPersonTimeline(secret: AppDbSecret, key: string, facto
  * how many paid, and all the money they have paid since, renewals included. Each person belongs to
  * the first tag they came with, so nobody is counted for two files. Testers and test payments are out.
  */
-export async function loadTaggedResults(secret: AppDbSecret, keys: string[], factory?: ClientFactory): Promise<{ currency: string | null; byTag: Record<string, { visits: null; leads: number; sales: number; revenue: number }> }> {
+export async function loadTaggedResults(
+  secret: AppDbSecret,
+  keys: string[],
+  factory?: ClientFactory,
+  /** Only what happened in these days (the person may have come earlier); stages: people per funnel stage. */
+  opts: { days?: { from: string; to: string }; timezone?: string; stages?: FunnelStage[] } = {},
+): Promise<{ currency: string | null; byTag: Record<string, { visits: null; leads: number; sales: number; revenue: number; steps?: number[] }> }> {
+  const stages = opts.stages ?? [];
+  const tz = opts.timezone ?? "UTC";
+  const from = opts.days ? zonedTimeToUtc(opts.days.from, "00:00", tz).toISOString() : null;
+  const to = opts.days ? zonedTimeToUtc(addDays(opts.days.to, 1), "00:00", tz).toISOString() : null;
   const rows = await withAppDb(
     secret,
     async (c) =>
       (
-        await c.query<{ tag: string; leads: string; sales: string; revenue: string | null; currency: string | null }>(
+        await c.query<{ tag: string; leads: string; sales: string; revenue: string | null; currency: string | null; steps: string[] }>(
           `with idmap as (select device_id, min(person_id::text) as person_id from ${SCHEMA}.identities group by device_id),
            ev as (
              select coalesce(e.person_id::text, i.person_id, 'd:' || e.device_id) as who, e.at, e.event, e.src,
@@ -631,18 +641,19 @@ export async function loadTaggedResults(secret: AppDbSecret, keys: string[], fac
            )
            select t.tag, count(distinct ev.who) filter (where ev.event = any($2::text[])) as leads,
                   count(distinct ev.who) filter (where ev.amount > 0) as sales, sum(ev.amount)::text as revenue,
-                  max(ev.currency) filter (where ev.amount > 0) as currency
-             from tagged t join ev on ev.who = t.who and ev.at >= t.since
+                  max(ev.currency) filter (where ev.amount > 0) as currency,
+                  array[${stages.map((_, i) => `count(distinct ev.who) filter (where ev.event = any($${i + 5}::text[]))`).join(", ")}]::text[] as steps
+             from tagged t join ev on ev.who = t.who and ev.at >= t.since and ($3::timestamptz is null or ev.at >= $3) and ($4::timestamptz is null or ev.at < $4)
             where t.who not in (select person_id::text from ${SCHEMA}.people where is_tester)
             group by t.tag`,
-          [keys, SIGNUP_EVENTS],
+          [keys, SIGNUP_EVENTS, from, to, ...stages.map((s) => s.events)],
         )
       ).rows,
     factory,
   );
   return {
     currency: rows.find((r) => r.currency)?.currency?.toUpperCase() ?? null,
-    byTag: Object.fromEntries(rows.map((r) => [r.tag, { visits: null, leads: Number(r.leads), sales: Number(r.sales), revenue: Number(r.revenue ?? 0) }])),
+    byTag: Object.fromEntries(rows.map((r) => [r.tag, { visits: null, leads: Number(r.leads), sales: Number(r.sales), revenue: Number(r.revenue ?? 0), ...(stages.length ? { steps: r.steps.map(Number) } : {}) }])),
   };
 }
 

@@ -7,7 +7,7 @@ import { addToPlaylist } from "./youtubeManage";
 import type { PaymentInfo } from "@/lib/studio/payment";
 import { ADS_ERRORS, parseAdsAccountId } from "../connectors/google";
 import { errorMessage, errorFromStatus, requestJson, StudioError, type FetchLike } from "./http";
-import type { NumbersById } from "./fileResults";
+import type { Days, NumbersById } from "./fileResults";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, StepResult } from "./types";
 
 // Google for Ad Studio: YouTube (posting videos) and Google Ads (Demand Gen campaigns, which run
@@ -522,8 +522,10 @@ export async function switchGoogleCampaign(cfg: GoogleAdsCfg, sw: CampaignSwitch
   );
 }
 
-/** Shown, clicked and spent since each campaign started. refs: "customers/…/campaigns/…". */
-export async function googleCampaignNumbers(f: FetchLike, cfg: GoogleAdsCfg, account: { external_id: string; token: string }, refs: string[]): Promise<NumbersById> {
+export const adsDays = (d?: Days) => (d && /^\d{4}-\d\d-\d\d$/.test(d.from) && /^\d{4}-\d\d-\d\d$/.test(d.to) ? ` AND segments.date BETWEEN '${d.from}' AND '${d.to}'` : "");
+
+/** Shown, clicked and spent, in these days or since each campaign started. refs: "customers/…/campaigns/…". */
+export async function googleCampaignNumbers(f: FetchLike, cfg: GoogleAdsCfg, account: { external_id: string; token: string }, refs: string[], days?: Days): Promise<NumbersById> {
   const { cid, login } = adsIds(account.external_id);
   const byId = new Map(refs.map((r) => [r.split("/").pop()!, r]).filter(([id]) => /^\d+$/.test(id!)) as [string, string][]);
   const out: NumbersById = {};
@@ -531,7 +533,7 @@ export async function googleCampaignNumbers(f: FetchLike, cfg: GoogleAdsCfg, acc
   const r = await requestJson(
     f,
     `https://googleads.googleapis.com/${cfg.apiVersion}/customers/${cid}/googleAds:search`,
-    { method: "POST", headers: adsHeaders(cfg, account.token, cid, login), json: { query: `SELECT campaign.id, metrics.impressions, metrics.clicks, metrics.cost_micros FROM campaign WHERE campaign.id IN (${[...byId.keys()].join(", ")})` } },
+    { method: "POST", headers: adsHeaders(cfg, account.token, cid, login), json: { query: `SELECT campaign.id, metrics.impressions, metrics.clicks, metrics.cost_micros FROM campaign WHERE campaign.id IN (${[...byId.keys()].join(", ")})${adsDays(days)}` } },
     googleStudioError,
   );
   for (const ref of byId.values()) out[ref] = [{ channel: "google", views: 0, clicks: 0, spend: 0 }];
