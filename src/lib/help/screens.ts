@@ -55,6 +55,15 @@ export const SCREENS = {
     how: [tk("Tick what you need. Everything can be switched off later."), tk("Write your goals once in “My instructions” and the AI keeps them in mind.")],
     cost: tk("Internet search with Claude: $10 for 1,000 searches, about 1 cent each. The rest costs only the usual price of a question."),
   },
+  ai_skills: {
+    what: tk("Know-how for your assistant: how to answer reviews, how to write an estimate, how to check an ad. The assistant picks the right skill by itself."),
+    how: [
+      tk("Add a ready set with one button, paste a link to a repository, or write your own in plain words."),
+      tk("Tick the skills you need."),
+      tk("Ask the assistant as usual. The answer shows which skill it used."),
+    ],
+    cost: tk("Skills are free. Each one that is on makes a question slightly longer, so keep on only what you use."),
+  },
   studio: {
     what: tk("A place for your photos and videos. From here you post them to social networks and turn them into ads."),
     how: [tk("Upload a photo or a video."), tk("Connect your pages on the “Connectors” tab."), tk("Press “Place” on a file, tick where to post it and, if you want, set an ad budget.")],
