@@ -43,7 +43,10 @@ export const FORM_PLACES = {
   card: tk("Business card or flyer"),
 } as const;
 export type FormPlace = keyof typeof FORM_PLACES;
-export const formPlace = (v: unknown): FormPlace | null => (typeof v === "string" && Object.hasOwn(FORM_PLACES, v) ? (v as FormPlace) : null);
+/** Also where the platform's own ads lead to the page from; these links are not handed out. */
+export const FORM_SOURCES = { ...FORM_PLACES, google_ads: "Google Ads" } as const;
+export type FormSource = keyof typeof FORM_SOURCES;
+export const formPlace = (v: unknown): FormSource | null => (typeof v === "string" && Object.hasOwn(FORM_SOURCES, v) ? (v as FormSource) : null);
 
 /** One spelling of a phone number (US when no country code); null when it is not a number. */
 export function phoneKey(raw: string | null | undefined): string | null {

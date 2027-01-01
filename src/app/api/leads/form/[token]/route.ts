@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { after, type NextRequest, NextResponse } from "next/server";
-import { FORM_PLACES, formPlace, phoneKey, publicLang } from "@/lib/leads";
+import { FORM_SOURCES, formPlace, phoneKey, publicLang } from "@/lib/leads";
 import { sha256Hex } from "@/server/crypto";
 import { getPool } from "@/server/db";
 import { publicForm, saveLeads, sendLeadAlerts } from "@/server/leads";
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   if (!(await hit(`lead-form:${sha256Hex(`${token}|${ip}`).slice(0, 32)}`, PER_VISITOR_HOUR, 3600)) || !(await hit(`lead-form-day:${f.companyId}`, PER_FORM_DAY, 86400))) return to({ problem: "busy" });
 
   await saveLeads(db, f, [{
-    source: "form", externalId: randomUUID(), kind: "form", channel: place ? FORM_PLACES[place] : null,
+    source: "form", externalId: randomUUID(), kind: "form", channel: place ? FORM_SOURCES[place] : null,
     name: text("name", 200), phone, message: text("need", 2000), receivedAt: new Date().toISOString(),
   }]);
   after(async () => {

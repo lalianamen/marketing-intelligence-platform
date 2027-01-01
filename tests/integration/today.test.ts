@@ -25,6 +25,14 @@ describe("today", () => {
     expect(await keys(["dashboard"])).toEqual([]);
   });
 
+  it("an unfinished launch of the first ad comes first, until it is done or put aside", async () => {
+    await pool.query(`insert into public.company_starts (company_id, workspace_id, facts) values ($1, $2, '{}')`, [id, owner.workspaceId]);
+    expect(await keys()).toEqual(["start", "connect"]);
+    expect(await keys(["dashboard"])).toEqual([]);
+    await pool.query(`update public.company_starts set done_at = now() where company_id = $1`, [id]);
+    expect(await keys()).toEqual(["connect"]);
+  });
+
   it("people waiting, then broken sources, then unfinished ones; other companies do not mix in", async () => {
     const add = (provider: string, status: string, active: boolean) =>
       pool.query(`insert into public.company_connections (workspace_id, company_id, provider_id, mode, status, external_account_id, activated_at) values ($1, $2, $3, 'live', $4, 'a', case when $5 then now() end)`, [owner.workspaceId, id, provider, status, active]);
