@@ -15,7 +15,7 @@ import { PaymentCheck } from "@/components/studio/PaymentCheck";
 import { hasPaymentCheck } from "@/lib/studio/payment";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { Badge } from "@/components/ui";
-import { cancelPostAction, deleteCampaignAction, retryCampaignAction, retryTargetAction, switchCampaignAction } from "@/app/app/studio/actions";
+import { cancelPostAction, deleteCampaignAction, keepOffAction, retryCampaignAction, retryTargetAction, switchCampaignAction } from "@/app/app/studio/actions";
 
 const SMALL = "inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-[15px] font-medium text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50";
 const searchAdLink = (c: CampaignItem, what: "edit" | "copy") => `/app/search-ads?${c.platform === "microsoft_ads" ? "on=bing&" : ""}${what}=${c.id}`;
@@ -86,7 +86,7 @@ export async function Placements({ posts, campaigns, manage, tz, back, company }
             <span className="font-semibold text-gray-900">
               {t("Ad")} · {c.search ? t(c.platform === "microsoft_ads" ? "Bing Search" : "Google Search") : label(c.platform)}
             </span>
-            <Badge tone={STATUS_TONE[c.status] ?? "gray"}>{t(STATUS_LABEL[c.status] ?? c.status)}</Badge>
+            <Badge tone={STATUS_TONE[c.status] ?? "gray"}>{t(c.status === "creating" && c.publish_when_ready ? "Publishing…" : (STATUS_LABEL[c.status] ?? c.status))}</Badge>
             <span className="text-gray-500">{c.account_name}</span>
           </div>
           <p className="text-gray-600">
@@ -95,6 +95,18 @@ export async function Placements({ posts, campaigns, manage, tz, back, company }
             {c.end_at ? ` ${t("to")} ${fmtDateTime(c.end_at, tz)}` : `, ${t("no end date")}`}
           </p>
           {c.waits_video && <p className="text-gray-600">{t("Waits until the video is on your YouTube channel. Then the ad is built by itself.")}</p>}
+          {c.status === "creating" && c.publish_when_ready && (
+            <div className="flex flex-wrap items-center gap-3" data-testid="publishing">
+              <p className="text-gray-600">{t("The ad is being built, usually a minute or two. Then it is switched on by itself.")}</p>
+              {manage && (
+                <form action={keepOffAction}>
+                  <input type="hidden" name="campaign" value={c.id} />
+                  <input type="hidden" name="back" value={back} />
+                  <button className={SMALL}>{t("Do not switch on")}</button>
+                </form>
+              )}
+            </div>
+          )}
           {c.error && <p className="text-red-700">{t(c.error)}</p>}
           {manage && hasPaymentCheck(c.platform) && c.account_status === "connected" && ["creating", "paused", "active"].includes(c.status) && (
             <PaymentCheck account={c.account_id} platform={c.platform} externalId={c.account_external_id} name={c.account_name} onlyProblems />

@@ -20,6 +20,7 @@ import { getT } from "@/server/i18n";
 import { AppLink } from "@/components/AppLink";
 import { KindBadge, MediaFilter, ShapeFilter } from "@/components/studio/MediaFilter";
 import { SHAPES, hasShape, libraryHref, mediaKind, mediaShape, ratioLabel, type MediaShape } from "@/lib/studio/mediaFilter";
+import { MagicLink } from "@/components/studio/MagicLink";
 import { PageHelp } from "@/components/ServiceInfo";
 
 export const dynamic = "force-dynamic";
@@ -73,10 +74,10 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
 
   return (
     <div className="space-y-5">
-      <StudioHeader section="content" title={t("Media library")} subtitle={t("Upload pictures and videos. Under each file press Place: tick where to publish and where to advertise, set the budget, done.")} />
+      <StudioHeader section="content" title={t("Media library")} subtitle={t("Upload pictures and videos. Under each file press “Ad with AI”: say what you want, check and publish. Or press Place and set everything up yourself.")} />
       <PageHelp id="studio" t={t} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
-      {where && <Notice tone="blue">{t("Ad for {place}: pick a picture or video and press Place. The place is already filled in.", { place: where })}</Notice>}
+      {where && <Notice tone="blue">{t("Ad for {place}: pick a picture or video and press either button under it. The place is already filled in.", { place: where })}</Notice>}
       {!ready && <Notice tone="amber">{t("File storage is not set up on this server yet (the administrator adds the Supabase service key).")}</Notice>}
       {sp.removed && <Notice tone="blue">{t("The file was removed from the library.")}</Notice>}
       {ready && manage && <MediaUploader maxMb={cfg.studio.maxUploadMb} />}
@@ -130,7 +131,8 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
           );
           const buttons = (
             <>
-              <a href={`/app/studio/place?media=${m.id}${where ? `&where=${encodeURIComponent(where)}` : ""}`} className="mt-1 block rounded-xl bg-brand-600 px-4 py-2 text-center text-[15px] font-semibold text-white hover:bg-brand-700 min-h-11" data-testid="place-btn">
+              {manage && <MagicLink media={m.id} where={where} label={t("Ad with AI")} className="w-full" />}
+              <a href={`/app/studio/place?media=${m.id}${where ? `&where=${encodeURIComponent(where)}` : ""}`} className="mt-1 block rounded-xl bg-white px-4 py-2 text-center text-[15px] font-semibold text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50 min-h-11" data-testid="place-btn">
                 {manage ? t("Place") : t("Where it is placed")}
               </a>
               {manage && (

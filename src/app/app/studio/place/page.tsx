@@ -24,6 +24,7 @@ import { FileFunnel } from "@/components/studio/FileResults";
 import { loadLibraryResults } from "@/server/studio/fileResults";
 import { Placements } from "@/components/studio/Placements";
 import { SubmitButton } from "@/components/SubmitButton";
+import { MagicLink } from "@/components/studio/MagicLink";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { Badge, Card, Notice } from "@/components/ui";
 import { Rich } from "@/components/Rich";
@@ -44,7 +45,7 @@ const pick = "flex items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1";
 
 // Media library → one file → Place: tick the pages to post on and the ad accounts to advertise on,
 // set the budget and dates, press one button. Below: everywhere this file is already placed.
-export default async function PlaceMediaPage({ searchParams }: { searchParams: Promise<{ media?: string; error?: string; posted?: string; ads?: string; switched?: string; where?: string; connected?: string }> }) {
+export default async function PlaceMediaPage({ searchParams }: { searchParams: Promise<{ media?: string; error?: string; posted?: string; ads?: string; switched?: string; magic?: string; where?: string; connected?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("studio");
@@ -180,6 +181,8 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
       {sp.posted === "now" && <Notice tone="green">{t("Publishing has started. Each platform's result shows below in a minute or two (videos can take longer).")}</Notice>}
       {sp.posted === "later" && <Notice tone="green">{t("Scheduled. It will be published at the chosen time; you can cancel it until then.")}</Notice>}
       {sp.ads && <Notice tone="green">{t("Ad campaigns are being built, switched off: {n}. When one shows \"Ready, switched off\", check it and press Switch on.", { n: sp.ads })}</Notice>}
+      {sp.magic && <Notice tone="green">{t("The ad is on its way. It is built in a minute or two and then switched on by itself. The platform reviews new ads first (usually within a day); then it starts spending.")}</Notice>}
+      {sp.switched === "kept" && <Notice tone="blue">{t("It will not be switched on by itself. When it is ready, you can press Switch on.")}</Notice>}
       {sp.switched === "on" && <Notice tone="green">{t("The campaign is on. The platform reviews new ads first (usually within a day); then it starts spending.")}</Notice>}
       {sp.switched === "off" && <Notice tone="blue">{t("The campaign is switched off. It no longer spends.")}</Notice>}
 
@@ -202,6 +205,11 @@ export default async function PlaceMediaPage({ searchParams }: { searchParams: P
         {manage ? (
           <form action={placeMediaAction} className="group/place space-y-5" data-testid="place-form">
             <input type="hidden" name="media" value={file!.id} />
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border-2 border-brand-500 bg-brand-50 p-4" data-testid="magic-offer">
+              <MagicLink media={file!.id} where={where} label={t("Make an ad with AI")} />
+              <p className="min-w-0 flex-1 basis-60 text-[15px] text-gray-800">{t("Say what you want to achieve: your AI looks at this file and sets up the ad. You check it and publish. Or set everything up yourself below.")}</p>
+            </div>
 
             <Card title={t("Facebook and Instagram")}>
               <div data-testid="meta-block">

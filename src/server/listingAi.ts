@@ -21,8 +21,21 @@ export async function listingAiProviders(db: Queryable, userId: string): Promise
 
 const modelFor = (p: ProviderId) => PROVIDERS[p].defaultModel || PROVIDERS[p].models[0]?.id || "";
 
-/** One plain question to the user's own AI account; returns the answer text. */
-export async function askAi(db: Queryable, encKey: string, userId: string, provider: ProviderId, prompt: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+/** AIs that can look at a picture (DeepSeek reads text only). */
+export const seesPictures = (p: ProviderId) => p !== "deepseek";
+
+/** A question with a JPEG (base64), in the form each AI's API takes. */
+export function pictureQuestion(provider: ProviderId, prompt: string, jpeg: string): Record<string, unknown> {
+  const url = `data:image/jpeg;base64,${jpeg}`;
+  const content =
+    provider === "anthropic" ? [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: jpeg } }, { type: "text", text: prompt }]
+    : provider === "openai" ? [{ type: "input_image", image_url: url, detail: "auto" }, { type: "input_text", text: prompt }]
+    : [{ type: "image_url", image_url: { url } }, { type: "text", text: prompt }];
+  return { role: "user", content };
+}
+
+/** One plain question to the user's own AI account, with a picture when given; returns the answer text. */
+export async function askAi(db: Queryable, encKey: string, userId: string, provider: ProviderId, prompt: string, jpeg?: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
   const key = await getAiKey(db, encKey, userId, provider);
   const model = modelFor(provider);
   if (!key || !model) return { ok: false, message: "Connect your AI first: menu → Your AI." };
@@ -32,8 +45,8 @@ export async function askAi(db: Queryable, encKey: string, userId: string, provi
   try {
     await chat({
       model,
-      history: [],
-      userContent: prompt,
+      history: jpeg ? [pictureQuestion(provider, prompt, jpeg)] : [],
+      userContent: jpeg ? null : prompt,
       depth: "normal",
       deadline: Date.now() + 50_000,
       tools: [],
