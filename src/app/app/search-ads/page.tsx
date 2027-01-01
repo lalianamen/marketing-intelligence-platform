@@ -21,6 +21,7 @@ import { AboutBing } from "@/components/I18nProvider";
 import { aboutBing, tk } from "@/lib/i18n";
 import { forBing, isSearchGoal } from "@/lib/studio/searchAds";
 import { SearchAdBuilder } from "@/components/studio/SearchAdBuilder";
+import { YelpTab } from "./YelpTab";
 
 export const dynamic = "force-dynamic";
 // The assistant reads the page and writes the draft from this page: up to a minute or so.
@@ -41,8 +42,9 @@ const ADVICE_DONE: Record<string, string> = {
   counting: tk("Done. From tomorrow the platform sees which phrase brings sign-ups."),
 };
 
-export default async function SearchAdsPage({ searchParams }: { searchParams: Promise<{ on?: string; error?: string; created?: string; changed?: string; edit?: string; copy?: string; connected?: string; switched?: string; advice?: string }> }) {
+export default async function SearchAdsPage({ searchParams }: { searchParams: Promise<{ on?: string; error?: string; created?: string; changed?: string; edit?: string; copy?: string; connected?: string; switched?: string; advice?: string; saved?: string; done?: string }> }) {
   const sp = await searchParams;
+  if (sp.on === "yelp") return <YelpPage sp={sp} />;
   const on = sp.on === "bing" ? "bing" : "google";
   const bing = on === "bing";
   const where = ON[on];
@@ -123,13 +125,7 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
         <p className="text-sm text-gray-600">{t("Your ad appears when a person types what you do into Google. No pictures or videos needed: only words, texts and a budget.")}</p>
         {!bing && <p className="text-sm text-gray-600" data-testid="to-video-ads"><Rich text={t("Have a video or a picture? That is another kind of ad: people who are not looking for you yet see it on YouTube. It starts from the file: [Media library](/app/studio) → Place → “Google Ads”.")} /></p>}
       </div>
-      <nav aria-label={t("Where to advertise")} className="flex gap-2" data-testid="search-on">
-        {(["google", "bing"] as const).map((k) => (
-          <Link key={k} href={ON[k].path} aria-current={k === on ? "page" : undefined} className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-xl px-5 py-2 text-[15px] font-semibold ring-1 sm:flex-none ${k === on ? "bg-brand-600 text-white ring-brand-600" : "bg-white text-gray-800 ring-gray-300 hover:bg-gray-50"}`}>
-            {ON[k].name}
-          </Link>
-        ))}
-      </nav>
+      <Tabs on={on} label={t("Where to advertise")} />
       <PageHelp id="search_ads" t={t} />
       {sp.error && <Notice tone="red">{plain(sp.error)}</Notice>}
       {sp.connected && bing && <Notice tone="green">{plain("Microsoft Ads is connected. Its spend and clicks also go into the reports by themselves.")}</Notice>}
@@ -186,6 +182,34 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
       ) : (
         <AboutBing on={bing}>{builder}</AboutBing>
       )}
+    </div>
+  );
+}
+
+const TABS = [...(Object.keys(ON) as (keyof typeof ON)[]).map((k) => ({ id: k as string, name: ON[k].name, path: ON[k].path })), { id: "yelp", name: "Yelp", path: "/app/search-ads?on=yelp" }];
+
+function Tabs({ on, label }: { on: string; label: string }) {
+  return (
+    <nav aria-label={label} className="flex gap-2" data-testid="search-on">
+      {TABS.map((k) => (
+        <Link key={k.id} href={k.path} aria-current={k.id === on ? "page" : undefined} className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-xl px-5 py-2 text-[15px] font-semibold ring-1 sm:flex-none ${k.id === on ? "bg-brand-600 text-white ring-brand-600" : "bg-white text-gray-800 ring-gray-300 hover:bg-gray-50"}`}>
+          {k.name}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+async function YelpPage({ sp }: { sp: { error?: string; saved?: string; done?: string } }) {
+  const t = await getT();
+  const ctx = await getCompanyContext("studio");
+  return (
+    <div className="space-y-5">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold">{t("Search ads")}</h1>
+      </div>
+      <Tabs on="yelp" label={t("Where to advertise")} />
+      <YelpTab company={ctx.company} manage={ctx.access === "manage"} sp={sp} />
     </div>
   );
 }
