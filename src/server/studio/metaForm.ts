@@ -28,12 +28,12 @@ export async function loadMetaChoices(db: Queryable, companyId: string, accountI
   return metaChoices(fetch, app, account);
 }
 
-export async function interestSearch(db: Queryable, companyId: string, accountId: string, q: string) {
+export async function interestSearch(db: Queryable, companyId: string, accountId: string, q: string, locale?: "en_US" | "ru_RU") {
   const cfg = await loadConfigWithKeys();
   const any = await usableAccount(db, cfg, companyId, accountId);
   if (any.platform === "google_ads") return searchGoogleInterests(fetch, googleAdsCfg(cfg), any, q);
   const { app, account } = await open(db, companyId, accountId);
-  return searchMetaInterests(fetch, app, account.token, q, /[а-яё]/i.test(q) || (await getLocale()) === "ru" ? "ru_RU" : "en_US");
+  return searchMetaInterests(fetch, app, account.token, q, locale ?? (/[а-яё]/i.test(q) || (await getLocale()) === "ru" ? "ru_RU" : "en_US"));
 }
 
 /** null: Meta gives no number for these settings (small own audiences). */

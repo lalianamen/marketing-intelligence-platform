@@ -59,6 +59,15 @@ export const SCREENS = {
     ],
     cost: tk("You pay Google for clicks and calls from the ad, from the card in your ad account. The platform charges nothing."),
   },
+  audience: {
+    what: tk("Ads for one kind of customers in several channels at once. You say who you need and where; the platform writes the search words, the ad texts and the message for Telegram."),
+    how: [
+      tk("Choose the customers, the city and what you offer them, then press “Prepare the ads”."),
+      tk("Look through the texts, set the budget for a day and press “Create”. The ads appear switched off."),
+      tk("Check each ad and press Switch on. In Telegram you send the message yourself."),
+    ],
+    cost: tk("The platform charges nothing. Your AI account takes a few cents for the texts. Google, Microsoft and Meta take money for ads only after you switch them on."),
+  },
   telegram: {
     what: tk("One ad for many Telegram groups and channels. Your bot posts it in your own channel; every other place opens with the text already typed in, and you press Send."),
     how: [

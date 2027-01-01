@@ -81,7 +81,7 @@ describe("search ads: the draft", () => {
     for (const goal of ["calls", "traffic", "conversions"] as const)
       for (const local of [true, false]) {
         const d = simpleDraft({ ...facts, goal, local })!;
-        expect(d.groups.map((g) => g.name)).toEqual(["Ac Repair", "Heating Installation"]);
+        expect(d.groups.map((g) => g.name)).toEqual(["AC Repair", "Heating Installation"]);
         expect(readPlan({ ...d, match: "PHRASE", maxClick: "" })).toMatchObject({ ok: true });
       }
     expect(simpleDraft(facts)!.groups[0]!.keywords).toContain("ac repair burbank");
