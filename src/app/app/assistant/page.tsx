@@ -2,6 +2,7 @@ import { getCompanyContext } from "@/server/appContext";
 import { assistantHints } from "@/lib/packs";
 import { getPool } from "@/server/db";
 import { listAiKeys } from "@/server/assistant/credentials";
+import { listSkills } from "@/server/assistant/skills";
 import { PROVIDER_IDS, PROVIDERS, type ProviderInfo } from "@/lib/assistant/providers";
 import { AssistantChat } from "@/components/AssistantChat";
 import { Button, Card, Notice } from "@/components/ui";
@@ -21,7 +22,8 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("assistant");
-  const keys = await listAiKeys(getPool(), ctx.userId);
+  const [keys, skills] = await Promise.all([listAiKeys(getPool(), ctx.userId), listSkills(getPool(), ctx.userId)]);
+  const skillsOn = skills.filter((s) => s.enabled).length;
   const connected = PROVIDER_IDS.filter((p) => keys.some((k) => k.provider === p));
   const showSetup = connected.length === 0 || sp.change === "1";
   const justConnected = PROVIDER_IDS.find((p) => p === sp.connected);
@@ -37,6 +39,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
           <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
             <span data-testid="ai-key-connected">{t("Connected:")} {keys.map((k) => `${PROVIDERS[k.provider].label} (…${k.hint})`).join(", ")}</span>
             <a className="text-brand-700 hover:underline" href="/app/assistant?change=1">{t("Connect or change AI")}</a>
+            <a className="text-brand-700 hover:underline" href="/app/assistant/skills" data-testid="skills-link">{skillsOn ? t("Skills: {n} on", { n: skillsOn }) : t("Add skills")}</a>
           </div>
         )}
       </div>

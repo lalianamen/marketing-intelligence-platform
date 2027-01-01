@@ -7,6 +7,8 @@ import { AccessDeniedError, requireCompanyAccess, requireTab } from "@/server/au
 import { getAiKey } from "@/server/assistant/credentials";
 import { TOOLS, runTool } from "@/server/assistant/tools";
 import { companyAllowsConnectors, connectorsForRun, getAiSettings } from "@/server/assistant/settings";
+import { SKILL_TOOL, skillsForRun } from "@/server/assistant/skills";
+import { readSkill, skillsPrompt } from "@/lib/assistant/skills";
 import { anthropicChatForKey, anthropicErrorText } from "@/server/assistant/anthropic";
 import { compatErrorText, makeCompatChat, makeOpenAIResponsesChat } from "@/server/assistant/compat";
 import { type ChatEvent, DEPTHS, type Depth, firstUserContent, MAX_HISTORY_BYTES, MAX_QUESTION_CHARS, type ToolRecord } from "@/server/assistant/chat";
@@ -85,8 +87,9 @@ export async function POST(request: NextRequest) {
   // company allows its data to go to people's own connectors.
   const settings = await getAiSettings(db, user.id);
   const connectors = (await companyAllowsConnectors(db, company.id)) ? await connectorsForRun(db, cfg.tokenEncryptionKey, user.id) : [];
+  const skills = await skillsForRun(db, user.id);
   const container = typeof body.container === "string" && /^[\w-]{1,200}$/.test(body.container) ? body.container : null;
-  const options = { ...settings, connectors, container, ...(others.length ? { discussion: discussionPrompt(self, others) } : {}) };
+  const options = { ...settings, connectors, container, ...(skills.length ? { skills: skillsPrompt(skills) } : {}), ...(others.length ? { discussion: discussionPrompt(self, others) } : {}) };
 
   const chat = provider === "anthropic" ? anthropicChatForKey(apiKey) : provider === "openai" ? makeOpenAIResponsesChat(apiKey) : makeCompatChat(provider, apiKey);
   const errorText = (err: unknown) => (provider === "anthropic" ? anthropicErrorText(err) : compatErrorText(label, err));
@@ -103,7 +106,7 @@ export async function POST(request: NextRequest) {
       const records: ToolRecord[] = [];
       const recordTool = async (name: string, input: unknown) => {
         emit({ type: "tool", name, input });
-        const result = await runTool(toolCtx, name, input);
+        const result = name === SKILL_TOOL.name ? readSkill(skills, input) : await runTool(toolCtx, name, input);
         records.push({ name, input, result: result.slice(0, 20_000) });
         return result;
       };
@@ -114,7 +117,7 @@ export async function POST(request: NextRequest) {
           userContent: null,
           depth,
           deadline,
-          tools: TOOLS,
+          tools: skills.length ? [...TOOLS, SKILL_TOOL] : TOOLS,
           runTool: recordTool,
           emit,
           signal: request.signal,

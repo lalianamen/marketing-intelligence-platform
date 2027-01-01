@@ -48,6 +48,7 @@ export function anthropicExtras(model: string, tools: ToolDef[], o: AssistantOpt
   for (const c of o.connectors) list.push({ type: "mcp_toolset", mcp_server_name: c.name });
   const system: Anthropic.Beta.BetaTextBlockParam[] = [{ type: "text", text: ASSISTANT_SYSTEM_PROMPT }];
   if (o.instructions.trim()) system.push({ type: "text", text: `The person's own instructions:\n${o.instructions.trim()}` });
+  if (o.skills) system.push({ type: "text", text: o.skills });
   if (o.discussion) system.push({ type: "text", text: o.discussion });
   const betas: string[] = [];
   const preserved = model !== "claude-haiku-5-5";

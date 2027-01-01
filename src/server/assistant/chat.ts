@@ -51,6 +51,8 @@ export interface AssistantOptions {
   connectors: { name: string; url: string; token: string | null }[];
   /** Workspace of the previous answer (files made by code stay available), if any. */
   container: string | null;
+  /** List of the person's turned-on skills (see lib/assistant/skills), if any. */
+  skills?: string;
   /** Extra instructions when several AIs discuss in one chat. */
   discussion?: string;
 }
