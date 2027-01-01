@@ -9,6 +9,7 @@ import { fmtDateTime, fmtMoney } from "@/lib/format";
 import { STATUS_LABEL, STATUS_TONE } from "@/components/studio/StudioTabs";
 import { SubmitButton } from "@/components/SubmitButton";
 import { SearchAdInfo } from "@/components/studio/SearchAdInfo";
+import { AdPath } from "@/components/studio/AdPath";
 import { AdStats } from "@/components/studio/AdStats";
 import { PaymentCheck } from "@/components/studio/PaymentCheck";
 import { hasPaymentCheck } from "@/lib/studio/payment";
@@ -101,6 +102,11 @@ export async function Placements({ posts, campaigns, manage, tz, back, company }
           {c.campaign_ref && ["active", "paused", "ended"].includes(c.status) && (
             <Suspense fallback={<p className="text-xs text-gray-500">{t("Asking Meta for the numbers…")}</p>}>
               <AdStats company={company} c={c} />
+            </Suspense>
+          )}
+          {["active", "paused", "ended"].includes(c.status) && (
+            <Suspense fallback={<p className="text-xs text-gray-500">{t("Counting who came from this ad…")}</p>}>
+              <AdPath company={company} c={c} manage={manage} back={back} />
             </Suspense>
           )}
           {c.search && <SearchAdInfo company={company} c={c} />}

@@ -13,6 +13,11 @@ import type { CampaignJob, StepResult } from "./types";
 // words the person checked. No language criterion: Google refuses it on search campaigns
 // from January 2027; the language of the words does the job.
 
+/** Google puts the phrase of the ad into the link, so the site can tell which phrase brought a person. */
+export const WORD_SUFFIX = "utm_term={keyword}";
+/** The person's own utm_term in the address stays as it is. */
+export const countsWords = (link: string | null) => Boolean(link) && !/[?&]utm_term=/i.test(link!);
+
 export const SCREENS_OFF = { all: [], mobile: ["DESKTOP"], desktop: ["MOBILE", "TABLET"] } as const;
 
 /** The two-letter country and the number as Google wants them. */
@@ -79,6 +84,7 @@ export function searchOperations(job: CampaignJob, plan: SearchPlan, ids: Google
           geoTargetTypeSetting: { positiveGeoTargetType: fine.fromAfar ? "PRESENCE_OR_INTEREST" : "PRESENCE", negativeGeoTargetType: "PRESENCE" },
           ...(dates.start ? { startDateTime: `${dates.start} 00:00:00` } : {}),
           ...(dates.end ? { endDateTime: `${dates.end} 23:59:59` } : {}),
+          ...(countsWords(c.linkUrl) ? { finalUrlSuffix: WORD_SUFFIX } : {}),
           containsEuPoliticalAdvertising: "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING",
         },
       },
@@ -118,7 +124,7 @@ export async function buildSearchCampaign(cfg: GoogleAdsCfg, job: CampaignJob): 
   const results = (r.mutateOperationResponses as Record<string, { resourceName?: string }>[] | undefined) ?? [];
   const campaign = results.map((x) => x.campaignResult?.resourceName).find(Boolean);
   if (!campaign) throw new StudioError("unavailable", "google ads did not return the campaign");
-  return { done: true, externalId: campaign, url: `https://ads.google.com/aw/campaigns?campaignId=${campaign.split("/").pop()}&ocid=${cid}`, state: { campaign } };
+  return { done: true, externalId: campaign, url: `https://ads.google.com/aw/campaigns?campaignId=${campaign.split("/").pop()}&ocid=${cid}`, state: { campaign, ...(countsWords(c.linkUrl) ? { words_from: new Date().toISOString().slice(0, 10) } : {}) } };
 }
 
 export interface SearchStats {

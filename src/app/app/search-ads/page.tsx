@@ -18,7 +18,7 @@ import { Card, Notice } from "@/components/ui";
 import { Placements } from "@/components/studio/Placements";
 import { BingRepeat } from "@/components/studio/BingRepeat";
 import { AboutBing } from "@/components/I18nProvider";
-import { aboutBing } from "@/lib/i18n";
+import { aboutBing, tk } from "@/lib/i18n";
 import { forBing, isSearchGoal } from "@/lib/studio/searchAds";
 import { SearchAdBuilder } from "@/components/studio/SearchAdBuilder";
 
@@ -34,7 +34,14 @@ const ON = {
   bing: { platform: "microsoft_ads", name: "Bing", ads: "Microsoft Ads", ready: "microsoftAds", setup: "microsoft_ads", path: "/app/search-ads?on=bing" },
 } as const;
 
-export default async function SearchAdsPage({ searchParams }: { searchParams: Promise<{ on?: string; error?: string; created?: string; changed?: string; edit?: string; copy?: string; connected?: string; switched?: string }> }) {
+const ADVICE_DONE: Record<string, string> = {
+  off: tk("Done: switched off. You can put it back at any time."),
+  keep: tk("Left as it is. This advice will not show again."),
+  undo: tk("Put back. It works as before."),
+  counting: tk("Done. From tomorrow the platform sees which phrase brings sign-ups."),
+};
+
+export default async function SearchAdsPage({ searchParams }: { searchParams: Promise<{ on?: string; error?: string; created?: string; changed?: string; edit?: string; copy?: string; connected?: string; switched?: string; advice?: string }> }) {
   const sp = await searchParams;
   const on = sp.on === "bing" ? "bing" : "google";
   const bing = on === "bing";
@@ -131,6 +138,8 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
       {sp.changed === "0" && <Notice tone="blue">{t("Nothing was different, so the ad stays as it was.")}</Notice>}
       {sp.switched === "on" && <Notice tone="green">{t("The ad is on. Google checks new ads first (usually within a day); then it starts spending.")}</Notice>}
       {sp.switched === "off" && <Notice tone="blue">{t("The ad is switched off. It no longer spends.")}</Notice>}
+
+      {sp.advice && ADVICE_DONE[sp.advice] && <Notice tone="green">{plain(ADVICE_DONE[sp.advice]!)}</Notice>}
 
       {mine.length > 0 && (
         <section className="space-y-3" data-testid="search-ads-list">
