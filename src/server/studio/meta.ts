@@ -9,7 +9,7 @@ import { errorMessage, requestJson, StudioError, type FetchLike } from "./http";
 import { createLeadForm, leadFormBody, leadTermsAccepted, META_LEADS_SCOPES, pageToken } from "./metaLeads";
 import { placementTag } from "@/lib/studio/fileResults";
 import type { PaymentInfo } from "@/lib/studio/payment";
-import type { NumbersById, PlatformNumbers } from "./fileResults";
+import type { Days, NumbersById, PlatformNumbers } from "./fileResults";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, PublishJob, StepResult, StudioMedia } from "./types";
 
 // Meta: the one "Connect with Facebook" (reports and posting together), then posting to Facebook Pages
@@ -671,12 +671,12 @@ export async function metaCampaignStats(f: FetchLike, app: MetaApp, token: strin
 // ---------------------------------------------------------------------------
 
 /** Shown, link clicks and spend of each campaign since it started, apart for Facebook and Instagram. */
-export async function metaCampaignNumbers(f: FetchLike, app: MetaApp, account: { external_id: string; token: string }, campaigns: string[]): Promise<NumbersById> {
+export async function metaCampaignNumbers(f: FetchLike, app: MetaApp, account: { external_id: string; token: string }, campaigns: string[], days?: Days): Promise<NumbersById> {
   const out: NumbersById = Object.fromEntries(campaigns.map((id) => [id, []]));
   for (let i = 0; i < campaigns.length; i += 50) {
     let next: string | null = url(app, `/${account.external_id}/insights`, account.token, {
       level: "campaign",
-      date_preset: "maximum",
+      ...(days ? { time_range: JSON.stringify({ since: days.from, until: days.to }) } : { date_preset: "maximum" }),
       breakdowns: "publisher_platform",
       fields: "campaign_id,spend,impressions,inline_link_clicks",
       filtering: JSON.stringify([{ field: "campaign.id", operator: "IN", value: campaigns.slice(i, i + 50) }]),
