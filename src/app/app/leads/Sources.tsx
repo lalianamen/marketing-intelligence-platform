@@ -103,6 +103,7 @@ export function LeadSourcesCard({ t, manage, show, appUrl, company, settings, so
             <p className="flex flex-wrap gap-3">
               <a href="https://biz.yelp.com/" target="_blank" rel="noopener noreferrer" className={link}>{t("Open Yelp for Business")} ↗</a>
               <a href="https://business.google.com/" target="_blank" rel="noopener noreferrer" className={link}>{t("Open Google Business Profile")} ↗</a>
+              <AppLink href="/app/search-ads?on=yelp" className={link}>{t("Ads on Yelp")}</AppLink>
             </p>
           </Row>
 

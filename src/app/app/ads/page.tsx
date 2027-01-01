@@ -16,7 +16,7 @@ import { listCampaigns } from "@/server/studio/data";
 const WAYS = [
   { icon: "audience", href: "/app/audience", title: tk("Reach customers"), text: tk("Choose who you need and in which city. Ads for every channel are prepared for you.") },
   { icon: "studio", href: "/app/studio", title: tk("Show a photo or video"), text: tk("Instagram, Facebook, YouTube, TikTok and other places.") },
-  { icon: "search", href: "/app/search-ads", title: tk("Appear in search"), text: tk("An ad for people who are looking for you in Google and Bing.") },
+  { icon: "search", href: "/app/search-ads", title: tk("Appear in search"), text: tk("An ad for people who are looking for you in Google, Bing and Yelp.") },
   { icon: "telegram", href: "/app/telegram", title: tk("Write in Telegram"), text: tk("An ad in your channel and in other groups.") },
 ] as const;
 const SHOW = 10;

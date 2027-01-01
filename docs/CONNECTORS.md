@@ -389,6 +389,16 @@ business's numbers. No scraping, no review texts (Yelp's API terms forbid storin
 - **Not yet:** automatic data checks (weekly recheck would also have to wait for a report); Yelp Leads API (lead details, partner +
   business-owner sign-in); Respond to Reviews (partner + OAuth).
 
+### Yelp ads from the platform (Search ads → Yelp)
+
+- Yelp's Ads API (`partner-api.yelp.com/v1/reseller/program/create`, `/status/{job}`, `/program/{id}/end`) and Program
+  Feature API (`/program/{id}/features/v1`) are for Yelp partners; an advertiser can ask Yelp for their own Ads API login
+  (HTTP Basic) and enter it into a third-party platform. Stored per company in `yelp_ads_logins` (password encrypted).
+- Without the login the plan is filled in here and started by hand in Yelp Ads (`biz.yelp.com/ads`), then marked "I started it".
+- With the login: create CPC program (autobid, monthly budget ≥ $25, start today: Yelp cannot create a paused ad, so the
+  page asks a yes first) → watch the job on page load → set AD_GOAL, CUSTOM_RADIUS/LOCATION_TARGETING, AD_SCHEDULING,
+  LINK_TRACKING (tag `yl-xxxxxxxx`), CUSTOM_AD_TEXT → end on request. Not verified live.
+
 ## Google Business Profile (implemented, not verified live)
 
 - What: one table per location and day: views on Google Maps / Search (phone and computer), calls, website clicks,
