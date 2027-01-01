@@ -255,6 +255,14 @@ export async function retryCampaignAction(form: FormData): Promise<void> {
   goBack(backTo(form), {});
 }
 
+/** Changed their mind while the ad is being built: it will be ready, but switched off. */
+export async function keepOffAction(form: FormData): Promise<void> {
+  const ctx = await getManageContext("studio");
+  const id = String(form.get("campaign") ?? "");
+  const r = await getPool().query(`update public.studio_campaigns set publish_when_ready = false, updated_at = now() where id = $1 and company_id = $2 and publish_when_ready`, [UUID.test(id) ? id : null, ctx.company.id]);
+  goBack(backTo(form), r.rowCount ? { switched: "kept" } : { error: "The ad is already switched on. Press Switch off next to it." });
+}
+
 export async function deleteCampaignAction(form: FormData): Promise<void> {
   const ctx = await getManageContext("studio");
   const id = String(form.get("campaign") ?? "");
