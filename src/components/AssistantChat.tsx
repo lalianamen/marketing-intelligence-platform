@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ModelOption, ProviderId } from "@/lib/assistant/providers";
+import { PREPARE_ADS, readPrepared } from "@/lib/assistant/adRequest";
+import { AdDraftCard } from "./assistant/AdDraftCard";
 import { VoiceInput } from "./VoiceInput";
 import { tk } from "@/lib/i18n";
 import { useT } from "./I18nProvider";
@@ -51,6 +53,12 @@ const EXAMPLES = [
   tk("Is all my data up to date?"),
 ];
 
+/** Put into the question box, so the person adds the city and the amount before asking. */
+const AD_EXAMPLES = [
+  tk("I want more calls from my city. Prepare an ad for $20 a day."),
+  tk("Make an ad for my main service in Glendale, CA, for two weeks."),
+];
+
 const PROVIDER_STORE = "mip_assistant_provider";
 const MODEL_STORE = "mip_assistant_model";
 const DONE = "[[DONE]]";
@@ -60,12 +68,16 @@ const STEP_NAMES: Record<string, string> = {
   get_campaigns: tk("Read campaigns"),
   get_funnel: tk("Read the funnel"),
   get_data_status: tk("Checked data freshness"),
+  [PREPARE_ADS]: tk("Prepared the ads"),
 };
 
 let nextId = 1;
 
-/** examples: ready questions of the company's business pack (English texts, translated here). */
-export function AssistantChat({ companyId, companyName, providers, examples }: { companyId: string; companyName: string; providers: ChatProvider[]; examples?: string[] }) {
+/**
+ * examples: ready questions of the company's business pack (English texts, translated here).
+ * ads: the person may make ads here. ask: a request from another page, put into the question box.
+ */
+export function AssistantChat({ companyId, companyName, providers, examples, ads = false, ask: asked = "" }: { companyId: string; companyName: string; providers: ChatProvider[]; examples?: string[]; ads?: boolean; ask?: string }) {
   const [lists, setLists] = useState<Partial<Record<ProviderId, { models: ModelOption[]; defaultModel: string; warning?: string }>>>(() =>
     Object.fromEntries(providers.map((p) => [p.id, { models: p.models, defaultModel: p.defaultModel }])),
   );
@@ -76,7 +88,8 @@ export function AssistantChat({ companyId, companyName, providers, examples }: {
   const [rounds, setRounds] = useState(3);
   const [messages, setMessagesState] = useState<Msg[]>([]);
   const msgsRef = useRef<Msg[]>([]);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(asked);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [depth, setDepth] = useState<"normal" | "deep" | "max">("normal");
   const [status, setStatus] = useState<string | null>(null);
@@ -346,6 +359,9 @@ export function AssistantChat({ companyId, companyName, providers, examples }: {
     }
   }
 
+  /** The ads prepared in this answer: the last ones, when it prepared them more than once. */
+  const preparedIn = (m: Msg) => (m.tools ?? []).map((x) => readPrepared(x.name, x.result)).filter((x) => x !== null).at(-1) ?? null;
+  const lastDraft = messages.map(preparedIn).filter((x) => x !== null).at(-1)?.draft;
   const info = providerInfo(primary.provider);
   const current = lists[primary.provider]?.models.find((m) => m.id === primary.model);
   const SlotPicker = ({ slot, onChange, testid }: { slot: Slot; onChange: (s: Slot) => void; testid: string }) => {
@@ -444,6 +460,17 @@ export function AssistantChat({ companyId, companyName, providers, examples }: {
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
         {messages.length === 0 && (
           <div className="space-y-3">
+            {ads && mode === "single" && (
+              <div className="space-y-2 rounded-2xl border border-brand-200 bg-brand-50 p-4" data-testid="ad-examples">
+                <p className="text-base font-bold text-gray-900">{t("Need more customers? Just say so")}</p>
+                <p className="text-sm text-gray-700">{t("Write or say what you offer, where, and how much you can spend a day. The assistant prepares the ads, you check them and switch them on.")}</p>
+                <div className="flex flex-wrap gap-2">
+                  {AD_EXAMPLES.map((e) => (
+                    <button key={e} type="button" onClick={() => { setInput(t(e)); inputRef.current?.focus(); }} className="min-h-11 rounded-xl bg-white px-3.5 py-2 text-left text-sm font-medium text-brand-700 ring-1 ring-brand-200 hover:bg-brand-100">{t(e)}</button>
+                  ))}
+                </div>
+              </div>
+            )}
             <p className="text-sm text-gray-600">{t("Ask anything about the visits, search, sales, ads or funnel of {name}. For example:", { name: companyName })}</p>
             <div className="flex flex-wrap gap-2">
               {(examples?.length ? [...examples, EXAMPLES[3]!] : EXAMPLES).map((e) => (
@@ -453,7 +480,8 @@ export function AssistantChat({ companyId, companyName, providers, examples }: {
           </div>
         )}
         {messages.map((m) => (
-          <div key={m.id} className={m.role === "user" ? "flex justify-end" : "flex justify-start"} data-testid={m.role === "ai" ? "ai-message" : "user-message"}>
+          <div key={m.id} className="space-y-3">
+          <div className={m.role === "user" ? "flex justify-end" : "flex justify-start"} data-testid={m.role === "ai" ? "ai-message" : "user-message"}>
             <div
               className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${
                 m.role === "user" ? "bg-brand-600 text-white" : m.errorText && !m.text.trim() ? "bg-red-50 text-red-900" : "bg-gray-100 text-gray-900"
@@ -494,6 +522,8 @@ export function AssistantChat({ companyId, companyName, providers, examples }: {
               )}
             </div>
           </div>
+          {preparedIn(m) && (preparedIn(m)!.draft === lastDraft ? <AdDraftCard key={lastDraft} company={companyId} prepared={preparedIn(m)!} /> : <p className="text-sm text-gray-500">{t("These ads were replaced by newer ones.")}</p>)}
+          </div>
         ))}
         {status && <p className="text-xs text-gray-500" data-testid="assistant-status">{status}…</p>}
         {!busy && canContinueTalk && mode === "discussion" && messages.length > 0 && (
@@ -505,13 +535,14 @@ export function AssistantChat({ companyId, companyName, providers, examples }: {
       </div>
 
       <form
-        className="flex gap-2 border-t border-gray-100 p-3"
+        className="flex flex-wrap justify-end gap-2 border-t border-gray-100 p-3 sm:flex-nowrap"
         onSubmit={(e) => {
           e.preventDefault();
           void ask(input);
         }}
       >
         <textarea
+          ref={inputRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
@@ -522,8 +553,8 @@ export function AssistantChat({ companyId, companyName, providers, examples }: {
           }}
           rows={2}
           maxLength={20000}
-          placeholder={busy && mode === "discussion" ? t("Step in: the next AI will read this first…") : t("Ask a question about your data…")}
-          className="flex-1 resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm"
+          placeholder={busy && mode === "discussion" ? t("Step in: the next AI will read this first…") : ads ? t("Ask about your numbers or say what ad you need…") : t("Ask a question about your data…")}
+          className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2 text-base sm:w-auto sm:flex-1 sm:text-sm"
           data-testid="assistant-input"
         />
         <VoiceInput value={input} onChange={setInput} disabled={busy && mode !== "discussion"} />

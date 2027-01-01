@@ -16,8 +16,8 @@ export const dynamic = "force-dynamic";
 
 // Assistant: ask questions about this company's data in plain words. The AI is the person's
 // own (their key, their account, their choice of AI and model); several can be connected and
-// used in the same window. The platform gives every AI the same read-only data tools.
-export default async function AssistantPage({ searchParams }: { searchParams: Promise<{ error?: string; connected?: string; removed?: string; change?: string }> }) {
+// used in the same window. The platform gives every AI the same read-only data tools, and one that prepares ads (see prepareAds.ts).
+export default async function AssistantPage({ searchParams }: { searchParams: Promise<{ error?: string; connected?: string; removed?: string; change?: string; ask?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("assistant");
@@ -31,7 +31,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Assistant")}</h1>
-          <p className="text-sm text-gray-600">{t("Ask about your data in plain words. Your own AI reads the numbers of all connected sources.")}</p>
+          <p className="text-sm text-gray-600">{t("Ask about your numbers or say what ad you need, in plain words. Your own AI reads all connected sources and prepares the ads.")}</p>
         </div>
         {!showSetup && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
@@ -80,6 +80,8 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
         <AssistantChat
           companyId={ctx.company.id}
           companyName={ctx.company.name}
+          ads={ctx.access === "manage" && ctx.tabs.includes("studio")}
+          ask={typeof sp.ask === "string" ? sp.ask.slice(0, 500) : ""}
           examples={assistantHints(ctx.company.business_type, ctx.company.industry).questions}
           providers={connected.map((p) => {
             const i = PROVIDERS[p];

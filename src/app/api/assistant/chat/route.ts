@@ -6,6 +6,8 @@ import { getWarehouse } from "@/server/warehouse";
 import { AccessDeniedError, requireCompanyAccess, requireTab } from "@/server/auth/authz";
 import { getAiKey } from "@/server/assistant/credentials";
 import { TOOLS, runTool } from "@/server/assistant/tools";
+import { mayPrepareAds, prepareAds, PREPARE_ADS_TOOL } from "@/server/assistant/prepareAds";
+import { getLocale } from "@/server/i18n";
 import { companyAllowsConnectors, connectorsForRun, getAiSettings } from "@/server/assistant/settings";
 import { anthropicChatForKey, anthropicErrorText } from "@/server/assistant/anthropic";
 import { compatErrorText, makeCompatChat, makeOpenAIResponsesChat } from "@/server/assistant/compat";
@@ -61,7 +63,7 @@ export async function POST(request: NextRequest) {
   // RLS-scoped read: a foreign company id is simply not found.
   const { data: company } = await supabase
     .from("companies")
-    .select("id, name, timezone, website, business_type, industry")
+    .select("id, name, timezone, workspace_id, website, business_type, industry")
     .eq("id", typeof body.companyId === "string" ? body.companyId : "")
     .eq("status", "active")
     .maybeSingle();
@@ -94,6 +96,11 @@ export async function POST(request: NextRequest) {
   const history = [...transcriptMessages(transcript, self, (q) => firstUserContent(company, today, q)), ...pending];
   const deadline = Date.now() + 240_000;
   const toolCtx = { db, getWarehouse: (p: Parameters<typeof getWarehouse>[0]) => getWarehouse(p, cfg), userId: user.id, company };
+  // Ads are prepared only for people who may make them, and not while several AIs discuss: each would
+  // replace the other's ads, and every time costs money.
+  const ads = others.length === 0 && (await mayPrepareAds(db, user.id, company.id));
+  const tools = ads ? [...TOOLS, PREPARE_ADS_TOOL] : TOOLS;
+  const adsCtx = { db, encKey: cfg.tokenEncryptionKey, userId: user.id, company, provider, locale: await getLocale() };
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream<Uint8Array>({
@@ -103,7 +110,7 @@ export async function POST(request: NextRequest) {
       const records: ToolRecord[] = [];
       const recordTool = async (name: string, input: unknown) => {
         emit({ type: "tool", name, input });
-        const result = await runTool(toolCtx, name, input);
+        const result = ads && name === PREPARE_ADS_TOOL.name ? await prepareAds(adsCtx, input) : await runTool(toolCtx, name, input);
         records.push({ name, input, result: result.slice(0, 20_000) });
         return result;
       };
@@ -114,7 +121,7 @@ export async function POST(request: NextRequest) {
           userContent: null,
           depth,
           deadline,
-          tools: TOOLS,
+          tools,
           runTool: recordTool,
           emit,
           signal: request.signal,
