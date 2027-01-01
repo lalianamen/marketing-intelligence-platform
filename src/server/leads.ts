@@ -113,6 +113,15 @@ export async function updateLead(db: Queryable, companyId: string, id: string, x
   return Boolean(r.rowCount);
 }
 
+/** One tap "already answered": only a waiting request changes, the note and the money stay. */
+export async function markAnswered(db: Queryable, companyId: string, id: string): Promise<void> {
+  await db.query(
+    `update public.leads set status = 'talking', updated_at = now()
+      where company_id = $1 and status = 'new' and (id = $2 or phone_key = (select phone_key from public.leads where id = $2 and company_id = $1))`,
+    [companyId, id],
+  );
+}
+
 type Row = {
   id: string; source: LeadSource; kind: LeadKind; channel: string | null; name: string | null; phone: string | null; phone_key: string | null; email: string | null; message: string | null;
   city: string | null; missed: boolean; seconds: number | null; received_at: Date | string; status: LeadStatus; amount: string | null; note: string | null; times: string | number;

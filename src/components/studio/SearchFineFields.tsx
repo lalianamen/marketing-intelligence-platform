@@ -15,7 +15,7 @@ import { MoneyInput } from "./MoneyInput";
 /** What the form holds: the two text boxes stay text until the server reads them. */
 export type FineForm = Omit<SearchFine, "exclude" | "resultPrice"> & { exclude: string; resultPrice: string };
 
-const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+const input = "mt-1 block w-full rounded-xl border border-gray-300 min-h-11 px-3 py-2 text-[15px]";
 
 export function SearchName({ help, htmlFor, note, children }: { help: SearchHelpId; htmlFor?: string; note?: string; children: React.ReactNode }) {
   const text = <>{children}{note && <span className="font-normal text-gray-500"> {note}</span>}</>;

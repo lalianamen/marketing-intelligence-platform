@@ -71,7 +71,7 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
       <div className="space-y-5">
         <div className="space-y-1">
           <Link href={where.path} className="text-sm font-medium text-brand-700 hover:underline">← {t("All search ads")}</Link>
-          <h1 className="text-2xl font-semibold">{t(mode === "edit" ? "Change the ad" : "Copy of the ad")}</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t(mode === "edit" ? "Change the ad" : "Copy of the ad")}</h1>
           <p className="text-sm text-gray-600">
             {mode === "copy"
               ? t("Everything is filled in from the first ad. Change what you need: the copy is made switched off, the first ad stays as it is.")
@@ -119,7 +119,7 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
     <div className="space-y-5">
       <AutoRefresh active={mine.some((c) => c.status === "creating")} everyMs={8000} />
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">{t("Search ads")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Search ads")}</h1>
         <p className="text-sm text-gray-600">{t("Your ad appears when a person types what you do into Google. No pictures or videos needed: only words, texts and a budget.")}</p>
         {!bing && <p className="text-sm text-gray-600" data-testid="to-video-ads"><Rich text={t("Have a video or a picture? That is another kind of ad: people who are not looking for you yet see it on YouTube. It starts from the file: [Media library](/app/studio) → Place → “Google Ads”.")} /></p>}
       </div>
@@ -158,7 +158,7 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
             ) : (
               <>
                 <p>{accounts.length > 0 ? t("The Google Ads sign-in expired. Connect it again and come back here.") : bing ? plain("Sign in with the Microsoft account that opens ads.microsoft.com. Nothing is spent until you switch an ad on.") : t("Sign in with the Google account that has your Google Ads, then open this page again. Nothing is spent until you switch an ad on.")}</p>
-                <a href={`/api/studio/oauth/${where.platform}/start?company=${ctx.company.id}`} className="inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700">
+                <a href={`/api/studio/oauth/${where.platform}/start?company=${ctx.company.id}`} className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700 text-[15px]">
                   {t("Connect Google Ads")}
                 </a>
               </>

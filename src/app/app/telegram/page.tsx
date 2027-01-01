@@ -22,7 +22,7 @@ export default async function TelegramPage({ searchParams }: { searchParams: Pro
   return (
     <div className="space-y-5">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">Telegram</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">Telegram</h1>
         <p className="text-sm text-gray-600">{t("Find groups and channels for your ad, keep them in one list and place the ad by ticks.")}</p>
       </div>
       <PageHelp id="telegram" t={t} />

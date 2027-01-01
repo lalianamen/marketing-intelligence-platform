@@ -59,7 +59,7 @@ export function PasskeysManager() {
           ))}
         </ul>
       )}
-      <button type="button" onClick={add} disabled={busy} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 font-medium text-gray-800 shadow-sm hover:bg-gray-50 disabled:opacity-60">
+      <button type="button" onClick={add} disabled={busy} className="min-h-11 inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2 font-medium text-gray-800 shadow-sm hover:bg-gray-50 disabled:opacity-60 text-[15px]">
         <KeyIcon />
         {t("Add a passkey")}
       </button>

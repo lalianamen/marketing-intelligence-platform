@@ -15,7 +15,7 @@ export function ClickPrice({ x, currency, onTrade }: { x: PriceInput; currency: 
   return (
     <>
       {/* Sits in the form itself, so the price stays in sight at the bottom of the screen while settings above change. */}
-      <div className="sticky bottom-2 z-10 !mb-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-t-xl border border-brand-300 bg-brand-50 px-4 py-3 text-sm shadow-lg" data-testid="click-price">
+      <div className="sticky bottom-20 z-10 lg:bottom-2 !mb-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-t-xl border border-brand-300 bg-brand-50 px-4 py-3 text-sm shadow-lg" data-testid="click-price">
         <p aria-live="polite">
           <span className="block font-semibold text-gray-900">{t("Click price calculator")}</span>
           <span className="text-xl font-bold tracking-tight text-gray-900" data-testid="click-price-range">{f.high - f.low < 0.01 ? money(f.high) : `${money(f.low)} – ${money(f.high)}`}</span>{" "}
