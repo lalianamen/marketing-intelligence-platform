@@ -68,8 +68,8 @@ export default async function AccessPage({ searchParams }: { searchParams: Promi
               <TabTicks checked={DEFAULT_CLIENT_TABS} t={t} />
             </fieldset>
             <div className="flex flex-wrap gap-2">
-              <button className="min-h-11 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700">{t("Send invitation")}</button>
-              <button formAction={startPreviewAction} formNoValidate className="min-h-11 rounded-lg bg-white px-4 text-sm ring-1 ring-gray-300 hover:bg-gray-50" data-testid="preview-as-client">{t("View as client")}</button>
+              <button className="inline-flex items-center justify-center min-h-11 rounded-xl bg-brand-600 px-4 text-[15px] font-semibold text-white hover:bg-brand-700">{t("Send invitation")}</button>
+              <button formAction={startPreviewAction} formNoValidate className="inline-flex items-center justify-center min-h-11 rounded-xl bg-white px-4 text-[15px] ring-1 ring-gray-300 hover:bg-gray-50" data-testid="preview-as-client">{t("View as client")}</button>
             </div>
             <p className="text-xs text-gray-500">{t("“View as client” opens this company with the ticked tabs, read only, so you see exactly what they will see.")}</p>
           </form>
@@ -105,7 +105,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Promi
                   <form action={setRoleAction}>
                     <input type="hidden" name="user_id" value={m.userId} />
                     <input type="hidden" name="role" value={m.role === "company_admin" ? "company_viewer" : "company_admin"} />
-                    <button className="rounded-lg bg-white px-3 py-1.5 text-xs ring-1 ring-gray-300 hover:bg-gray-50">{m.role === "company_admin" ? t("Make view only") : t("Allow changes")}</button>
+                    <button className="inline-flex items-center justify-center min-h-11 rounded-xl bg-white px-4 py-2 text-[15px] ring-1 ring-gray-300 hover:bg-gray-50">{m.role === "company_admin" ? t("Make view only") : t("Allow changes")}</button>
                   </form>
                   <ConfirmButton
                     action={setRoleAction}
@@ -121,7 +121,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Promi
               <form action={setTabsAction} className="space-y-2">
                 <input type="hidden" name="user_id" value={m.userId} />
                 <TabTicks checked={m.tabs ?? GRANTABLE_TABS} t={t} compact />
-                <button className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium ring-1 ring-gray-300 hover:bg-gray-50">{t("Save tabs")}</button>
+                <button className="inline-flex items-center justify-center min-h-11 rounded-xl bg-white px-4 py-2 text-[15px] font-medium ring-1 ring-gray-300 hover:bg-gray-50">{t("Save tabs")}</button>
               </form>
             </div>
           ))}
@@ -137,7 +137,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Promi
                 <span>{i.email} · {roleText(i.role, t)} · {tabsText(i.tabs, t)} · {t("until {date}", { date: i.expiresAt })}</span>
                 <form action={revokeClientInvitationAction}>
                   <input type="hidden" name="invitation_id" value={i.id} />
-                  <button className="rounded-lg bg-white px-3 py-1.5 text-xs text-red-700 ring-1 ring-gray-300 hover:bg-red-50">{t("Cancel invitation")}</button>
+                  <button className="inline-flex items-center justify-center min-h-11 rounded-xl bg-white px-4 py-2 text-[15px] text-red-700 ring-1 ring-gray-300 hover:bg-red-50">{t("Cancel invitation")}</button>
                 </form>
               </li>
             ))}

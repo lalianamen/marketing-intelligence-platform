@@ -165,7 +165,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                             <option value="company_admin">{t("Editor")}</option>
                             <option value="remove">{t("No access")}</option>
                           </select>
-                          <button className="rounded-lg border border-gray-300 px-3 py-2 text-xs hover:bg-gray-50">{t("Save")}</button>
+                          <button className="inline-flex items-center justify-center min-h-11 rounded-xl border border-gray-300 px-4 py-2 text-[15px] hover:bg-gray-50">{t("Save")}</button>
                         </form>
                       </li>
                     ))}

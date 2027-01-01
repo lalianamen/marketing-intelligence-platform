@@ -12,7 +12,7 @@ import { PlaceFacts } from "./PlaceFacts";
 import { PlaceFinder } from "./PlaceFinder";
 
 const input = "mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-[15px]";
-const small = "inline-flex min-h-10 items-center justify-center rounded-xl px-3.5 py-2 text-sm font-semibold disabled:opacity-50";
+const small = "inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50";
 const plain = `${small} bg-white text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50`;
 const strong = `${small} bg-brand-600 text-white hover:bg-brand-700`;
 

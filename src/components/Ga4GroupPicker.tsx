@@ -127,7 +127,7 @@ export function Ga4GroupPicker({
       </div>
 
       {canManage && (
-        <div className="sticky bottom-0 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white/95 p-3 text-sm shadow-sm" data-testid="ga4-picker-bar">
+        <div className="sticky bottom-16 mt-4 lg:bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white/95 p-3 text-sm shadow-sm" data-testid="ga4-picker-bar">
           <p className="text-gray-700">
             {cat.maxBreakdowns !== undefined
               ? t("{n} of {max} breakdowns", { n: fields.dimensions.length - 1, max: cat.maxBreakdowns })

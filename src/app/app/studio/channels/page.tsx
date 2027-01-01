@@ -13,7 +13,7 @@ export default async function StudioChannelsPage({ searchParams }: { searchParam
     <div className="space-y-6">
       <StudioHeader
         section="channels"
-        title={`${t("Media library")} — ${ctx.company.name}`}
+        title={t("Media library")}
         subtitle={t("Connect once: publish and advertise from the Media library, and the ad numbers flow into Analytics by themselves.")}
       />
       <PageHelp id="studio_channels" t={t} />

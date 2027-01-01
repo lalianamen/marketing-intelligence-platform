@@ -69,7 +69,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           {channels.map((c) => <option key={c} value={c}>{CHANNEL[c] ?? c}</option>)}
         </select>
         <input name="q" defaultValue={q} placeholder={t("Order, SKU, product or tracking")} className="rounded-lg border border-gray-300 px-3 py-2" />
-        <button className="rounded-lg bg-gray-900 px-3 py-2 font-medium text-white">{t("Show")}</button>
+        <button className="inline-flex items-center justify-center min-h-11 rounded-xl bg-gray-900 px-4 py-2 font-semibold text-white text-[15px]">{t("Show")}</button>
       </form>
       {orders.length === 0 ? (
         <EmptyState title={t("No orders here yet")}>

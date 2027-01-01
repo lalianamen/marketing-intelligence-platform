@@ -9,7 +9,7 @@ import { askAdmin, type FoundPlace, isSearchLanguage, openWithText, type SavedPl
 import { PlaceFacts } from "./PlaceFacts";
 
 const input = "mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-[15px]";
-const small = "inline-flex min-h-10 items-center justify-center rounded-xl px-3.5 py-2 text-sm font-semibold";
+const small = "inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold";
 
 /** Search for groups and channels, or paste known links; every find goes to "My places" or to "Waiting". */
 export function PlaceFinder({ places, canSearch, hasBot, adText, start: first }: { places: SavedPlace[]; canSearch: boolean; hasBot: boolean; adText: string; start?: { topic: string; city: string; language: string } }) {

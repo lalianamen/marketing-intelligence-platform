@@ -35,7 +35,7 @@ function ProviderButton({ provider, from, icon, label }: { provider: string; fro
     <form action={oauthSignInAction}>
       <input type="hidden" name="provider" value={provider} />
       <input type="hidden" name="from" value={from} />
-      <button className="flex w-full items-center justify-center gap-3 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-800 shadow-sm hover:bg-gray-50" data-testid={`oauth-${provider}`}>
+      <button className="min-h-11 flex w-full items-center justify-center gap-3 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-[15px] font-medium text-gray-800 shadow-sm hover:bg-gray-50" data-testid={`oauth-${provider}`}>
         {icon}
         {label}
       </button>

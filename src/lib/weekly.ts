@@ -76,6 +76,8 @@ export interface WeekAction {
   button: string;
   href: string;
   tab: TabKey;
+  /** Nothing is wrong: a tip for a quiet day, not something that waits for the person. */
+  calm?: true;
 }
 
 export const hasNumbers = (f: WeekFacts): boolean => [f.spend, f.revenue, f.sales, f.leads, f.visits].some((p) => p.now !== null);
@@ -153,7 +155,7 @@ export function chooseAction(f: WeekFacts, advice: Advice | null = null): WeekAc
 
   const leads = paid.filter((a) => a.actions > 0).sort((a, b) => b.actions - a.actions)[0];
   if (leads && byPhone(f.businessType)) {
-    return say(leads, tk("Call back everyone who wrote or called"), tk("The ad “{channel}” brought requests: {actions}. People usually choose whoever answers first."), { button: tk("Open the dashboard"), href: "/app", tab: "dashboard" });
+    return say(leads, tk("Call back everyone who wrote or called"), tk("The ad “{channel}” brought requests: {actions}. People usually choose whoever answers first."), { button: tk("Open the list"), href: "/app/leads", tab: "leads" });
   }
   const stuck = paid.find((a) => (a.visits ?? 0) >= ENOUGH_VISITS && a.actions > 0 && a.buyers === 0);
   if (stuck && !f.paymentsFailed) {
@@ -165,9 +167,10 @@ export function chooseAction(f: WeekFacts, advice: Advice | null = null): WeekAc
       title: tk("Change nothing this week"),
       why: tk("The ads have brought too few people to judge them. Let them work for another week."),
       vars: {},
-      button: tk("Open the dashboard"),
-      href: "/app",
+      button: tk("Open the results"),
+      href: "/app/results",
       tab: "dashboard",
+      calm: true,
     };
   }
   if (f.bestFree) {
@@ -179,9 +182,10 @@ export function chooseAction(f: WeekFacts, advice: Advice | null = null): WeekAc
       button: tk("Open the media library"),
       href: "/app/studio",
       tab: "studio",
+      calm: true,
     };
   }
-  return { title: tk("Post one photo or video"), why: tk("There were no ads this week. A fresh post is free and reminds people about you."), vars: {}, button: tk("Open the media library"), href: "/app/studio", tab: "studio" };
+  return { title: tk("Post one photo or video"), why: tk("There were no ads this week. A fresh post is free and reminds people about you."), vars: {}, button: tk("Open the media library"), href: "/app/studio", tab: "studio", calm: true };
 }
 
 export function actionText(a: WeekAction, t: TFunction): { title: string; why: string; button: string } {

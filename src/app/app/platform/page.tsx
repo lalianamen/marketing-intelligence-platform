@@ -230,7 +230,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
           { id: "ebay", label: "eBay", ready: ebayReady },
           { id: "etsy", label: "Etsy", ready: etsyReady },
         ].map((x) => (
-          <a key={x.id} href={`#${x.id}`} className="flex items-center justify-between rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm hover:bg-gray-50">
+          <a key={x.id} href={`#${x.id}`} className="min-h-11 flex items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-2 text-[15px] hover:bg-gray-50">
             <span>{x.label}</span>
             <span className={x.ready ? "text-green-700" : "text-amber-700"}>{x.ready ? "✓" : "○"}</span>
           </a>
