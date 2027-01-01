@@ -107,27 +107,32 @@ export interface SearchCampaignInput {
   plan: SearchPlan;
 }
 
+/** The end of the chosen last day; null: no last day. */
+export function lastMoment(day: string, start: Date, tz: string): Date | null {
+  if (!day) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new PlaceError("The end date does not look right.");
+  const end = zonedTimeToUtc(day, "23:59", tz);
+  if (end.getTime() <= start.getTime() + 3600_000) throw new PlaceError("The end date must be after the start date.");
+  return end;
+}
+
 /** Saves a checked plan; the background work then builds it on Google or Bing, switched off. */
-export async function insertSearchCampaign(db: Queryable, ctx: PlaceContext, x: SearchCampaignInput): Promise<void> {
+export async function insertSearchCampaign(db: Queryable, ctx: PlaceContext, x: SearchCampaignInput): Promise<string> {
   const rl = await db.query<{ ok: boolean }>("select private.rate_limit_hit($1, 50, 86400) as ok", [`studio-campaign:${ctx.company.id}`]);
   if (!rl.rows[0]?.ok) throw new PlaceError("Too many new campaigns today for this company.");
   const start = new Date(Date.now() + 60_000);
-  let end: Date | null = null;
-  if (x.end) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.end)) throw new PlaceError("The end date does not look right.");
-    end = zonedTimeToUtc(x.end, "23:59", ctx.company.timezone);
-    if (end.getTime() <= start.getTime() + 3600_000) throw new PlaceError("The end date must be after the start date.");
-  }
+  const end = lastMoment(x.end, start, ctx.company.timezone);
   const currency = typeof x.account.details.currency === "string" ? x.account.details.currency : null;
   const t = x.targeting;
-  await db.query(
+  const r = await db.query<{ id: string }>(
     `insert into public.studio_campaigns (workspace_id, company_id, account_id, name, goal, media_ids, link_url, phone, daily_budget, currency, start_at, end_at, area, targeting, search, created_by)
-     values ($1, $2, $3, $4, $5, '{}', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+     values ($1, $2, $3, $4, $5, '{}', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning id`,
     [
       ctx.company.workspace_id, ctx.company.id, x.account.id, `Search · ${x.plan.groups.map((g) => g.name).join(", ")}`.slice(0, 120), x.goal, x.link, x.phone, x.budget, currency,
       start.toISOString(), end?.toISOString() ?? null, JSON.stringify({ id: t.area, radius_miles: t.radiusMiles }), JSON.stringify(t), JSON.stringify(x.plan), ctx.userId,
     ],
   );
+  return r.rows[0]!.id;
 }
 
 export async function searchCampaignStats(db: Queryable, companyId: string, c: Pick<CampaignItem, "account_id" | "search_ref" | "created_at">): Promise<SearchStats> {
