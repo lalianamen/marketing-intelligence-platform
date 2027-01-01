@@ -1,7 +1,7 @@
 import { AREAS } from "../../lib/studio/platforms";
 import { LANGUAGES, tiktokAgeGroups, tiktokDayparting, tiktokPlacements, type Targeting } from "../../lib/studio/targeting";
 import { requestJson, StudioError, type FetchLike } from "./http";
-import type { NumbersById } from "./fileResults";
+import type { Days, NumbersById } from "./fileResults";
 import type { CampaignJob, CampaignSwitch, DiscoveredStudioAccount, StepResult } from "./types";
 
 // TikTok ads for Ad Studio: TikTok API for Business (Marketing API v1.3).
@@ -256,7 +256,7 @@ export async function switchTikTokCampaign(sw: CampaignSwitch): Promise<void> {
 }
 
 /** Shown, clicked and spent since each campaign started. */
-export async function tiktokCampaignNumbers(f: FetchLike, account: { external_id: string; token: string }, campaigns: string[]): Promise<NumbersById> {
+export async function tiktokCampaignNumbers(f: FetchLike, account: { external_id: string; token: string }, campaigns: string[], days?: Days): Promise<NumbersById> {
   const out: NumbersById = {};
   for (let i = 0; i < campaigns.length; i += 100) {
     const ids = campaigns.slice(i, i + 100);
@@ -267,7 +267,7 @@ export async function tiktokCampaignNumbers(f: FetchLike, account: { external_id
         data_level: "AUCTION_CAMPAIGN",
         dimensions: ["campaign_id"],
         metrics: ["spend", "impressions", "clicks"],
-        query_lifetime: true,
+        ...(days ? { start_date: days.from, end_date: days.to } : { query_lifetime: true }),
         filtering: [{ field_name: "campaign_ids", filter_type: "IN", filter_value: JSON.stringify(ids) }],
         page_size: 1000,
       },

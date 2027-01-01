@@ -185,6 +185,11 @@ describe("Your app's database (marketing_intel, read-only login)", () => {
     const r = await loadTaggedResults(secret, ["1a2b3c4d", "ffffffff"], factory);
     expect(r).toEqual({ currency: "USD", byTag: { "ig-1a2b3c4d": { visits: null, leads: 1, sales: 1, revenue: 39.98 } } });
     expect(await loadTaggedResults(secret, ["ffffffff"], factory)).toEqual({ currency: null, byTag: {} });
+    // The steps of the company's own funnel, one person counted once, only the days asked for (local to the company).
+    const stages = [{ label: "Free test", events: ["sample_started"] }];
+    const tz = "America/Los_Angeles";
+    expect((await loadTaggedResults(secret, ["1a2b3c4d"], factory, { stages, timezone: tz, days: { from: "2026-11-06", to: "2026-11-07" } })).byTag["ig-1a2b3c4d"]).toEqual({ visits: null, leads: 1, sales: 1, revenue: 19.99, steps: [1] });
+    expect((await loadTaggedResults(secret, ["1a2b3c4d"], factory, { stages, timezone: tz, days: { from: "2026-10-01", to: "2026-11-05" } })).byTag["ig-1a2b3c4d"]?.steps?.[0] ?? 0).toBe(0);
   });
 
   it("payments by first touch: from events, and from payment_sources when the company has it", async () => {
