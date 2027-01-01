@@ -110,6 +110,15 @@ export const SCREENS = {
     how: [tk("Connect only the networks you use. One is enough to start."), tk("Sign in on the network's own page and tick what the platform may use. You can disconnect at any time.")],
     cost: tk("Connecting and posting are free. You pay only for ads."),
   },
+  magic: {
+    what: tk("Your AI turns one picture or video into a ready ad: it looks at the file and your site, chooses who sees the ad and where, and writes the text."),
+    how: [
+      tk("Choose what you want to achieve. Add a few words if you like: the offer, the city."),
+      tk("Check the text, the city and the budget for a day. Everything can be changed."),
+      tk("Press Publish and confirm the amount. The ad is built and switched on by itself."),
+    ],
+    cost: tk("The platform charges nothing. Your AI account takes a few cents for the setup. The ad platform takes money from the card in your ad account, up to the budget you confirm."),
+  },
   place: {
     what: tk("Sends this file to the places you tick: as a free post, as a paid ad, or both."),
     how: [tk("Publish a post: tick the pages. Free. Facebook and Instagram are together in one block, other channels are below."), tk("Advertise: tick the ad account in the same block, set the budget, the place and the goal. The ad is created switched off, so you check it first."), tk("Write the text, choose now or a date, and press Place.")],

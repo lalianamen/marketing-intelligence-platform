@@ -239,10 +239,13 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
       readFile: readStudioFile,
     });
     if (res.done) {
-      await db.query(
-        `update public.studio_campaigns set status = 'paused', state = $2 || jsonb_build_object('external_id', $3::text, 'url', $4::text), error = null, lease_until = null, updated_at = now() where id = $1`,
+      // Read here and not when the work began: "Do not switch on" may have been pressed meanwhile.
+      const built = (await db.query<{ state: Record<string, unknown>; publish: boolean }>(
+        `update public.studio_campaigns set status = 'paused', state = $2 || jsonb_build_object('external_id', $3::text, 'url', $4::text), error = null, lease_until = null, updated_at = now() where id = $1
+         returning state, publish_when_ready as publish`,
         [c.id, JSON.stringify({ ...(res.state ?? c.state ?? {}), tracked: Boolean(tagged) }), res.externalId, res.url ?? null],
-      );
+      )).rows[0];
+      if (built?.publish) await publishBuilt(db, cfg, c, account, built.state);
     } else {
       await db.query(
         `update public.studio_campaigns set state = $2, next_attempt_at = now() + make_interval(secs => $3), lease_until = null, attempts = greatest(0, attempts - 1) where id = $1`,
@@ -255,11 +258,32 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
     await db.query(
       e.retry
         ? `update public.studio_campaigns set error = $2, lease_until = null, next_attempt_at = now() + make_interval(secs => $3), updated_at = now() where id = $1`
-        : `update public.studio_campaigns set status = 'failed', error = $2, state = coalesce($3::jsonb, state), lease_until = null, updated_at = now() where id = $1`,
+        : `update public.studio_campaigns set status = 'failed', publish_when_ready = false, error = $2, state = coalesce($3::jsonb, state), lease_until = null, updated_at = now() where id = $1`,
       e.retry ? [c.id, e.message, backoff(c.attempts)] : [c.id, e.message, e.state ? JSON.stringify(e.state) : null],
     );
   }
   return true;
+}
+
+/** The person checked this ad and confirmed its budget: switch it on now that it is built. If the platform refuses, it stays ready and switched off. */
+async function publishBuilt(db: Queryable, cfg: ServerConfig, c: CampaignRow, account: Awaited<ReturnType<typeof usableAccount>>, state: Record<string, unknown>): Promise<void> {
+  // Taken once: whatever happens next, it is never switched on by itself a second time.
+  const mine = await db.query(`update public.studio_campaigns set publish_when_ready = false where id = $1 and publish_when_ready and status = 'paused'`, [c.id]);
+  if (!mine.rowCount) return;
+  try {
+    await switchCampaign(cfg, { account, state, on: true });
+  } catch (err) {
+    const e = afterError(err, 99);
+    if (e.auth) await markAccountExpired(db, c.account_id, e.message);
+    await db.query(`update public.studio_campaigns set error = $2, updated_at = now() where id = $1`, [c.id, err instanceof StudioError ? e.message : "The ad is built but could not be switched on. Press Switch on."]);
+    return;
+  }
+  await db.query(`update public.studio_campaigns set status = 'active', updated_at = now() where id = $1`, [c.id]);
+  await db.query(
+    `insert into public.audit_logs (workspace_id, company_id, actor_user_id, action, target_type, target_id, metadata)
+     select workspace_id, company_id, created_by, 'studio.campaign_on', 'studio_campaign', id::text, '{"by":"publish"}' from public.studio_campaigns where id = $1`,
+    [c.id],
+  );
 }
 
 /**
