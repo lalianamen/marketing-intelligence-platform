@@ -42,10 +42,11 @@ export const SCREENS = {
     cost: tk("The list, the request page and the e-mails are free. Ads are paid to Facebook or Google, CallRail is a separate paid service, and you can do without it."),
   },
   assistant: {
-    what: tk("A chat where AI reads your numbers and answers in plain words, for example “which ads bring the cheapest customers?”."),
+    what: tk("A chat where AI reads your numbers, answers in plain words and prepares ads. For example: “which ads bring the cheapest customers?” or “I want more calls from Glendale, $20 a day”."),
     how: [
       tk("Connect any AI below with a key from its site. One is enough to start; Gemini and OpenRouter let you begin for free."),
       tk("Ask a question as you would ask a person."),
+      tk("For an ad, say what you offer, where and the budget. Check the card that appears and press “Create”, then “Switch on”. Until then nothing is spent."),
     ],
     cost: tk("The platform charges nothing. You pay the AI company for each question, usually from under a cent to about 20 cents."),
   },
