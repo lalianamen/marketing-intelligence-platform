@@ -80,12 +80,12 @@ try {
     return href?.replace(/&amp;/g, "&");
   }, "confirmation email");
   await page.goto(link);
-  await page.waitForURL(/\/app\/companies$/);
-  await page.getByText("No companies yet").waitFor();
-  step("email confirmation link signs in and opens the Companies list");
+  await page.waitForURL(/\/app\/start$/);
+  await page.locator('[data-testid="start-address"]').waitFor();
+  step("email confirmation link signs in and opens the launch of the first business");
   await page.screenshot({ path: `${OUT}/01-onboarding.png`, fullPage: true });
 
-  await page.click('a:has-text("+ Add company")');
+  await page.click('a:has-text("Add a company by hand")');
   await page.waitForURL(/\/app\/companies\/new$/);
   await page.fill('input[name="name"]', "Sunrise Heating & Air (demo)");
   await page.check('input[name="business_type"][value="local_service"]');
@@ -110,7 +110,7 @@ try {
   await page.click('a:has-text("+ Add connector") >> nth=0');
   await page.waitForURL(/\/app\/connections\/new$/);
   await page.getByText("Upload a spreadsheet (CSV)").waitFor();
-  assert.equal(await page.getByText("Other platforms").count(), 0, "only connectable sources are listed");
+  assert.equal(await page.getByText("Other platforms", { exact: true }).count(), 0, "only connectable sources are listed");
   step("Data Connections → + Add connector lists only sources that can be connected now");
   await page.click('a:has-text("Connect with an API token")');
   await page.waitForURL(/\/app\/connections\/clarity$/);

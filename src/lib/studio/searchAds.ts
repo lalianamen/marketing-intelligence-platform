@@ -77,6 +77,8 @@ export const isSearchLanguage = (v: unknown): v is SearchLanguage => typeof v ==
 export interface Problem {
   text: string;
   vars?: Record<string, string | number>;
+  /** Typed places the ad platform does not know. */
+  unknown?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -208,6 +210,8 @@ export interface DraftFacts {
   place: string;
   /** People are served in this place (a city name belongs in the words); false: the whole state or country. */
   local: boolean;
+  /** Customers live nearby, but in more places than the words can name. */
+  near?: boolean;
   goal: SearchGoal;
   language: SearchLanguage;
   /** Language of the explanations for the person. */
@@ -229,7 +233,7 @@ export function searchPrompt(f: DraftFacts): string {
     `Prepare a Google Search ads campaign for a small business. The result the owner wants: ${GOAL_NAME[f.goal]}. Keywords, stop words and all ad texts are in ${lang}.`,
     "Rules:",
     "- groups: 1 to 4 groups, one per service or intent that the business really offers (see the facts). Fewer good groups are better than many.",
-    `- keywords: 8 to 15 per group, the phrases people type when they are ready to buy, call or sign up. 2 to 6 words each. No single general words, no phrases of people who only want to learn or do it themselves, no other companies' names.${f.local ? ` Mix phrases with the city (${f.place}), with "near me" and without a place.` : " No city names."}`,
+    `- keywords: 8 to 15 per group, the phrases people type when they are ready to buy, call or sign up. 2 to 6 words each. No single general words, no phrases of people who only want to learn or do it themselves, no other companies' names.${f.local ? ` Mix phrases with the city (${f.place}), with "near me" and without a place.` : f.near ? ' Mix phrases with "near me" and without a place, no city names.' : " No city names."}`,
     f.audience &&
       `- The ad is only for these customers: ${f.audience}. Keywords are what THEY type when they need what this business offers them, not what their own customers type to find them. Name them ("for ...") in some keywords and in at least 2 headlines and 1 description of every group. Add stop words that keep everyone else out, above all people looking to hire ${f.audience} or to become one (unless this business serves exactly that).`,
     f.own.length > 0 &&
@@ -342,8 +346,8 @@ export function simpleDraft(f: DraftFacts): SearchDraft | null {
     return {
       name: S,
       about: "",
-      keywords: [...(forThem ? [cleanKeyword(forThem), cleanKeyword(`${f.audience} ${s}`)] : []), s, ...(city ? [`${s} ${city}`, `${s} near me`, `${s} service`] : [`${s} online`]), `${s} cost`, `best ${s}`, ...seen].slice(0, 15),
-      headlines: [S, ...(forThem ? [title(forThem), `For ${title(f.audience!)}`] : []), ...(city ? [`${S} in ${city}`, `${S} ${city}`, `${S} Near You`] : [`${S} Online`]), f.company, `${f.company}: ${S}`, ...(f.goal === "calls" ? ["Call and Ask a Question", "Talk to Us Today"] : ["See Details on Our Site", "Start on Our Website"]), "Ask About Prices"],
+      keywords: [...(forThem ? [cleanKeyword(forThem), cleanKeyword(`${f.audience} ${s}`)] : []), s, ...(city ? [`${s} ${city}`, `${s} near me`, `${s} service`] : f.near ? [`${s} near me`, `${s} service`, `local ${s}`] : [`${s} online`]), `${s} cost`, `best ${s}`, ...seen].slice(0, 15),
+      headlines: [S, ...(forThem ? [title(forThem), `For ${title(f.audience!)}`] : []), ...(city ? [`${S} in ${city}`, `${S} ${city}`, `${S} Near You`] : f.near ? [`${S} Near You`, `Local ${S}`] : [`${S} Online`]), f.company, `${f.company}: ${S}`, ...(f.goal === "calls" ? ["Call and Ask a Question", "Talk to Us Today"] : ["See Details on Our Site", "Start on Our Website"]), "Ask About Prices"],
       descriptions: [
         `${S} from ${f.company}. ${f.goal === "calls" ? "Call us and tell us what you need." : "Open the site to see the details."}`,
         `Looking for ${s}${city ? ` in ${city}` : ""}? ${f.goal === "calls" ? "Call and ask about price and time." : "See what is included and how to start."}`,
