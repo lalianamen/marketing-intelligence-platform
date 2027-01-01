@@ -40,7 +40,7 @@ export async function saveDiscoveredAccounts(
        on conflict (company_id, platform, external_id) do update
          set name = excluded.name,
              -- keep what the person chose (e.g. which Page the ads show as) unless it is gone
-             details = excluded.details || (public.studio_accounts.details - 'currency' - 'timezone'),
+             details = excluded.details || (public.studio_accounts.details - 'currency' - 'timezone' - 'leads'),
              status = 'connected', last_error = null, connected_by = excluded.connected_by, updated_at = now()
        returning id`,
       [randomUUID(), who.workspaceId, who.companyId, a.platform, a.external_id, a.name.slice(0, 200), JSON.stringify(a.details), who.userId],

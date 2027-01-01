@@ -20,6 +20,7 @@ export function variantSettings(form: FormData, account: string, i: number): { o
   const options = parseAdOptions({
     pixel: v("pixel"), event: v("event"), messageTo: v("message_to"), button: v("button"), resultPrice: v("result_price"), category: v("category"),
     interests: all("interest"), include: all("audience_in"), exclude: all("audience_out"), excludePlaces: v("places_out"), widen: v("widen"),
+    leadQuestion: v("lead_question"), leadEmail: v("lead_email"), leadLang: v("lead_lang"),
   });
   if (!options.ok) return options;
   return { ok: true, value: { targeting: targeting.value, options: options.value } };

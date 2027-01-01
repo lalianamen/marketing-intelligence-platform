@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { audienceSizeAction, metaChoicesAction, searchInterestsAction } from "@/app/app/studio/actions";
 import { useLocale, useT } from "@/components/I18nProvider";
 import { FieldName } from "./AdHelp";
@@ -10,7 +11,7 @@ import { useVariantForm } from "./useVariantForm";
 import { fmtMoney } from "@/lib/format";
 import { INTL_TAG, tk } from "@/lib/i18n";
 import { reachForecast, type ReachInput } from "@/lib/studio/reachForecast";
-import { META_BUTTONS, META_CATEGORIES, META_EVENTS, type AdOptions, type Named } from "@/lib/studio/adOptions";
+import { LEAD_LANGS, META_BUTTONS, META_CATEGORIES, META_EVENTS, type AdOptions, type Named } from "@/lib/studio/adOptions";
 import { vName } from "@/lib/studio/placeForm";
 import type { MetaChoices } from "@/server/studio/meta";
 import type { AudienceSize } from "@/server/studio/metaForm";
@@ -63,6 +64,9 @@ export function MetaGoalFields({ account, variant, options: o, currency }: Props
   const { choices, error, loading } = useChoices(account);
   const [picked, setPicked] = useState(o.pixelId ?? "");
   const pixels = choices?.pixels ?? [];
+  // After Facebook the person returns to the same file.
+  const file = useSearchParams().get("media");
+  const media = file ? `&media=${encodeURIComponent(file)}` : "";
   const pixel = pixels.find((p) => p.id === (picked || pixels[0]?.id));
   const [now] = useState(() => Date.now());
   const silent = pixel && (!pixel.firedAt || now - new Date(pixel.firedAt).getTime() > WEEK);
@@ -105,6 +109,45 @@ export function MetaGoalFields({ account, variant, options: o, currency }: Props
           ))}
         </div>
       </fieldset>
+
+      <div className="hidden space-y-3 rounded-lg border border-gray-200 bg-white p-3 text-sm group-has-[[value=leads]:checked]/var:block" data-testid="meta-leads">
+        {loading && <p className="text-gray-600">{t("Loading…")}</p>}
+        {error && <p className="text-red-700">{t(error)}</p>}
+        {choices && !choices.leads.allowed && choices.leads.allowUrl && (
+          <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-300" data-testid="leads-allow">
+            <p>{t("First allow requests on Facebook: one press, then you come back here. It lets the platform make the form and bring the requests to your list.")}</p>
+            <a href={choices.leads.allowUrl + media} className="inline-flex min-h-10 items-center rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700">{t("Allow requests")}</a>
+          </div>
+        )}
+        {choices?.leads.allowed && choices.leads.terms === false && (
+          <p className="rounded-lg bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-300" data-testid="leads-terms">
+            {t("Meta asks to accept its terms for request forms once. Without this the ad is not created.")}{" "}
+            <a href="https://www.facebook.com/ads/leadgen/tos" target="_blank" rel="noopener noreferrer" className="font-semibold underline">{t("Open and accept the terms")}</a>
+          </p>
+        )}
+        <p className="text-gray-700">{t("The form always asks for the name and phone. Below you can add to it.")}</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <FieldName help="lead_question" htmlFor={name("lead_question")} note={t("(optional)")}>{t("Your question in the form")}</FieldName>
+            <input id={name("lead_question")} name={name("lead_question")} maxLength={80} defaultValue={o.leadQuestion ?? ""} placeholder={t("What needs to be done?")} className={input} />
+            <span className="mt-1 block text-xs text-gray-500">{t("Write it in the language of the form.")}</span>
+          </div>
+          <div>
+            <FieldName help="lead_lang" htmlFor={name("lead_lang")}>{t("Language of the form")}</FieldName>
+            <select id={name("lead_lang")} name={name("lead_lang")} defaultValue={o.leadLang} className={input}>
+              {Object.entries(LEAD_LANGS).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <FieldName help="lead_email">{t("Ask for the e-mail too?")}</FieldName>
+            <div className="mt-1 space-y-1">
+              <label className="flex items-start gap-2"><input type="radio" name={name("lead_email")} value="0" defaultChecked={!o.leadEmail} className="mt-1" /> <span>{t("No, the phone is enough: the form is shorter, more people send it")}</span></label>
+              <label className="flex items-start gap-2"><input type="radio" name={name("lead_email")} value="1" defaultChecked={o.leadEmail} className="mt-1" /> <span>{t("Yes: you can send a quote by e-mail, but there will be fewer requests")}</span></label>
+            </div>
+          </div>
+        </div>
+        <p className="text-xs text-gray-500">{t("The website address is optional here: it only becomes a button on the thank-you screen. Buttons that fit: Learn more, Sign up, Get quote, Subscribe, Apply now, Download; any other turns into Learn more.")}</p>
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
@@ -229,7 +272,7 @@ function Audiences({ title, help, hint, field, start, list }: { title: string; h
 }
 
 /** Not about who sees the ad: changing these leaves the counted number of people true. */
-const NOT_AUDIENCE = ["budget", "budget_type", "start", "end", "goal", "result_price", "button", "pixel", "event", "message_to", "save_default"];
+const NOT_AUDIENCE = ["budget", "budget_type", "start", "end", "goal", "result_price", "button", "pixel", "event", "message_to", "lead_question", "lead_email", "lead_lang", "save_default"];
 
 /** Two different numbers side by side: everyone who fits the settings, and how many the budget will reach. */
 function PeopleCheck({ account, variant, currency }: { account: string; variant: number; currency: string | null }) {

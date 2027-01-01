@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Queryable } from "../db";
 import { saveDiscoveredAccounts } from "../studio/accounts";
 import { linkStudioDataSources } from "../studio/dataLink";
-import { splitByPermission, withAdsPage } from "../studio/meta";
+import { META_LEADS_SCOPES } from "../studio/metaLeads";
+import { splitByPermission, STUDIO_META_ADS_SCOPE, withAdsPage } from "../studio/meta";
 import type { DiscoveredStudioAccount } from "../studio/types";
 import { type MetaGrantAccount, metaTokenFor } from "./metaGrant";
 
@@ -15,6 +16,8 @@ export const META_PROVIDERS = ["facebook_page", "instagram", "meta_ads"] as cons
 /** What the sign-in found, marked with what the person allowed doing with each account. No tokens here. */
 export function metaOffers(found: DiscoveredStudioAccount[], granted: Set<string>): MetaGrantAccount[] {
   const { publish, data } = splitByPermission(found, granted);
+  // Marked on the account: ads may ask for requests, and the Page's requests are read into the list.
+  const leads = [STUDIO_META_ADS_SCOPE, ...META_LEADS_SCOPES].every((p) => granted.has(p));
   return found
     .filter((a) => publish.includes(a) || data.includes(a))
     .map((a) => ({
@@ -25,7 +28,7 @@ export function metaOffers(found: DiscoveredStudioAccount[], granted: Set<string
       signInExpiresAt: a.signInExpiresAt ?? null,
       read: data.includes(a),
       publish: publish.includes(a),
-      details: a.details,
+      details: { ...a.details, ...(leads && a.platform !== "instagram" ? { leads: true } : {}) },
     }));
 }
 

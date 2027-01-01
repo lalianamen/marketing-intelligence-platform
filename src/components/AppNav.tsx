@@ -14,6 +14,7 @@ const ICON: Record<TabKey | "products" | "search" | "telegram", string> = {
   dashboard: "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z",
   analytics: "M4 20V10M10 20V4M16 20v-7M22 20H2",
   funnel: "M3 4h18l-7 8v6l-4 2v-8z",
+  leads: "M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.5 2.8.7a2 2 0 0 1 1.7 2z",
   assistant: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z",
   studio: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9.5h.01",
   connections: "M9 7V3M15 7V3M6 7h12v4a6 6 0 0 1-12 0zM12 17v4",
@@ -34,7 +35,7 @@ export function TabIcon({ tab, className = "h-5 w-5" }: { tab: TabKey | "product
  * own menu with a way back to the list. Wide screens: a sidebar with the menu in
  * three sections (results · work · setup). Phones: one row of large buttons.
  */
-export function AppNav({ company, tabs, products = false }: { company: { name: string } | null; tabs: TabKey[]; products?: boolean }) {
+export function AppNav({ company, tabs, products = false, leads = true }: { company: { name: string } | null; tabs: TabKey[]; products?: boolean; leads?: boolean }) {
   const path = usePathname();
   const t = useT();
   const onList = path.startsWith("/app/companies") || path.startsWith("/app/guide") || path.startsWith("/app/account") || path.startsWith("/app/platform");
@@ -42,7 +43,7 @@ export function AppNav({ company, tabs, products = false }: { company: { name: s
   // Product companies get a "Products" item right after Analytics (same access as Analytics).
   const visible: { key: TabKey; icon: TabKey | "products" | "search" | "telegram"; href: string; label: string; group: string; hint: string }[] = [];
   for (const i of TABS) {
-    if (!tabs.includes(i.key)) continue;
+    if (!tabs.includes(i.key) || (i.key === "leads" && !leads)) continue;
     visible.push({ ...i, icon: i.key });
     if (i.key === "analytics" && products) visible.push({ key: "analytics", icon: "products", href: "/app/products", label: "Products", group: i.group, hint: "Which products sell, and where" });
     // Ads without a file live next to the Media library and open with the same access.

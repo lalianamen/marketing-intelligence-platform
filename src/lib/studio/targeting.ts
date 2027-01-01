@@ -151,6 +151,7 @@ export const GOAL_SUPPORT: Record<CampaignGoal, AdPlatform[]> = {
   engagement: ["meta_ads"],
   conversions: ["meta_ads", "google_ads"],
   messages: ["meta_ads"],
+  leads: ["meta_ads"],
 };
 
 /** Sentences for things a platform cannot do with these settings, or [] when all is fine. */

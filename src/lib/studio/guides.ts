@@ -21,6 +21,9 @@ export function parseMissing(v: string | undefined): MetaMissing {
 /** The one page where Facebook and Instagram are connected. */
 export const META_CONNECT = "/app/connections/meta";
 
+/** Facebook's own window where the person allows request forms (together with ads). */
+export const metaLeadsUrl = (companyId: string) => `/api/oauth/meta/start?company=${companyId}&ads=1&leads=1`;
+
 /** Where the person goes after connecting: back to the file being placed, or to the connected list with what is missing. */
 export function afterMetaConnect(r: { accounts: { provider: string; publish?: boolean }[]; refused: boolean; media: string | null; offered?: { provider: string }[] }): string {
   if (r.media && r.accounts.some((a) => a.publish && a.provider !== "meta_ads")) return `/app/studio/place?${new URLSearchParams({ media: r.media, connected: "1" })}`;

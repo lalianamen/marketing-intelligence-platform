@@ -5,7 +5,7 @@ export const metadata = { title: "Privacy policy | Marketing Intelligence", desc
 export default function PrivacyPage() {
   const email = supportEmail();
   return (
-    <LegalPage title="Privacy policy" updated="December 6, 2026">
+    <LegalPage title="Privacy policy" updated="January 1, 2027">
       <p>
         Marketing Intelligence (“we”, “the platform”) helps businesses see their marketing numbers in one place. This policy explains what data we
         collect, how we use it and the choices you have.
@@ -17,7 +17,11 @@ export default function PrivacyPage() {
         <li><strong>Your companies:</strong> the names, websites, time zones and settings you enter.</li>
         <li><strong>Data from sources you connect:</strong> reporting data you choose to load, for example daily sessions and events from Google Analytics,
           clicks and impressions from Google Search Console and Bing Webmaster Tools, behaviour statistics from Microsoft Clarity, payments from Stripe,
-          and campaign statistics from advertising platforms. Access is read-only: the platform never changes anything in your accounts.</li>
+          and campaign statistics from advertising platforms. Reports only read this data. The platform publishes a post or creates an ad in your account only when
+          you ask it to.</li>
+        <li><strong>Requests from your customers:</strong> if you use the “Requests and calls” section, the name, phone number, email and message of people who
+          send your request form, fill in a form in your Facebook or Instagram ad, or contact you through the call service or Google Local Services ads you
+          connected. We keep them for you, only to show them to you and the people you invite and to notify you; you can erase any of them at any time.</li>
         <li><strong>Sign-in authorizations:</strong> when you connect a source, we store the authorization it gives us (for example a Google refresh token
           or an API key), encrypted, only to load your data on schedule.</li>
         <li><strong>Files you upload</strong> (CSV) and basic technical logs needed to run and secure the service.</li>

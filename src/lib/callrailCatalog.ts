@@ -1,6 +1,6 @@
 // CallRail data a connector collects into ONE table: one row per day and call source
 // (Google Business Profile, Google Ads, website, Yelp…). Only counts and durations are
-// stored: never the caller's name, phone number, city or the recording.
+// stored in the reports: never the caller's name, phone number, city or the recording (the people themselves go to public.leads, see server/leadSources.ts).
 
 import type { Ga4Group } from "./ga4Catalog";
 

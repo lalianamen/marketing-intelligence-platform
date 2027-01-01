@@ -1,11 +1,12 @@
 import { createHmac } from "node:crypto";
 import { ownViewPrice, type ViewPrice } from "@/lib/studio/reachForecast";
 import { META_REPORT_SCOPES } from "../connectors/meta";
-import { AREAS } from "../../lib/studio/platforms";
-import { DEFAULT_AD_OPTIONS, LEAD_EVENTS, type AdOptions } from "../../lib/studio/adOptions";
+import { AREAS, goalOpensSite } from "../../lib/studio/platforms";
+import { DEFAULT_AD_OPTIONS, LEAD_BUTTONS, LEAD_EVENTS, type AdOptions } from "../../lib/studio/adOptions";
 import type { CampaignGoal } from "../../lib/studio/platforms";
 import { AGE_MAX, LANGUAGES, metaPlacementFields, metaSchedule, type Targeting } from "../../lib/studio/targeting";
 import { errorMessage, requestJson, StudioError, type FetchLike } from "./http";
+import { createLeadForm, leadFormBody, leadTermsAccepted, META_LEADS_SCOPES, pageToken } from "./metaLeads";
 import { placementTag } from "@/lib/studio/fileResults";
 import type { PaymentInfo } from "@/lib/studio/payment";
 import type { NumbersById, PlatformNumbers } from "./fileResults";
@@ -37,7 +38,7 @@ const host = (app: MetaApp) => {
   return `https://graph.facebook.com/${app.apiVersion}`;
 };
 
-export function metaStudioDialogUrl(app: MetaApp, state: string, ads = false): string {
+export function metaStudioDialogUrl(app: MetaApp, state: string, ads = false, leads = false): string {
   const u = new URL(`https://www.facebook.com/${app.apiVersion}/dialog/oauth`);
   // rerequest: a permission the person unticked last time is offered again.
   u.search = new URLSearchParams({
@@ -46,7 +47,7 @@ export function metaStudioDialogUrl(app: MetaApp, state: string, ads = false): s
     state,
     response_type: "code",
     auth_type: "rerequest",
-    scope: [...STUDIO_META_SCOPES, ...(ads ? [STUDIO_META_ADS_SCOPE] : [])].join(","),
+    scope: [...STUDIO_META_SCOPES, ...(ads || leads ? [STUDIO_META_ADS_SCOPE] : []), ...(leads ? META_LEADS_SCOPES : [])].join(","),
   }).toString();
   return u.toString();
 }
@@ -83,6 +84,9 @@ const get = (f: FetchLike, app: MetaApp, path: string, token: string, params: Re
 
 const post = (f: FetchLike, app: MetaApp, path: string, token: string, json: Record<string, unknown>) =>
   requestJson(f, url(app, path, token), { method: "POST", json }, metaStudioError);
+
+/** The same two calls for metaLeads.ts. */
+export const metaGraph = { get, post };
 
 const str = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
 
@@ -293,8 +297,8 @@ export async function publishInstagram(app: MetaApp, job: PublishJob): Promise<S
 // Campaigns
 // ---------------------------------------------------------------------------
 
-const OBJECTIVE = { traffic: "OUTCOME_TRAFFIC", calls: "OUTCOME_TRAFFIC", awareness: "OUTCOME_AWARENESS", video_views: "OUTCOME_AWARENESS", engagement: "OUTCOME_ENGAGEMENT", conversions: "OUTCOME_SALES", messages: "OUTCOME_ENGAGEMENT" } as const satisfies Record<CampaignGoal, string>;
-const OPTIMIZE = { traffic: "LINK_CLICKS", calls: "QUALITY_CALL", awareness: "REACH", video_views: "THRUPLAY", engagement: "POST_ENGAGEMENT", conversions: "OFFSITE_CONVERSIONS", messages: "CONVERSATIONS" } as const satisfies Record<CampaignGoal, string>;
+const OBJECTIVE = { traffic: "OUTCOME_TRAFFIC", calls: "OUTCOME_TRAFFIC", awareness: "OUTCOME_AWARENESS", video_views: "OUTCOME_AWARENESS", engagement: "OUTCOME_ENGAGEMENT", conversions: "OUTCOME_SALES", messages: "OUTCOME_ENGAGEMENT", leads: "OUTCOME_LEADS" } as const satisfies Record<CampaignGoal, string>;
+const OPTIMIZE = { traffic: "LINK_CLICKS", calls: "QUALITY_CALL", awareness: "REACH", video_views: "THRUPLAY", engagement: "POST_ENGAGEMENT", conversions: "OFFSITE_CONVERSIONS", messages: "CONVERSATIONS", leads: "LEAD_GENERATION" } as const satisfies Record<CampaignGoal, string>;
 
 /** Where the ad leads, in Meta's words (website visits have none), and what a result is tied to. */
 function destination(goal: CampaignGoal, o: AdOptions, pageId: string): Record<string, unknown> {
@@ -302,6 +306,7 @@ function destination(goal: CampaignGoal, o: AdOptions, pageId: string): Record<s
   if (goal === "engagement") return { destination_type: "ON_POST" };
   if (goal === "conversions") return { destination_type: "WEBSITE", promoted_object: { pixel_id: o.pixelId, custom_event_type: o.event } };
   if (goal === "messages") return { destination_type: o.messageTo === "instagram" ? "INSTAGRAM_DIRECT" : "MESSENGER", promoted_object: { page_id: pageId } };
+  if (goal === "leads") return { destination_type: "ON_AD", promoted_object: { page_id: pageId } };
   return goal === "traffic" ? {} : { promoted_object: { page_id: pageId } };
 }
 
@@ -433,9 +438,11 @@ export async function buildMetaCampaign(app: MetaApp, job: CampaignJob): Promise
   const m = job.media[0];
   if (!m) throw new StudioError("invalid", "no file chosen");
   if (c.goal === "calls" && !c.phone) throw new StudioError("invalid", "add the phone number people should call");
-  if (c.goal !== "calls" && c.goal !== "messages" && !c.linkUrl) throw new StudioError("invalid", "add the website address the ad opens");
+  if (goalOpensSite(c.goal) && !c.linkUrl) throw new StudioError("invalid", "add the website address the ad opens");
   if (c.goal === "conversions" && !o.pixelId) throw new StudioError("invalid", "choose the Meta pixel of the website");
   if (c.goal === "video_views" && m.kind !== "video") throw new StudioError("invalid", "meta: video views need a video");
+
+  if (c.goal === "leads" && !c.privacyUrl) throw new StudioError("invalid", "meta: the request form needs a privacy page");
 
   // 1. The file.
   if (m.kind === "image" && !s.image_hash) {
@@ -460,6 +467,15 @@ export async function buildMetaCampaign(app: MetaApp, job: CampaignJob): Promise
       s.thumbnail = (list.find((x) => x.is_preferred) ?? list[0])?.uri ?? "";
       if (!s.thumbnail) return { done: false, wait: 20, state: s };
     }
+  }
+
+  // The request form of the Page (goal "leads"). Meta does not let a form be changed, so each ad has its own.
+  if (c.goal === "leads" && !s.form_id) {
+    const body = leadFormBody({ name: `${c.name} · ${c.id.slice(0, 8)}`, options: o, privacyUrl: c.privacyUrl!, site: c.linkUrl });
+    s.form_id = await createLeadForm(f, app, await pageToken(f, app, token, pageId), pageId, body);
+    s.form_page = pageId;
+    // Saved at once: a retry of the next steps must not make a second form.
+    return { done: false, wait: 1, state: s };
   }
 
   // 2. Campaign.
@@ -500,13 +516,14 @@ export async function buildMetaCampaign(app: MetaApp, job: CampaignJob): Promise
   // 4. Creative: the picture or video with the text and the button.
   if (!s.creative_id) {
     const toInstagram = c.goal === "messages" && o.messageTo === "instagram";
-    const link = c.goal === "messages" ? (toInstagram ? "https://www.instagram.com/" : `https://m.me/${pageId}`) : (c.linkUrl ?? `https://www.facebook.com/${pageId}`);
+    const link = c.goal === "leads" ? "https://fb.me/" : c.goal === "messages" ? (toInstagram ? "https://www.instagram.com/" : `https://m.me/${pageId}`) : (c.linkUrl ?? `https://www.facebook.com/${pageId}`);
     const cta =
       c.goal === "calls" ? { type: "CALL_NOW", value: { link: `tel:${c.phone}` } }
       : c.goal === "messages" ? { type: toInstagram ? "INSTAGRAM_MESSAGE" : "MESSAGE_PAGE", value: { app_destination: toInstagram ? "INSTAGRAM_DIRECT" : "MESSENGER" } }
+      : c.goal === "leads" ? { type: LEAD_BUTTONS.includes(o.button) ? o.button : "LEARN_MORE", value: { link, lead_gen_form_id: s.form_id } }
       : { type: o.button, value: { link: c.linkUrl } };
     const places = c.targeting.placements;
-    const tags = c.goal === "messages" ? undefined : metaUrlTags(c.linkUrl, places.length > 0 && places.every((p) => p.startsWith("ig_")), { id: c.id, src: c.srcTag === true });
+    const tags = c.goal === "messages" || c.goal === "leads" ? undefined : metaUrlTags(c.linkUrl, places.length > 0 && places.every((p) => p.startsWith("ig_")), { id: c.id, src: c.srcTag === true });
     const ig = str(job.account.details.instagram_id);
     const story: Record<string, unknown> = { page_id: pageId, ...(ig ? { instagram_user_id: ig } : {}) };
     if (m.kind === "image") story.link_data = { image_hash: s.image_hash, link, message: c.primaryText, name: c.headline || undefined, call_to_action: cta };
@@ -543,14 +560,19 @@ export interface MetaChoices {
   audiences: { id: string; name: string }[];
   /** What 1000 views cost this ad account in the last 90 days (null: it has shown too little). */
   viewPrice: ViewPrice | null;
+  /** Request forms: allowed on Facebook, and Meta's terms accepted for the Page (null: Meta does not say). */
+  leads: { allowed: boolean; terms: boolean | null; allowUrl?: string };
 }
 
 /** The ad account's pixels and own audiences. One refused list must not hide the other. */
-export async function metaChoices(f: FetchLike, app: MetaApp, account: { external_id: string; token: string }): Promise<MetaChoices> {
-  const [px, au, ins] = await Promise.allSettled([
+export async function metaChoices(f: FetchLike, app: MetaApp, account: { external_id: string; token: string; details: Record<string, unknown> }): Promise<MetaChoices> {
+  const allowed = account.details.leads === true;
+  const page = str(account.details.page_id);
+  const [px, au, ins, terms] = await Promise.allSettled([
     get(f, app, `/${account.external_id}/adspixels`, account.token, { fields: "id,name,last_fired_time", limit: "50" }),
     get(f, app, `/${account.external_id}/customaudiences`, account.token, { fields: "id,name", limit: "200" }),
     get(f, app, `/${account.external_id}/insights`, account.token, { date_preset: "last_90d", fields: "spend,impressions" }),
+    allowed && page ? leadTermsAccepted(f, app, account.token, page) : null,
   ]);
   if (px.status === "rejected" && au.status === "rejected") throw px.reason;
   const rows = (r: typeof px) => (r.status === "fulfilled" ? ((r.value.data as Hit[] | undefined) ?? []) : []);
@@ -558,6 +580,7 @@ export async function metaChoices(f: FetchLike, app: MetaApp, account: { externa
     pixels: rows(px).map((p) => ({ id: str(p.id), name: str(p.name) || str(p.id), firedAt: str(p.last_fired_time) || null })),
     audiences: rows(au).map((a) => ({ id: str(a.id), name: str(a.name) || str(a.id) })),
     viewPrice: ownViewPrice(Number(rows(ins)[0]?.spend), Number(rows(ins)[0]?.impressions)),
+    leads: { allowed, terms: terms.status === "fulfilled" ? terms.value : null },
   };
 }
 
@@ -595,6 +618,7 @@ export function resultActions(goal: CampaignGoal, event: AdOptions["event"]): st
   const pixel = (name: string) => [`offsite_conversion.fb_pixel_${name}`];
   if (goal === "calls") return ["click_to_call_native_call_placed", "click_to_call_call_confirm"];
   if (goal === "messages") return ["onsite_conversion.messaging_conversation_started_7d"];
+  if (goal === "leads") return ["onsite_conversion.lead_grouped", "lead"];
   if (goal === "engagement") return ["post_engagement"];
   if (goal !== "conversions") return null;
   const names: Record<AdOptions["event"], string[]> = {

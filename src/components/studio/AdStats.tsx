@@ -11,6 +11,7 @@ import type { CampaignGoal } from "@/lib/studio/platforms";
 const RESULT: Partial<Record<CampaignGoal, string>> = {
   calls: tk("Calls"),
   messages: tk("Conversations"),
+  leads: tk("Requests"),
   engagement: tk("Reactions, comments and clicks"),
   video_views: tk("Video views (15 seconds or to the end)"),
 };

@@ -420,11 +420,21 @@ business's numbers. No scraping, no review texts (Yelp's API terms forbid storin
   instead of Business Profile call taps, so a call is not counted twice.
 - How: the user pastes an API v3 key (CallRail → Profile → API keys → Create API V3 Key); if the key sees several
   companies, the user picks one (`ACCOUNT/COMPANY`). `GET /v3/a/{account}/calls.json` with `start_date`, `end_date`,
-  `time_zone` (the company's), `per_page=250`, `fields=source,source_name,first_call`. Names, phone numbers and
-  recordings are never read or stored. Lookback 2 days, finalization 1 day. A wrong key = "sign in again".
+  `time_zone` (the company's), `per_page=250`, `fields=source,source_name,first_call`. The report holds no names or phone
+  numbers; `src/server/leadSources.ts` reads those separately into `public.leads` (tab "Requests and calls"). Recordings are never read. Lookback 2 days, finalization 1 day. A wrong key = "sign in again".
 - Zones map: also counts calls per day × caller's city (`customer_city` / `customer_state`, where the number is
   registered) × source into its own set `callrail_geo` (not counted on the dashboard). Google Ads does the same with
   `user_location_view` + `segments.geo_target_city` → `google_ads_geo` (names from `geo_target_constant`).
+
+## Requests and calls (implemented, not verified live)
+
+- Tab `/app/leads`, table `public.leads` (server only). Not analytics: one row per person's call or request, with name and phone.
+- Sources (`src/server/leadSources.ts`, list in `private.lead_source_list()`): CallRail calls (every 5 min), Facebook/Instagram
+  request forms of the Page (10 min, needs `leads_retrieval` + `pages_manage_ads`), Google Local Services `local_services_lead`
+  with `contact_details` (30 min; 6 h when the account has none). Plus the company's own public page `/f/<token>` and hand-added people.
+- Woken by the database every minute (`private.wake_leads`, cron `mip-leads`) → `/api/leads/run`, which also e-mails the owners.
+- Yelp (Leads API is for partners) and Google Business Profile (no caller identities) cannot be read.
+- Erasing keeps an empty row with the source's id, so the next reading does not bring the person back.
 
 ## Stores and marketplaces (implemented, not verified live)
 
