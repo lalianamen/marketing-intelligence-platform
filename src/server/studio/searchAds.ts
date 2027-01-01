@@ -108,7 +108,7 @@ export interface SearchCampaignInput {
 }
 
 /** Saves a checked plan; the background work then builds it on Google or Bing, switched off. */
-export async function insertSearchCampaign(db: Queryable, ctx: PlaceContext, x: SearchCampaignInput): Promise<void> {
+export async function insertSearchCampaign(db: Queryable, ctx: PlaceContext, x: SearchCampaignInput): Promise<string> {
   const rl = await db.query<{ ok: boolean }>("select private.rate_limit_hit($1, 50, 86400) as ok", [`studio-campaign:${ctx.company.id}`]);
   if (!rl.rows[0]?.ok) throw new PlaceError("Too many new campaigns today for this company.");
   const start = new Date(Date.now() + 60_000);
@@ -120,14 +120,15 @@ export async function insertSearchCampaign(db: Queryable, ctx: PlaceContext, x: 
   }
   const currency = typeof x.account.details.currency === "string" ? x.account.details.currency : null;
   const t = x.targeting;
-  await db.query(
+  const r = await db.query<{ id: string }>(
     `insert into public.studio_campaigns (workspace_id, company_id, account_id, name, goal, media_ids, link_url, phone, daily_budget, currency, start_at, end_at, area, targeting, search, created_by)
-     values ($1, $2, $3, $4, $5, '{}', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+     values ($1, $2, $3, $4, $5, '{}', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning id`,
     [
       ctx.company.workspace_id, ctx.company.id, x.account.id, `Search · ${x.plan.groups.map((g) => g.name).join(", ")}`.slice(0, 120), x.goal, x.link, x.phone, x.budget, currency,
       start.toISOString(), end?.toISOString() ?? null, JSON.stringify({ id: t.area, radius_miles: t.radiusMiles }), JSON.stringify(t), JSON.stringify(x.plan), ctx.userId,
     ],
   );
+  return r.rows[0]!.id;
 }
 
 export async function searchCampaignStats(db: Queryable, companyId: string, c: Pick<CampaignItem, "account_id" | "search_ref" | "created_at">): Promise<SearchStats> {

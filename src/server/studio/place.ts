@@ -251,13 +251,14 @@ export async function checkGoogleVideo(db: Queryable, ctx: PlaceContext, mediaId
   fail("This video is not on your YouTube channel yet. Tick YouTube too: the video goes there first, then the ad is built by itself.");
 }
 
-export async function insertCampaign(db: Queryable, ctx: PlaceContext, plan: CampaignPlan): Promise<void> {
+export async function insertCampaign(db: Queryable, ctx: PlaceContext, plan: CampaignPlan): Promise<string> {
   const rl = await db.query<{ ok: boolean }>("select private.rate_limit_hit($1, 50, 86400) as ok", [`studio-campaign:${ctx.company.id}`]);
   if (!rl.rows[0]?.ok) fail("Too many new campaigns today for this company.");
-  await db.query(
+  const r = await db.query<{ id: string }>(
     `insert into public.studio_campaigns (workspace_id, company_id, account_id, name, goal, media_ids, logo_media_id, headline, primary_text, link_url, phone,
                                           daily_budget, currency, start_at, end_at, area, created_by, targeting, budget_type, options)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) returning id`,
     plan.values,
   );
+  return r.rows[0]!.id;
 }
