@@ -20,7 +20,7 @@ export default async function SkillPage({ params }: { params: Promise<{ id: stri
   return (
     <div className="max-w-3xl space-y-6">
       <div>
-        <a href="/app/assistant/skills" className="text-sm text-brand-700 hover:underline">{t("← All skills")}</a>
+        <a href="/app/ai/skills" className="text-sm text-brand-700 hover:underline">{t("← All skills")}</a>
         <h1 className="mt-1 break-words text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{s.name}</h1>
         {s.repoId && <p className="text-sm text-gray-600">{s.description}</p>}
       </div>

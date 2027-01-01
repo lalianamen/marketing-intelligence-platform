@@ -14,6 +14,7 @@ import { fmtMoney } from "@/lib/format";
 import { getT } from "@/server/i18n";
 import type { TFunction } from "@/lib/i18n";
 import { Badge, Card, Notice } from "@/components/ui";
+import { ConnectAiNotice } from "@/components/ConnectAi";
 import { SubmitButton } from "@/components/SubmitButton";
 import { aiListingAction, savePublishAction } from "../../../publishActions";
 import { listingAiProviders } from "@/server/listingAi";
@@ -174,7 +175,7 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
                   {ais.length === 1 && <span className="text-xs text-gray-500">{ais[0]!.label}</span>}
                 </div>
               ) : (
-                <p className="mt-2 text-gray-700">{t("Connect your own AI (Claude, ChatGPT, Gemini…) in the Assistant first.")} <a href="/app/assistant" className="text-brand-700 hover:underline">{t("Open the Assistant")}</a></p>
+                <div className="mt-2"><ConnectAiNotice text={t("Connect your own AI (Claude, ChatGPT, Gemini…), and it writes the texts.")} /></div>
               )}
             </form>
           )}

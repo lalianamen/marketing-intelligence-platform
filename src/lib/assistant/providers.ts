@@ -205,6 +205,9 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
 
 export const PROVIDER_IDS = Object.keys(PROVIDERS) as ProviderId[];
 
+/** In which order to offer AIs to connect: the one that is free to begin first, then the best known. */
+export const AI_CONNECT_ORDER: ProviderId[] = ["gemini", "anthropic", "openai", "openrouter", "vercel", "deepseek", "xai", "qwen"];
+
 export function isProviderId(v: unknown): v is ProviderId {
   return typeof v === "string" && (PROVIDER_IDS as string[]).includes(v);
 }

@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { createKitAction, prepareKitAction, toTelegramAction } from "@/app/app/audience/actions";
 import { useT } from "@/components/I18nProvider";
 import { Rich } from "@/components/Rich";
+import { ConnectAiNotice } from "@/components/ConnectAi";
 import { Badge, Button, Card, Notice } from "@/components/ui";
 import { MoneyInput } from "@/components/studio/MoneyInput";
 import { PaymentCheck } from "@/components/studio/PaymentCheck";
@@ -129,7 +130,7 @@ export function AudienceBuilder({ company, website, goal, today, hasAi, accounts
               )}
             </div>
           </details>
-          {!hasAi && <Notice tone="blue"><Rich text={t("With an AI connected, the assistant reads your site and writes everything itself: [connect it once](/app/assistant), Gemini lets you begin for free. Without AI you get simple English texts from what you typed.")} /></Notice>}
+          {!hasAi && <ConnectAiNotice text={t("With an AI connected, the assistant reads your site and writes everything itself. Without AI you get simple English texts from what you typed.")} />}
           {error && <Notice tone="red">{t(error)}</Notice>}
           <div className="flex flex-wrap items-center gap-3">
             <Button disabled={busy}>{busy ? t("Reading your site and writing…") : ready ? t("Prepare again") : t("Prepare the ads")}</Button>
