@@ -1,4 +1,5 @@
 import type { SitePage } from "../../lib/studio/searchAds";
+import { statesIn } from "../../lib/studio/usStates";
 import { assertPublicHost, normalizeSiteUrl } from "../net/publicUrl";
 import type { FetchLike } from "./http";
 
@@ -17,7 +18,30 @@ const decode = (s: string) =>
   });
 const plain = (html: string) => decode(html.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
 
-export function parsePage(html: string): SitePage {
+const MAX_LINKS = 60;
+
+/** Pages of the same site, each once, with the words of its link. */
+function siteLinks(body: string, address: string): { url: string; text: string }[] {
+  const out = new Map<string, string>();
+  const home = new URL(address);
+  for (const [, attrs, inner] of body.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const href = /href\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs!);
+    const text = plain(inner!).slice(0, 80);
+    if (!href || !text || out.size >= MAX_LINKS) continue;
+    let u: URL;
+    try {
+      u = new URL(decode(href[1] ?? href[2] ?? ""), address);
+    } catch {
+      continue;
+    }
+    u.hash = "";
+    if (!/^https?:$/.test(u.protocol) || u.host !== home.host || u.href === home.href || u.href.length > 300) continue;
+    if (!out.has(u.href)) out.set(u.href, text);
+  }
+  return [...out].map(([url, text]) => ({ url, text }));
+}
+
+export function parsePage(html: string, address?: string): SitePage {
   const body = html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|noscript|svg|template|iframe)\b[\s\S]*?<\/\1\s*>/gi, " ");
   const meta = (name: string) => {
     for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
@@ -29,12 +53,17 @@ export function parsePage(html: string): SitePage {
   };
   const tel = /href\s*=\s*["']tel:([^"']+)["']/i.exec(html)?.[1] ?? "";
   const phone = decodeURIComponent(tel.replace(/%(?![0-9a-f]{2})/gi, "")).replace(/[^\d+]/g, "");
+  const text = plain(/<body\b[^>]*>([\s\S]*)/i.exec(body)?.[1] ?? body);
+  const states = statesIn(text);
+  const links = address ? siteLinks(body, address) : [];
   return {
     title: plain(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "").slice(0, 200),
     description: (meta("description") || meta("og:description")).slice(0, 400),
     headings: [...body.matchAll(/<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/gi)].map((m) => plain(m[1]!)).filter(Boolean).slice(0, 25).map((h) => h.slice(0, 150)),
-    text: plain(/<body\b[^>]*>([\s\S]*)/i.exec(body)?.[1] ?? body).slice(0, TEXT_CHARS),
+    text: text.slice(0, TEXT_CHARS),
     phone: /^\+?\d{10,15}$/.test(phone) ? phone : null,
+    ...(states.length ? { states } : {}),
+    ...(links.length ? { links } : {}),
   };
 }
 
@@ -70,7 +99,7 @@ export async function readSitePage(address: string, opts: { fetch?: FetchLike; c
         continue;
       }
       if (!res.ok || !/html/i.test(res.headers.get("content-type") ?? "")) return null;
-      const page = parsePage(await readLimited(res));
+      const page = parsePage(await readLimited(res), url);
       return page.title || page.text ? page : null;
     }
   } catch {

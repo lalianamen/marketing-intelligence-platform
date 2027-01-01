@@ -10,6 +10,7 @@ import { listStudioAccounts } from "@/server/studio/accounts";
 import { localDate } from "@/lib/dates";
 import { packFor } from "@/lib/packs";
 import { adDefaultsFrom } from "@/lib/studio/placeForm";
+import { openSearchAd } from "@/server/studio/changeSearchAd";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { PageHelp } from "@/components/ServiceInfo";
 import { Rich } from "@/components/Rich";
@@ -33,7 +34,7 @@ const ON = {
   bing: { platform: "microsoft_ads", name: "Bing", ads: "Microsoft Ads", ready: "microsoftAds", setup: "microsoft_ads", path: "/app/search-ads?on=bing" },
 } as const;
 
-export default async function SearchAdsPage({ searchParams }: { searchParams: Promise<{ on?: string; error?: string; created?: string; connected?: string; switched?: string }> }) {
+export default async function SearchAdsPage({ searchParams }: { searchParams: Promise<{ on?: string; error?: string; created?: string; changed?: string; edit?: string; copy?: string; connected?: string; switched?: string }> }) {
   const sp = await searchParams;
   const on = sp.on === "bing" ? "bing" : "google";
   const bing = on === "bing";
@@ -53,6 +54,42 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
   const pack = packFor(ctx.company.business_type);
   const saved = !bing && usable[0]?.defaults?.ad ? adDefaultsFrom(usable[0].defaults.ad).targeting : null;
   const admin = manage && (await isPlatformAdmin(db, ctx.userId));
+  const today = localDate(new Date(), ctx.company.timezone);
+  const mode = sp.edit ? "edit" : sp.copy ? "copy" : null;
+  const opened = manage && mode ? await openSearchAd(ctx.company, (sp.edit ?? sp.copy)!, mode) : null;
+  const copies = opened?.ok ? choices.filter((a) => mode === "copy" || a.id === opened.account) : [];
+  if (mode && opened) {
+    const ready = opened.ok && copies.length > 0;
+    return (
+      <div className="space-y-5">
+        <div className="space-y-1">
+          <Link href={where.path} className="text-sm font-medium text-brand-700 hover:underline">← {t("All search ads")}</Link>
+          <h1 className="text-2xl font-semibold">{t(mode === "edit" ? "Change the ad" : "Copy of the ad")}</h1>
+          <p className="text-sm text-gray-600">
+            {mode === "copy"
+              ? t("Everything is filled in from the first ad. Change what you need: the copy is made switched off, the first ad stays as it is.")
+              : opened.ok && opened.stamp
+                ? t("Words, texts, budget and the last day are as they stand in Google Ads right now. The ad keeps its history and stays switched on or off as it is.")
+                : t("This ad was not built. Correct it and it will be built again, switched off.")}
+          </p>
+        </div>
+        {!opened.ok && <Notice tone="red">{t(opened.problem.text, opened.problem.vars)}</Notice>}
+        {opened.ok && copies.length === 0 && <Notice tone="red">{t("The Google Ads sign-in expired. Connect it again in Connectors.")}</Notice>}
+        {ready && opened.stale && <Notice tone="amber">{t("Google did not answer, so the copy is filled in from what was saved here. Changes made in Google Ads itself may be missing.")}</Notice>}
+        {ready && (
+          <AboutBing on={bing}>
+            <SearchAdBuilder
+              key={`${mode}-${opened.id}`}
+              accounts={mode === "copy" ? [...copies].sort((a, b) => Number(b.id === opened.account) - Number(a.id === opened.account)) : copies}
+              company={ctx.company.name} website={ctx.company.website ?? ""} ai={ai} today={today}
+              start={{ goal: opened.form.goal, trade: pack.id === "local" ? "home" : "all", area: opened.form.where.area, places: opened.form.where.places, radius: opened.form.where.radius }}
+              filled={{ mode, campaign: opened.id, stamp: opened.stamp, form: opened.form }}
+            />
+          </AboutBing>
+        )}
+      </div>
+    );
+  }
   const builder = usable.length > 0 && (
     <SearchAdBuilder
       key={`${on}-${mine.length}`}
@@ -60,7 +97,7 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
       company={ctx.company.name}
       website={ctx.company.website ?? ""}
       ai={ai}
-      today={localDate(new Date(), ctx.company.timezone)}
+      today={today}
       start={{
         goal: pack.id === "local" ? "calls" : "traffic",
         trade: pack.id === "local" ? "home" : "all",
@@ -90,6 +127,8 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
       {sp.error && <Notice tone="red">{plain(sp.error)}</Notice>}
       {sp.connected && bing && <Notice tone="green">{plain("Microsoft Ads is connected. Its spend and clicks also go into the reports by themselves.")}</Notice>}
       {sp.created && <Notice tone="green">{t("The ad is being built on Google, switched off. When it shows “Ready, switched off”, check it and press Switch on.")}</Notice>}
+      {sp.changed === "1" && <Notice tone="green">{t("Saved: the ad is changed in Google. If you changed texts, Google checks them again, usually within a day.")}</Notice>}
+      {sp.changed === "0" && <Notice tone="blue">{t("Nothing was different, so the ad stays as it was.")}</Notice>}
       {sp.switched === "on" && <Notice tone="green">{t("The ad is on. Google checks new ads first (usually within a day); then it starts spending.")}</Notice>}
       {sp.switched === "off" && <Notice tone="blue">{t("The ad is switched off. It no longer spends.")}</Notice>}
 
@@ -124,7 +163,7 @@ export default async function SearchAdsPage({ searchParams }: { searchParams: Pr
           <BingRepeat
             key={`repeat-${mine.length}`}
             accounts={choices}
-            today={localDate(new Date(), ctx.company.timezone)}
+            today={today}
             sources={repeat.map((c) => ({
               id: c.id, name: c.search!.groups.map((g) => g.name).join(", "), link: c.link_url!, budget: Number(c.daily_budget), phrases: c.search!.groups.reduce((n, g) => n + g.keywords.length, 0),
               dropped: forBing(isSearchGoal(c.goal) ? c.goal : "traffic", c.search!).dropped,

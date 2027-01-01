@@ -72,12 +72,17 @@ async function unknownPlaces(db: ReturnType<typeof getPool>, companyId: string, 
   }
 }
 
-/** The form of a new search ad: read again, checked and saved switched off. Also used by "Who do you want to reach?". */
-export async function createSearchAd(ctx: Who, x: CreateRequest): Promise<Created | Failed> {
-  const db = getPool();
-  const account = (await listStudioAccounts(db, ctx.company.id)).find((a) => a.id === x.account && isSearchPlatform(a.platform));
-  if (!account) return no("Choose the ad account.");
-  if (account.status === "expired") return no(EXPIRED);
+/** A form that was read and checked. */
+export interface ReadAd {
+  goal: SearchGoal;
+  plan: SearchPlan;
+  link: string;
+  phone: string | null;
+  targeting: Targeting;
+}
+
+/** What the form says, read again and checked, for this ad account. */
+export function readSearchAd(platform: string, x: CreateRequest): { ok: true; value: ReadAd } | Failed {
   if (!isSearchGoal(x.goal)) return no("Choose what the ad should bring.");
   const link = readLink(x.link);
   if (!("link" in link)) return link;
@@ -91,25 +96,43 @@ export async function createSearchAd(ctx: Who, x: CreateRequest): Promise<Create
   if (!plan.ok) return plan;
   if (plan.value.maxClick && x.goal === "conversions") plan.value.maxClick = null;
   if (plan.value.fine && x.goal !== "conversions") plan.value.fine.resultPrice = null;
-  const ad = account.platform === "microsoft_ads" ? forBing(x.goal, plan.value) : { goal: x.goal, plan: plan.value };
-  return saveSearchAd(ctx, account, { ...ad, link: link.link, phone, budget: x.budget, end: x.end, targeting: where.value });
+  const ad = platform === "microsoft_ads" ? forBing(x.goal, plan.value) : { goal: x.goal, plan: plan.value };
+  return { ok: true, value: { goal: ad.goal, plan: ad.plan, link: link.link, phone, targeting: where.value } };
 }
 
-/** The last checks, the same for a new and a repeated ad. */
-export async function saveSearchAd(
-  ctx: Who,
-  account: StudioAccountRow,
-  x: { goal: SearchGoal; plan: SearchPlan; link: string; phone: string | null; budget: string; end: string; targeting: Targeting },
-): Promise<Created | Failed> {
-  const db = getPool();
+/** The ad account of the form, when a search ad can be made in it now. */
+export async function searchAccount(companyId: string, id: string): Promise<{ ok: true; account: StudioAccountRow } | Failed> {
+  const account = (await listStudioAccounts(getPool(), companyId)).find((a) => a.id === id && isSearchPlatform(a.platform));
+  if (!account) return no("Choose the ad account.");
+  return account.status === "expired" ? no(EXPIRED) : { ok: true, account };
+}
+
+/** The form of a new search ad: read again, checked and saved switched off. Also used by "Who do you want to reach?". */
+export async function createSearchAd(ctx: Who, x: CreateRequest): Promise<Created | Failed> {
+  const a = await searchAccount(ctx.company.id, x.account);
+  if (!a.ok) return a;
+  const ad = readSearchAd(a.account.platform, x);
+  if (!ad.ok) return ad;
+  return saveSearchAd(ctx, a.account, { ...ad.value, budget: x.budget, end: x.end });
+}
+
+/** Budget and places, the same for a new, a repeated and a changed ad. */
+export async function lastChecks(ctx: Who, account: StudioAccountRow, x: { plan: SearchPlan; budget: string; targeting: Targeting }): Promise<{ ok: true; budget: number } | Failed> {
   const budget = Math.round(Number(String(x.budget ?? "").replace(",", ".")) * 100) / 100;
   if (!(budget >= 1 && budget <= 100000)) return no("Set a daily budget (at least 1).");
   if (x.plan.maxClick && x.plan.maxClick > budget) return no("The price limit is higher than the budget for one day. Raise the budget or lower the limit.");
   const typed = x.targeting.area === "custom" ? x.targeting.places.map((p) => p.q) : [];
-  const unknown = await unknownPlaces(db, ctx.company.id, account.id, typed, fineOf(x.plan).exclude);
+  const unknown = await unknownPlaces(getPool(), ctx.company.id, account.id, typed, fineOf(x.plan).exclude);
   if (unknown.length) return { ok: false, problem: { text: "Google does not know these places: {list}. Correct or remove them.", vars: { list: unknown.join("; ") } } };
+  return { ok: true, budget };
+}
+
+/** The last checks and the new ad's row. */
+export async function saveSearchAd(ctx: Who, account: StudioAccountRow, x: ReadAd & { budget: string; end: string }): Promise<Created | Failed> {
+  const last = await lastChecks(ctx, account, x);
+  if (!last.ok) return last;
   try {
-    return { ok: true, platform: account.platform, id: await insertSearchCampaign(db, ctx, { ...x, account, budget, end: String(x.end ?? "") }) };
+    return { ok: true, platform: account.platform, id: await insertSearchCampaign(getPool(), ctx, { ...x, account, budget: last.budget, end: String(x.end ?? "") }) };
   } catch (err) {
     if (err instanceof PlaceError) return no(err.message);
     throw err;

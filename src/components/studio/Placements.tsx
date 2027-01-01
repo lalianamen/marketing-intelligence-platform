@@ -1,6 +1,8 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { getT } from "@/server/i18n";
 import type { CampaignItem, PostItem } from "@/server/studio/data";
+import { canChange } from "@/server/studio/changeSearchAd";
 import { AREAS, GOALS, PLATFORMS } from "@/lib/studio/platforms";
 import { AGE_MAX, targetingFromStored, type Targeting } from "@/lib/studio/targeting";
 import { fmtDateTime, fmtMoney } from "@/lib/format";
@@ -13,6 +15,9 @@ import { hasPaymentCheck } from "@/lib/studio/payment";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { Badge } from "@/components/ui";
 import { cancelPostAction, deleteCampaignAction, retryCampaignAction, retryTargetAction, switchCampaignAction } from "@/app/app/studio/actions";
+
+const SMALL = "inline-flex min-h-9 items-center rounded-lg px-3 py-1.5 text-sm font-medium text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50";
+const searchAdLink = (c: CampaignItem, what: "edit" | "copy") => `/app/search-ads?${c.platform === "microsoft_ads" ? "on=bing&" : ""}${what}=${c.id}`;
 
 /** "Los Angeles, 90028 · 25–44 · Women · en, es" for one campaign (older ones: the preset area). */
 function placeLine(c: { area: { id: string; radius_miles?: number }; targeting: Record<string, unknown> | null }, t: (s: string) => string): string {
@@ -128,6 +133,8 @@ export async function Placements({ posts, campaigns, manage, tz, back, company }
                 </SubmitButton>
               </form>
             )}
+            {manage && c.search && c.account_status === "connected" && canChange(c) && <Link href={searchAdLink(c, "edit")} className={SMALL} data-testid="ad-change">{t("Change")}</Link>}
+            {manage && c.search && c.status !== "failed" && c.status !== "creating" && <Link href={searchAdLink(c, "copy")} className={SMALL} data-testid="ad-copy">{t("Make a copy")}</Link>}
             {manage && c.status === "failed" && (
               <form action={retryCampaignAction}>
                 <input type="hidden" name="campaign" value={c.id} />

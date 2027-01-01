@@ -8,7 +8,9 @@ import { loadConfig } from "@/server/config";
 import { listingAiProviders } from "@/server/listingAi";
 import { listStudioAccounts } from "@/server/studio/accounts";
 import { kickStudio, listCampaigns } from "@/server/studio/data";
-import { createSearchAd, EXPIRED, no, readLink, readWhere, saveSearchAd, type Created, type CreateRequest, type Failed, type WhereForm } from "@/server/studio/createSearchAd";
+import { createSearchAd, EXPIRED, no, readLink, readSearchAd, readWhere, saveSearchAd, searchAccount, type Created, type CreateRequest, type Failed, type WhereForm } from "@/server/studio/createSearchAd";
+import { changeSearchAd, type ChangeRequest } from "@/server/studio/changeSearchAd";
+import { checkSearchAd, type AdCheck } from "@/server/studio/adCheck";
 import { StudioError } from "@/server/studio/http";
 import type { OwnPrice } from "@/lib/studio/clickPrice";
 import { accountClickPrice, checkTypedPlaces, draftSearchAd } from "@/server/studio/searchAds";
@@ -93,6 +95,30 @@ export async function checkPlacesAction(accountId: string, w: WhereForm): Promis
 export async function createSearchAdAction(x: CreateRequest): Promise<Failed> {
   const ctx = await getManageContext("studio");
   return open(await createSearchAd({ company: ctx.company, userId: ctx.userId }, x));
+}
+
+/** Changes an ad that already exists. On success opens the page with a word on what was done. */
+export async function changeSearchAdAction(x: ChangeRequest): Promise<Failed> {
+  const ctx = await getManageContext("studio");
+  const r = await changeSearchAd({ company: ctx.company, userId: ctx.userId }, x);
+  if (!r.ok) return r;
+  if (r.done === "building") kickStudio();
+  redirect(`/app/search-ads?${r.platform === "microsoft_ads" ? "on=bing&" : ""}${r.done === "building" ? "created=1" : `changed=${r.done === "none" ? "0" : "1"}`}`);
+}
+
+/** Before an ad is made or changed: do the words, the places and the page fit each other? Advice, never a stop. */
+export async function checkSearchAdAction(x: CreateRequest & { provider: string }): Promise<{ ok: true; check: AdCheck } | Failed> {
+  const ctx = await getManageContext("studio");
+  const db = getPool();
+  const cfg = loadConfig();
+  if (!cfg.tokenEncryptionKey) return no("Ad Studio is not set up on this server");
+  const account = await searchAccount(ctx.company.id, x.account);
+  if (!account.ok) return account;
+  const ad = readSearchAd(account.account.platform, x);
+  if (!ad.ok) return ad;
+  const rl = await db.query<{ ok: boolean }>("select private.rate_limit_hit($1, 40, 3600) as ok", [`search-check:${ctx.userId}`]);
+  const ai = rl.rows[0]?.ok ? await listingAiProviders(db, ctx.userId) : [];
+  return { ok: true, check: await checkSearchAd(db, cfg.tokenEncryptionKey, { userId: ctx.userId, company: ctx.company }, { ad: ad.value, provider: ai.find((p) => p.id === x.provider)?.id ?? ai[0]?.id ?? null, locale: await getLocale() }) };
 }
 
 /** A saved ad: starts building it and opens the page with it on top. */
