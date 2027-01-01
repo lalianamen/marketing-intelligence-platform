@@ -68,6 +68,7 @@ const STEP_NAMES: Record<string, string> = {
   get_campaigns: tk("Read campaigns"),
   get_funnel: tk("Read the funnel"),
   get_data_status: tk("Checked data freshness"),
+  use_skill: tk("Used a skill"),
   [PREPARE_ADS]: tk("Prepared the ads"),
 };
 
@@ -257,6 +258,7 @@ export function AssistantChat({ companyId, companyName, providers, examples, ads
               text?: string;
               message?: string;
               name?: string;
+              input?: unknown;
               appended?: unknown[];
               more?: boolean;
               container?: string | null;
@@ -274,7 +276,8 @@ export function AssistantChat({ companyId, companyName, providers, examples, ads
               patch(id, (m) => ({ ...m, thinking: (m.thinking ?? "") + chunk }));
             } else if (ev.type === "tool" && ev.name) {
               const known = STEP_NAMES[ev.name];
-              const step = known ? t(known) : ev.name;
+              const skill = ev.name === "use_skill" ? (ev.input as { name?: unknown } | null | undefined)?.name : null;
+              const step = `${known ? t(known) : ev.name}${typeof skill === "string" ? `: ${skill.slice(0, 80)}` : ""}`;
               patch(id, (m) => ({ ...m, steps: [...(m.steps ?? []), step] }));
             } else if (ev.type === "status" && ev.text) setStatus(`${label}: ${t(ev.text)}`);
             else if (ev.type === "file" && ev.fileId) {
