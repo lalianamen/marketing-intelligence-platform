@@ -9,7 +9,8 @@ let A: TestUser;
 let B: TestUser;
 let company: string;
 const CSV = "date,source,campaign_name,currency,spend,clicks\n2026-11-01,meta_ads,Brand,USD,10.50,7\n2026-11-02,meta_ads,Brand,USD,4.00,3\n";
-const range = { from: "2026-10-01", to: "2026-11-30" };
+// Sample data follows today's date, so the end moves with it.
+const range = { from: "2026-10-01", to: new Date().toISOString().slice(0, 10) };
 
 beforeAll(async () => {
   A = await createVerifiedUser("connA");
