@@ -32,6 +32,15 @@ export const SCREENS = {
     how: [tk("Connect your app's database (Supabase) once."), tk("Look for the biggest drop between two steps: fixing it usually brings more than buying more ads.")],
     cost: tk("The page is free. Supabase has a free plan; Pro costs $25 a month."),
   },
+  leads: {
+    what: tk("Everyone who called, sent a request or wrote, in one list: from your own request page, from forms in Facebook and Instagram, from CallRail and Google Local Services. You see who still waits for an answer."),
+    how: [
+      tk("Put the link to your request page into Instagram, Google Maps, Yelp and on your website: each place has its own link, so you see what brings people."),
+      tk("Answer with one button: Call, Text or E-mail. Then mark how it went: in progress, booked, paid."),
+      tk("For a paid job write the amount. The table below then shows which channel brings money, not only calls."),
+    ],
+    cost: tk("The list, the request page and the e-mails are free. Ads are paid to Facebook or Google, CallRail is a separate paid service, and you can do without it."),
+  },
   assistant: {
     what: tk("A chat where AI reads your numbers and answers in plain words, for example “which ads bring the cheapest customers?”."),
     how: [

@@ -32,6 +32,7 @@ export default async function MetaConnectPage({ searchParams }: { searchParams: 
   const missing = parseMissing(sp.missing);
   const accounts = metaAccountStates(connections, channels);
   const expired = accounts.some((a) => a.expired);
+  const leadsOn = channels.some((c) => c.platform === "facebook_page" && c.status === "connected" && c.details.leads === true);
   const needsPosting = accounts.some((a) => a.provider !== "meta_ads" && !a.posting);
   const start = `/api/oauth/meta/start?${new URLSearchParams({ company: ctx.company.id, ...(media ? { media } : {}) })}`;
   const guide = tabs.includes("studio") ? `/app/studio/channels/meta${missing ? `?missing=${missing}` : ""}` : null;
@@ -86,6 +87,16 @@ export default async function MetaConnectPage({ searchParams }: { searchParams: 
               <p className="mt-3">
                 <LinkButton href={`${start}&ads=1`} variant="secondary">{t("Allow ads on Facebook and Instagram")}</LinkButton>
               </p>
+            )}
+            {accounts.some((a) => a.provider === "meta_ads" && a.posting) && (
+              <div className="mt-4 border-t border-gray-100 pt-4">
+                {leadsOn ? <p className="text-sm text-green-800">✓ {t("Requests from Facebook and Instagram forms come to your list.")}</p> : (
+                  <>
+                    <LinkButton href={`${start}&ads=1&leads=1`} variant="secondary">{t("Allow requests")}</LinkButton>
+                    <p className="mt-2 text-sm text-gray-600">{t("People leave their phone in a form right in Facebook or Instagram, and the request comes to \"Requests and calls\".")}</p>
+                  </>
+                )}
+              </div>
             )}
             <p className="mt-3 text-sm text-gray-600">{t("Facebook opens. Sign in and press Continue, leaving everything switched on.")}</p>
           </>

@@ -5,11 +5,12 @@ import { getPool } from "../db";
 import { type ServerConfig } from "../config";
 import { loadConfigWithKeys } from "../platformKeys";
 import { redact } from "../crypto";
+import { formPrivacyUrl, leadSettings } from "../leads";
 import type { CampaignGoal } from "../../lib/studio/platforms";
 import { adOptionsFromStored } from "../../lib/studio/adOptions";
 import type { SearchPlan } from "../../lib/studio/searchAds";
 import { siteHost, tagCaption, tagUrl } from "../../lib/studio/fileResults";
-import { PLATFORMS } from "../../lib/studio/platforms";
+import { goalOpensSite, PLATFORMS } from "../../lib/studio/platforms";
 import { cleanOptions } from "../../lib/studio/postOptions";
 import { targetingFromStored, type BudgetType, type Targeting } from "../../lib/studio/targeting";
 import { markAccountExpired, usableAccount } from "./accounts";
@@ -200,12 +201,12 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
       return true;
     }
     delete c.state?.waiting;
-    const company = (await db.query<{ name: string }>(`select name from public.companies where id = $1`, [c.company_id])).rows[0];
+    const company = (await db.query<{ name: string; workspace_id: string }>(`select name, workspace_id from public.companies where id = $1`, [c.company_id])).rows[0];
     const account = await usableAccount(db, cfg, c.company_id, c.account_id);
     // The ad's tag in its link: by it a visit or a sale finds this ad and its file.
     const src = await hasAppDatabase(db, c.company_id);
     // A search ad opens the website even when its goal is calls: the phone is a button next to it.
-    const opensSite = Boolean(c.search) || (c.goal !== "calls" && c.goal !== "messages");
+    const opensSite = Boolean(c.search) || goalOpensSite(c.goal);
     const tagged = c.link_url && opensSite ? tagUrl(c.link_url, account.platform, c.id, { paid: true, src }) : null;
     const res = await campaignStep(cfg, {
       account,
@@ -220,6 +221,8 @@ async function runOneCampaign(db: Queryable, cfg: ServerConfig): Promise<boolean
         linkUrl: account.platform === "meta_ads" ? c.link_url : (tagged ?? c.link_url),
         srcTag: src,
         phone: c.phone,
+        // Meta wants a privacy page for the request form: the platform's own, which names the company.
+        privacyUrl: c.goal === "leads" && company ? formPrivacyUrl(cfg.appUrl, (await leadSettings(db, { companyId: c.company_id, workspaceId: company.workspace_id })).token) : null,
         dailyBudget: Number(c.daily_budget),
         currency: c.currency ?? (typeof account.details.currency === "string" ? account.details.currency : null),
         startAt: new Date(c.start_at),

@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     [sha256Hex(state), user.id, workspaceId, companyId, encryptSecret(randomToken(16), cfg.tokenEncryptionKey!, "oauth-verifier")],
   );
   const app = { appId: cfg.meta.appId!, appSecret: cfg.meta.appSecret!, apiVersion: cfg.meta.apiVersion, redirectUri: cfg.meta.redirectUri };
-  const res = NextResponse.redirect(metaStudioDialogUrl(app, state, q.get("ads") === "1"));
+  const res = NextResponse.redirect(metaStudioDialogUrl(app, state, q.get("ads") === "1", q.get("leads") === "1"));
   // Came from placing a file: after the sign-in the person returns to that file.
   const media = q.get("media") ?? "";
   if (UUID.test(media)) res.cookies.set(BACK_COOKIE, media, { httpOnly: true, secure: cfg.appUrl.startsWith("https:"), sameSite: "lax", maxAge: 600, path: "/api/oauth/meta" });

@@ -33,7 +33,15 @@ export interface AdOptions {
   excludePlaces: string[];
   /** true: Meta may go beyond the chosen audience when it expects cheaper results. */
   widen: boolean;
+  /** Goal "leads": one question of the owner's in the form (null: only name and phone), ask for the e-mail too, the form's language. */
+  leadQuestion: string | null;
+  leadEmail: boolean;
+  leadLang: LeadLang;
 }
+
+/** Languages of the form inside Facebook and Instagram, in Meta's codes. */
+export const LEAD_LANGS = { EN_US: "English", ES_LA: "Español", RU_RU: "Русский" } as const;
+export type LeadLang = keyof typeof LEAD_LANGS;
 
 export const META_EVENTS = {
   PURCHASE: tk("Purchase"),
@@ -65,6 +73,9 @@ export const META_BUTTONS = {
   DOWNLOAD: tk("Download"),
 } as const;
 export type MetaButton = keyof typeof META_BUTTONS;
+
+/** Buttons Meta allows on an ad that opens a request form; any other becomes "Learn more". */
+export const LEAD_BUTTONS: MetaButton[] = ["LEARN_MORE", "SIGN_UP", "GET_QUOTE", "SUBSCRIBE", "APPLY_NOW", "DOWNLOAD"];
 
 /** The same buttons in Google Ads (it has no "Get offer"). */
 export const GOOGLE_BUTTON: Partial<Record<MetaButton, string>> = {
@@ -104,6 +115,9 @@ export const DEFAULT_AD_OPTIONS: AdOptions = {
   exclude: [],
   excludePlaces: [],
   widen: false,
+  leadQuestion: null,
+  leadEmail: false,
+  leadLang: "EN_US",
 };
 
 export interface AdOptionsForm {
@@ -119,6 +133,9 @@ export interface AdOptionsForm {
   exclude: string[];
   excludePlaces: string;
   widen: string;
+  leadQuestion?: string;
+  leadEmail?: string;
+  leadLang?: string;
 }
 
 function named(list: string[], max: number): Named[] {
@@ -157,6 +174,9 @@ export function parseAdOptions(f: AdOptionsForm): { ok: true; value: AdOptions }
       exclude: named(f.exclude, 50),
       excludePlaces,
       widen: f.widen === "1",
+      leadQuestion: (f.leadQuestion ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || null,
+      leadEmail: f.leadEmail === "1",
+      leadLang: has(LEAD_LANGS, f.leadLang ?? "") ? (f.leadLang as LeadLang) : "EN_US",
     },
   };
 }
@@ -168,7 +188,9 @@ export function adOptionsFromStored(stored: unknown): AdOptions {
 const onlyFacebook = (list: PlacementId[]) => list.length > 0 && !list.some((p) => p.startsWith("ig_"));
 
 /** What Meta would refuse, said before anything is created; null when all is fine. */
-export function metaAdProblem(goal: CampaignGoal, o: AdOptions, t: Targeting, account: { hasInstagram: boolean }): string | null {
+export function metaAdProblem(goal: CampaignGoal, o: AdOptions, t: Targeting, account: { hasInstagram: boolean; leads?: boolean }): string | null {
+  if (goal === "leads" && !account.leads) return "Facebook has not allowed request forms yet. Press \"Allow requests\" under this goal, then place the ad again.";
+  if (goal === "leads" && t.ageMin < 18) return "Request forms are for people 18 and older.";
   if (goal === "conversions" && !o.pixelId) return "Choose the Meta pixel of your website, or choose the goal \"Visits to my website\".";
   if (goal === "messages" && o.messageTo === "instagram" && !account.hasInstagram) return "No Instagram is linked to this ad account's Page. Choose Messenger.";
   if (goal === "messages" && o.messageTo === "instagram" && onlyFacebook(t.placements)) return "Instagram chats need the ad to appear on Instagram too. Change where the ad appears.";

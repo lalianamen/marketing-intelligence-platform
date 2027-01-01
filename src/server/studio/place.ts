@@ -7,7 +7,7 @@ import { siteHost } from "@/lib/studio/fileResults";
 import { cleanOptions, type PostOptions } from "@/lib/studio/postOptions";
 import { targetingProblems, type AdPlatform, type BudgetType, type Targeting } from "@/lib/studio/targeting";
 import { X_MAX, xLength } from "@/lib/studio/xText";
-import { AD_PLATFORMS, GOALS, fileProblem, mediaProblem, PLATFORMS, PUBLISH_PLATFORMS, type CampaignGoal, type StudioPlatform } from "@/lib/studio/platforms";
+import { AD_PLATFORMS, GOALS, goalOpensSite, fileProblem, mediaProblem, PLATFORMS, PUBLISH_PLATFORMS, type CampaignGoal, type StudioPlatform } from "@/lib/studio/platforms";
 import { listStudioAccounts, saveAccountDefaults, type StudioAccountRow } from "./accounts";
 
 // Placing one library file: a post on the ticked pages and/or a paid campaign on each ticked ad
@@ -198,7 +198,7 @@ export async function checkCampaign(db: Queryable, ctx: PlaceContext, input: Cam
   const problems = targetingProblems(a.platform as AdPlatform, label, input.targeting, input.budgetType, media!.kind, goal);
   if (problems.length) fail(problems[0]!);
   if (a.platform === "meta_ads") {
-    const refused = metaAdProblem(goal, input.options, input.targeting, { hasInstagram: Boolean(a.details.instagram_id) });
+    const refused = metaAdProblem(goal, input.options, input.targeting, { hasInstagram: Boolean(a.details.instagram_id), leads: a.details.leads === true });
     if (refused) fail(refused);
   }
   if (a.platform === "google_ads" && !UUID.test(input.logoId)) fail("Google Ads needs a square logo picture.");
@@ -212,7 +212,7 @@ export async function checkCampaign(db: Queryable, ctx: PlaceContext, input: Cam
   const text = input.text.trim().slice(0, 2000);
   if (text.length > PLATFORMS[a.platform as StudioPlatform].maxCaption) fail(`${label}: the ad text is longer than ${PLATFORMS[a.platform as StudioPlatform].maxCaption} characters.`);
   const link = adLink(input.link);
-  if (goal !== "calls" && goal !== "messages" && !link) fail("Add the website address the ad opens.");
+  if (goalOpensSite(goal) && !link) fail("Add the website address the ad opens.");
   const phone = adPhone(input.phone);
   if (goal === "calls" && !(phone && /^\+[0-9]{8,15}$/.test(phone))) fail("Add the phone number people should call, e.g. +1 213 555 0100.");
   const budget = Number(input.budget.replace(",", "."));

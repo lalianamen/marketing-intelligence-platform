@@ -10,7 +10,7 @@ import { TABS } from "@/lib/tabs";
 // Every service the platform works with, in plain words and with prices, on one page.
 
 const SECTION_HELP: Partial<Record<(typeof TABS)[number]["key"], ScreenId>> = {
-  dashboard: "dashboard", analytics: "analytics", funnel: "funnel", assistant: "assistant", studio: "studio", connections: "connections", access: "access", settings: "settings",
+  dashboard: "dashboard", analytics: "analytics", funnel: "funnel", leads: "leads", assistant: "assistant", studio: "studio", connections: "connections", access: "access", settings: "settings",
 };
 
 export default async function GuidePage() {

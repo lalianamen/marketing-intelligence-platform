@@ -2,7 +2,7 @@
 
 export type StudioPlatform = "facebook_page" | "instagram" | "tiktok" | "youtube" | "google_business" | "x_twitter" | "meta_ads" | "tiktok_ads" | "google_ads" | "microsoft_ads";
 export type MediaKind = "image" | "video";
-export type CampaignGoal = "traffic" | "awareness" | "calls" | "video_views" | "engagement" | "conversions" | "messages";
+export type CampaignGoal = "traffic" | "awareness" | "calls" | "video_views" | "engagement" | "conversions" | "messages" | "leads";
 
 export const PUBLISH_PLATFORMS = ["facebook_page", "instagram", "tiktok", "youtube", "google_business", "x_twitter"] as const;
 /** Ads made from a file of the library. Search ads (Google, Bing) are words only and have their own page. */
@@ -95,10 +95,14 @@ export const GOALS: Record<CampaignGoal, { label: string; hint: string }> = {
   conversions: { label: "Sign-ups and purchases on my website", hint: "Meta looks for people who will do this. Needs the Meta pixel on the site." },
   calls: { label: "Phone calls", hint: "People tap the ad and call you (Meta only)." },
   messages: { label: "Messages", hint: "People tap the ad and write to you in Messenger or Instagram." },
+  leads: { label: "Requests right in Facebook and Instagram", hint: "People tap the ad and leave their phone in a short form. No website needed." },
   awareness: { label: "Be seen by many people", hint: "Shows the ad to as many people in the area as possible." },
   video_views: { label: "Video views", hint: "Cheapest views of your video (Meta, TikTok). Clicks are not the aim." },
   engagement: { label: "Likes and comments", hint: "People react to the post (Meta)." },
 };
+
+/** Calls, chats and request forms happen without a website; the other goals open one. */
+export const goalOpensSite = (goal: CampaignGoal) => goal !== "calls" && goal !== "messages" && goal !== "leads";
 
 /**
  * Where the ad is shown. Presets, so nobody types coordinates or platform IDs.

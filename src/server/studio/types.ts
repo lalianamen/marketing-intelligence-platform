@@ -64,6 +64,8 @@ export interface CampaignJob {
     /** The company's own app stores ?src=, so Meta links carry the ad's tag there too. */
     srcTag?: boolean;
     phone: string | null;
+    /** Goal "leads": the privacy page the request form links to. */
+    privacyUrl?: string | null;
     dailyBudget: number;
     currency: string | null;
     startAt: Date;

@@ -8,6 +8,7 @@ import { getLocale } from "../i18n";
 import { loadConfigWithKeys } from "../platformKeys";
 import { usableAccount } from "./accounts";
 import { StudioError } from "./http";
+import { metaLeadsUrl } from "@/lib/studio/guides";
 import { metaAudienceSize, metaCampaignStats, metaChoices, metaPayment, searchMetaInterests, type MetaAdStats, type MetaChoices } from "./meta";
 import { googlePayment, searchGoogleInterests } from "./google";
 import { microsoftPayment } from "./microsoftAds";
@@ -25,7 +26,8 @@ async function open(db: Queryable, companyId: string, accountId: string) {
 
 export async function loadMetaChoices(db: Queryable, companyId: string, accountId: string): Promise<MetaChoices> {
   const { app, account } = await open(db, companyId, accountId);
-  return metaChoices(fetch, app, account);
+  const choices = await metaChoices(fetch, app, account);
+  return { ...choices, leads: { ...choices.leads, allowUrl: metaLeadsUrl(companyId) } };
 }
 
 export async function interestSearch(db: Queryable, companyId: string, accountId: string, q: string, locale?: "en_US" | "ru_RU") {

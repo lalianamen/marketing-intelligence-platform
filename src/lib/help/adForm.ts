@@ -118,6 +118,22 @@ export const AD_HELP = {
     what: tk("Where the chat with you opens after a tap."),
     tip: tk("Choose the app where you answer faster. A quick answer turns more chats into orders; after an hour many have already written to someone else."),
   },
+  lead_question: {
+    what: tk("One question in the form besides the name and phone, for example \"What needs repair?\"."),
+    up: tk("With a question: you know the task before you call, and fewer people send the form by accident."),
+    down: tk("Every extra question means fewer requests, and each costs more."),
+    tip: tk("Ask only what you need for the first call. Empty field = the most requests."),
+  },
+  lead_email: {
+    what: tk("Ask for the e-mail as well as the phone."),
+    up: tk("You can write to those who do not answer the phone."),
+    down: tk("Some people do not want to give it and do not finish the form."),
+    tip: tk("For repair and urgent services the phone is enough. Turn it on if you send quotes by e-mail."),
+  },
+  lead_lang: {
+    what: tk("The language of the form itself: its buttons, hints and the thank-you screen."),
+    tip: tk("Choose the language your ad text is written in."),
+  },
   interests: {
     what: tk("Show the ad to people who are interested in a topic, for example construction."),
     up: tk("With fitting interests: more of the viewers are the right people."),
@@ -232,6 +248,13 @@ export const GOAL_HELP: Record<CampaignGoal, GoalHelp> = {
     down: tk("Visits to the site. And your free time: every chat has to be answered."),
     fit: tk("When the price depends on details or a photo is needed: body repair, renovation, custom orders."),
     need: tk("Quick answers, best within minutes. Otherwise people write to someone else."),
+  },
+  leads: {
+    what: tk("A tap opens a short form right in Facebook or Instagram. The name and phone are already filled in, the person only presses Send. The request comes to your list \"Requests and calls\"."),
+    up: tk("Requests with a phone number, also from people who would not open a website."),
+    down: tk("Visits to the site. Some requests are casual: it is easy to press Send. Your own question in the form leaves out the random ones."),
+    fit: tk("For services and repair: air conditioning, body shop, renovation. Also when you have no website."),
+    need: tk("A call back within minutes: later the person has already found someone else. And a permission on Facebook, one button below."),
   },
   awareness: {
     what: tk("The ad is shown to as many different people in the area as possible. The platform does not check whether they tap."),

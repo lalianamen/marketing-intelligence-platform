@@ -258,6 +258,8 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
                 { label: t("Page: for posting"), value: "pages_manage_posts" },
                 { label: t("Instagram: for reports"), value: "instagram_manage_insights" },
                 { label: t("Instagram: for posting"), value: "instagram_content_publish" },
+                { label: t("Requests from ads: read them"), value: "leads_retrieval" },
+                { label: t("Requests from ads: make the form"), value: "pages_manage_ads" },
               ],
             },
             {
@@ -277,7 +279,7 @@ export default async function PlatformSetupPage({ searchParams }: { searchParams
             { text: <Rich text={t("On the same page copy **App ID** and **App Secret** (press Show) into the form below and press **Save and check**.")} /> },
             { text: <Rich text={t("In the left menu open **Publish** and press **Publish**. Important: while the app is **Unpublished**, only you see the posts made from here; other people do not.")} /> },
             {
-              text: <Rich text={t("Done for your own Pages. To let other businesses connect, Meta must check your company (Business Verification) and the permissions (App Review): ads_read, read_insights, pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_manage_insights, instagram_content_publish, business_management, and ads_management for running ads.")} />,
+              text: <Rich text={t("Done for your own Pages. To let other businesses connect, Meta must check your company (Business Verification) and the permissions (App Review): ads_read, read_insights, pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_manage_insights, instagram_content_publish, business_management, ads_management for running ads, and leads_retrieval with pages_manage_ads for request forms.")} />,
               link: { href: "https://developers.facebook.com/docs/resp-plat-initiatives/individual-processes/app-review", label: t("About App Review") },
             },
           ]}

@@ -5,7 +5,7 @@ import { type Connector, ConnectorError, connectorErrorFromHttp, type FetchConte
 // (header Authorization: Token token="…"). One connection = one CallRail account, or one
 // company inside it ("ACC…" or "ACC…/COM…"). Calls are listed for the load window in the
 // company's time zone and counted per day and source. Only counts and durations are kept:
-// never the caller's name, phone number, city or recording.
+// never the caller's name, phone number, city or recording (server/leadSources.ts reads those for the list of requests).
 // Status: unit-tested against mocked HTTP; NOT verified live.
 
 const API = "https://api.callrail.com/v3";
