@@ -6,10 +6,10 @@ import { fmtInt, fmtMoney } from "@/lib/format";
 import { INTL_TAG } from "@/lib/i18n";
 import { actionText, adsTotal, byPhone, hasNumbers, type Pair, weekLabel } from "@/lib/weekly";
 import { getCompanyContext } from "@/server/appContext";
-import { loadConfig } from "@/server/config";
 import { emailConfigured } from "@/server/email/resend";
 import { getPool } from "@/server/db";
 import { getLocale, getT } from "@/server/i18n";
+import { loadConfigWithKeys } from "@/server/platformKeys";
 import { getWarehouse } from "@/server/warehouse";
 import { cachedWarehouseFor } from "@/server/warehouse/readCache";
 import { loadWeek } from "@/server/weekly/facts";
@@ -22,10 +22,10 @@ export default async function WeeklyPage() {
   const ctx = await getCompanyContext("dashboard");
   const [t, locale] = await Promise.all([getT(), getLocale()]);
   const db = getPool();
-  const cfg = loadConfig();
+  const cfg = await loadConfigWithKeys();
   const wh = await cachedWarehouseFor(db, ctx.company.id, (p) => getWarehouse(p, cfg));
   const [{ facts: f, action }, state, keys] = await Promise.all([
-    loadWeek(db, wh, ctx.userId, ctx.company.id, { now: new Date(), encryptionKey: cfg.tokenEncryptionKey }),
+    loadWeek(db, wh, ctx.userId, ctx.company.id, { now: new Date(), cfg }),
     weeklyState(db, ctx.userId, ctx.company.id),
     cfg.tokenEncryptionKey ? pushKeys(db, cfg.tokenEncryptionKey) : null,
   ]);

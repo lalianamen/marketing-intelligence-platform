@@ -69,7 +69,7 @@ const work = () => runWeeklyWork(pool, deps, { budgetMs: 20_000 });
 
 describe("results of the week", () => {
   it("counts Monday to Sunday and compares with the week before", async () => {
-    const { facts, action } = await loadWeek(pool, deps.getWarehouse, owner.id, company, { now: MONDAY, encryptionKey: cfg.tokenEncryptionKey });
+    const { facts, action } = await loadWeek(pool, deps.getWarehouse, owner.id, company, { now: MONDAY, cfg });
     expect([facts.from, facts.to]).toEqual(["2026-11-02", "2026-11-08"]);
     expect(facts.spend).toEqual({ now: 18, before: 5 });
     expect(facts.revenue.now).toBeCloseTo(700, 1);

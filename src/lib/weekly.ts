@@ -2,6 +2,7 @@ import { addDays, localDate, zonedTimeToUtc } from "./dates";
 import { fmtInt, fmtMoney } from "./format";
 import { type Locale, INTL_TAG, makeT, type TFunction, tk, type Vars } from "./i18n";
 import { CHANNELS } from "./journey";
+import type { Advice } from "./studio/adPath";
 import type { TabKey } from "./tabs";
 
 // "Results of the week": what was spent, what it brought and ONE thing to do next (no server code here).
@@ -87,8 +88,19 @@ const SEARCH_ADS: string[] = [CHANNELS.googleAds, CHANNELS.msAds];
 /** Jobs are closed by phone: a purchase never shows on the website, so "0 purchases" would be a false zero. */
 export const byPhone = (type: string) => type === "local_service" || type === "b2b_leads";
 
-/** The most important thing first; the first rule that fits wins. */
-export function chooseAction(f: WeekFacts): WeekAction {
+const ADVICE_TITLE: Record<Advice["kind"], string> = {
+  ad: tk("Switch off the ad “{name}”?"),
+  term: tk("Stop showing the ad for “{text}”?"),
+  phrase: tk("Switch off the phrase “{text}”?"),
+  count_words: tk("Start counting sign-ups by phrase"),
+};
+const fromAdvice = (a: Advice): WeekAction => ({ title: ADVICE_TITLE[a.kind], why: a.text, vars: { name: a.name, ...a.vars }, button: tk("Open the ads"), href: a.href, tab: "studio" });
+
+/**
+ * The most important thing first; the first rule that fits wins. advice: the first advice of the ads
+ * themselves (lib/studio/adPath.ts). It knows the exact word or ad, so it goes before the general rules.
+ */
+export function chooseAction(f: WeekFacts, advice: Advice | null = null): WeekAction {
   const broken = f.broken[0];
   if (broken) {
     return {
@@ -100,6 +112,7 @@ export function chooseAction(f: WeekFacts): WeekAction {
       tab: "connections",
     };
   }
+  if (advice && advice.kind !== "count_words") return fromAdvice(advice);
   if (!hasNumbers(f)) {
     return {
       title: tk("Connect your ads and your website"),
@@ -146,6 +159,7 @@ export function chooseAction(f: WeekFacts): WeekAction {
   if (stuck && !f.paymentsFailed) {
     return say(stuck, tk("See where people from the ad stop"), tk("{visits} visits came from “{channel}” and nobody paid. The funnel shows the step where they leave."), { button: tk("Open the funnel"), href: "/app/funnel", tab: "funnel" });
   }
+  if (advice) return fromAdvice(advice);
   if ((f.spend.now ?? 0) > 0) {
     return {
       title: tk("Change nothing this week"),

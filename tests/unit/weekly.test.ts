@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { makeT } from "@/lib/i18n";
 import { CHANNELS } from "@/lib/journey";
+import type { Advice } from "@/lib/studio/adPath";
 import { type AdLine, actionText, chooseAction, lastWeek, nextSend, pushMessage, type WeekFacts } from "@/lib/weekly";
 import { parseDevice } from "@/server/weekly/push";
 
@@ -48,6 +49,15 @@ describe("one thing to do", () => {
     expect(title(facts({ businessType: "local_service", ads: [ad({ actions: 6 })] }))).toBe("Call back everyone who wrote or called");
     expect(title(facts({ businessType: "local_service", ads: [ad({ visits: 0 })] }))).toBe("Change nothing this week");
     expect(title(facts({ ads: [ad({ channel: CHANNELS.yelp, visits: 0 })] }))).toBe("Change nothing this week");
+  });
+  it("the ads' own advice goes before the general rules, a broken source before both", () => {
+    const term: Advice = { kind: "term", campaign: "a", name: "LICENA", platform: "google_ads", subject: "cslb", text: "People searched “{text}”: {money} spent for {clicks} clicks since {since}, nobody signed up. Stop showing the ad for it?", vars: { text: "cslb", money: "$18.00", clicks: "9", since: "2026-12-21" }, early: true, spend: 18, href: "/app/search-ads" };
+    expect(actionText(chooseAction(facts(), term), makeT("en")).title).toBe("Stop showing the ad for “cslb”?");
+    expect(actionText(chooseAction(facts(), term), makeT("ru")).why).toContain("$18.00");
+    expect(chooseAction(facts({ broken: [{ id: "c1", name: "Google Ads" }] }), term).href).toBe("/app/connections/c1");
+    const count: Advice = { ...term, kind: "count_words", vars: { name: "LICENA" } };
+    expect(chooseAction(facts(), count).title).toBe("Look at who sees the ad “{channel}”");
+    expect(chooseAction(facts({ ads: [ad({ visits: 12 })] }), count).title).toBe("Start counting sign-ups by phrase");
   });
   it("no ads: a free post; nothing connected: connect", () => {
     const f = facts({ spend: none, ads: [], bestFree: { channel: CHANNELS.googleSearch, visits: 120 } });

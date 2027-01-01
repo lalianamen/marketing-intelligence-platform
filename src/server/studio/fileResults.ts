@@ -2,8 +2,9 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import type { Queryable } from "../db";
 import type { ServerConfig } from "../config";
+import type { FunnelStage } from "../../lib/funnel";
 import { decryptSecret } from "../crypto";
-import { decodeSecret, loadTaggedResults } from "../connectors/appDatabase";
+import { type ClientFactory, decodeSecret, loadTaggedResults } from "../connectors/appDatabase";
 import { type FetchLike, postJson, refreshAccessToken } from "../connectors/google";
 import { byChannel, addUp, type Channel, type ChannelResult, emptyResult, type FileResults, type LibraryResults, parseTag, placementKey, possibleTags, type SalesSource } from "../../lib/studio/fileResults";
 import { PLATFORMS, type StudioPlatform } from "../../lib/studio/platforms";
@@ -37,10 +38,18 @@ export interface SiteNumbers {
   leads: number;
   sales: number;
   revenue: number;
+  /** People per funnel stage of the company's own app, when asked. */
+  steps?: number[];
 }
 interface SiteAnswer {
   currency: string | null;
   byTag: Record<string, SiteNumbers>;
+}
+
+/** YYYY-MM-DD, both included. */
+export interface Days {
+  from: string;
+  to: string;
 }
 
 export type ResultsCache = <T>(key: string[], load: () => Promise<T>) => Promise<T>;
@@ -50,8 +59,8 @@ const ASK_MS = 15_000;
 /** Posts asked one by one: only the newest ones of each page. */
 const MAX_POSTS = 60;
 
-const nextCache: ResultsCache = (key, load) => unstable_cache(load, ["studio-results", ...key], { revalidate: KEEP_S })();
-const quickFetch: FetchLike = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(ASK_MS) });
+export const nextCache: ResultsCache = (key, load) => unstable_cache(load, ["studio-results", ...key], { revalidate: KEEP_S })();
+export const quickFetch: FetchLike = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(ASK_MS) });
 
 interface Placement {
   key: string;
@@ -83,10 +92,10 @@ async function loadPlacements(db: Queryable, companyId: string): Promise<Placeme
   return r.rows.map(({ id, ...p }) => ({ ...p, key: placementKey(id) }));
 }
 
-function askPlatform(cfg: ServerConfig, f: FetchLike, account: StudioAccountRef, refs: string[]): Promise<NumbersById> {
+export function askPlatform(cfg: ServerConfig, f: FetchLike, account: StudioAccountRef, refs: string[], days?: Days): Promise<NumbersById> {
   switch (account.platform) {
     case "meta_ads":
-      return metaCampaignNumbers(f, metaApp(cfg), account, refs);
+      return metaCampaignNumbers(f, metaApp(cfg), account, refs, days);
     case "facebook_page":
       return facebookPostNumbers(f, metaApp(cfg), account, refs.slice(0, MAX_POSTS));
     case "instagram":
@@ -98,9 +107,9 @@ function askPlatform(cfg: ServerConfig, f: FetchLike, account: StudioAccountRef,
     case "x_twitter":
       return xPostNumbers(f, account, refs);
     case "tiktok_ads":
-      return tiktokCampaignNumbers(f, account, refs);
+      return tiktokCampaignNumbers(f, account, refs, days);
     case "google_ads":
-      return googleCampaignNumbers(f, googleAdsCfg(cfg), account, refs);
+      return googleCampaignNumbers(f, googleAdsCfg(cfg), account, refs, days);
     case "microsoft_ads":
       // Search ads have no file, so they are never asked about here.
       return Promise.resolve({});
@@ -120,7 +129,7 @@ interface SourceConn {
 }
 
 /** GA4: visits, actions, purchases and revenue per tag (utm_content). */
-export async function ga4TagResults(f: FetchLike, google: { clientId: string; clientSecret: string }, refreshToken: string, property: string, tags: string[], since: string): Promise<SiteAnswer> {
+export async function ga4TagResults(f: FetchLike, google: { clientId: string; clientSecret: string }, refreshToken: string, property: string, tags: string[], since: string, until = "today"): Promise<SiteAnswer> {
   if (!/^\d{1,20}$/.test(property)) throw new Error("ga4: property id must be numeric");
   const token = await refreshAccessToken({ ...google, fetch: f }, refreshToken);
   const { json } = await postJson(
@@ -128,7 +137,7 @@ export async function ga4TagResults(f: FetchLike, google: { clientId: string; cl
     `https://analyticsdata.googleapis.com/v1beta/properties/${property}:runReport`,
     { authorization: `Bearer ${token}` },
     {
-      dateRanges: [{ startDate: since, endDate: "today" }],
+      dateRanges: [{ startDate: since, endDate: until }],
       dimensions: [{ name: "sessionManualAdContent" }],
       metrics: ["sessions", "keyEvents", "transactions", "totalRevenue"].map((name) => ({ name })),
       dimensionFilter: { filter: { fieldName: "sessionManualAdContent", inListFilter: { values: tags } } },
@@ -209,7 +218,7 @@ export async function loadSiteResults(
   cfg: ServerConfig,
   companyId: string,
   tracked: { key: string; tags: string[]; since: string }[],
-  opts: { fetch?: FetchLike; cache?: ResultsCache; failed: (who: string, err: unknown) => void },
+  opts: { fetch?: FetchLike; cache?: ResultsCache; failed: (who: string, err: unknown) => void; days?: Days; stages?: FunnelStage[]; timezone?: string; factory?: ClientFactory },
 ): Promise<SiteResults> {
   const f = opts.fetch ?? quickFetch;
   const cache = opts.cache ?? nextCache;
@@ -227,22 +236,24 @@ export async function loadSiteResults(
     )
   ).rows;
   const keys = tracked.map((p) => p.key);
+  const how = opts.days || opts.stages ? [JSON.stringify([opts.days ?? null, opts.stages ?? null])] : [];
   const ga4 = conns.find((c) => c.provider_id === "ga4");
   const app = conns.find((c) => c.provider_id === "app_database");
   const [fromGa4, fromApp] = await Promise.all([
     ga4 && cfg.google.clientId && cfg.google.clientSecret
-      ? cache([companyId, ga4.id, ...keys], () =>
+      ? cache([companyId, ga4.id, ...keys, ...how], () =>
           ga4TagResults(
             f,
             { clientId: cfg.google.clientId!, clientSecret: cfg.google.clientSecret! },
             decryptSecret(ga4.ciphertext, key, ga4.id),
             ga4.external_account_id ?? "",
             tracked.flatMap((p) => p.tags),
-            tracked.reduce((a, p) => (p.since < a ? p.since : a), tracked[0]!.since),
+            opts.days?.from ?? tracked.reduce((a, p) => (p.since < a ? p.since : a), tracked[0]!.since),
+            opts.days?.to,
           ),
         ).catch((err) => (failed("Google Analytics", err), null))
       : null,
-    app ? cache([companyId, app.id, ...keys], () => loadTaggedResults(decodeSecret(decryptSecret(app.ciphertext, key, app.id)), keys)).catch((err) => (failed("Supabase", err), null)) : null,
+    app ? cache([companyId, app.id, ...keys, ...how], () => loadTaggedResults(decodeSecret(decryptSecret(app.ciphertext, key, app.id)), keys, opts.factory, { days: opts.days, stages: opts.stages, timezone: opts.timezone })).catch((err) => (failed("Supabase", err), null)) : null,
   ]);
   site.visits = fromGa4;
   // The app's own payments are the real money: when that database is connected but silent, we say

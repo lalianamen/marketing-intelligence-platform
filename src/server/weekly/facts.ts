@@ -6,8 +6,11 @@ import { type AdLine, chooseAction, lastWeek, type Pair, type WeekAction, type W
 import { loadBoardData } from "../analytics/engine";
 import { AccessDeniedError, getCompanyAccess, getCompanyTabs } from "../auth/authz";
 import { PROVIDER_LABEL } from "../companyStatus";
+import type { ServerConfig } from "../config";
+import { redact } from "../crypto";
 import type { Queryable } from "../db";
 import { loadJourney, type PaymentsCache } from "../journey";
+import { loadAdAdvice } from "../studio/adPath";
 import type { Warehouse, WarehouseProvider } from "../warehouse/types";
 
 // The numbers of the last full week, taken from the same places as the dashboard ("Spent on ads →
@@ -27,7 +30,7 @@ export async function loadWeek(
   getWarehouse: (p: WarehouseProvider) => Promise<Warehouse>,
   userId: string,
   companyId: string,
-  opts: { now: Date; encryptionKey?: string | null; cache?: PaymentsCache },
+  opts: { now: Date; cfg: ServerConfig; cache?: PaymentsCache },
 ): Promise<WeekResults> {
   const [access, tabs] = await Promise.all([getCompanyAccess(db, userId, companyId), getCompanyTabs(db, userId, companyId)]);
   if (!access || !tabs.includes("dashboard")) throw new AccessDeniedError();
@@ -37,9 +40,9 @@ export async function loadWeek(
 
   const keys = Object.keys(METRICS) as MetricKey[];
   const blocks = keys.map((k): Block => ({ id: k, type: "metric", title: k, series: [{ expr: METRICS[k] }], chart: "number", grain: "day", compare: true, width: "quarter" }));
-  const [board, journey, broken] = await Promise.all([
+  const [board, journey, broken, advice] = await Promise.all([
     loadBoardData(db, getWarehouse, userId, companyId, range, blocks),
-    loadJourney(db, getWarehouse, userId, companyId, range, { encryptionKey: opts.encryptionKey, cache: opts.cache }),
+    loadJourney(db, getWarehouse, userId, companyId, range, { encryptionKey: opts.cfg.tokenEncryptionKey, cache: opts.cache }),
     db.query<{ id: string; provider_id: string }>(
       `select c.id, c.provider_id from public.company_connections c left join public.connection_checks k on k.connection_id = c.id
         where c.company_id = $1 and c.mode = 'live' and c.activated_at is not null
@@ -47,6 +50,13 @@ export async function loadWeek(
         order by c.created_at`,
       [companyId],
     ),
+    // The same advice as on the ads' own page. Silent ad platforms never hold back the week's numbers.
+    access === "manage" && tabs.includes("studio")
+      ? loadAdAdvice(db, opts.cfg, companyId).then((a) => a.advice[0] ?? null).catch((err) => {
+          console.error(JSON.stringify({ level: "warn", msg: "weekly.advice_failed", error: redact(String((err as Error)?.message ?? err)) }));
+          return null;
+        })
+      : null,
   ]);
 
   const series = (k: MetricKey) => board.blocks.find((b) => b.block.id === k)?.series[0];
@@ -77,6 +87,6 @@ export async function loadWeek(
     paymentsFailed: journey.payments?.status === "failed",
     sample: keys.some((k) => series(k)?.notes.includes("Sample data.")),
   };
-  const action = chooseAction(facts);
+  const action = chooseAction(facts, advice);
   return { facts, action: access === "manage" && tabs.includes(action.tab) ? action : null };
 }

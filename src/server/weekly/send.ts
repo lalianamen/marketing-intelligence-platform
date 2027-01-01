@@ -60,7 +60,7 @@ ${gone ? `<p>${escapeHtml(gone)}</p>` : ""}<p><a href="${escapeHtml(link)}">${es
 async function deliver(db: Queryable, deps: WeeklyDeps, s: Sub): Promise<SendResult> {
   const { cfg } = deps;
   const locale: Locale = isLocale(s.lang) ? s.lang : "en";
-  const w = await loadWeek(db, deps.getWarehouse, s.user_id, s.company_id, { now: deps.now?.() ?? new Date(), encryptionKey: cfg.tokenEncryptionKey, cache: deps.cache });
+  const w = await loadWeek(db, deps.getWarehouse, s.user_id, s.company_id, { now: deps.now?.() ?? new Date(), cfg, cache: deps.cache });
   let pushed = false;
   let phoneGone = false;
   if (s.by_push && cfg.tokenEncryptionKey) {
