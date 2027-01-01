@@ -191,6 +191,10 @@ export interface SitePage {
   headings: string[];
   text: string;
   phone: string | null;
+  /** US states named anywhere on the page, also below the beginning kept in `text`. */
+  states?: string[];
+  /** Other pages of the same site the page links to. */
+  links?: { url: string; text: string }[];
 }
 
 export interface DraftFacts {

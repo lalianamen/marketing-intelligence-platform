@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { createSearchAdAction, draftSearchAdAction, ownClickPriceAction, type WhereForm } from "@/app/app/search-ads/actions";
+import { changeSearchAdAction, checkSearchAdAction, createSearchAdAction, draftSearchAdAction, ownClickPriceAction, type WhereForm } from "@/app/app/search-ads/actions";
 import { useAboutBing, useT } from "@/components/I18nProvider";
 import { Rich } from "@/components/Rich";
 import { Card, Notice } from "@/components/ui";
@@ -12,6 +12,10 @@ import { LIMITS, SEARCH_GOALS, SEARCH_LANGUAGES, ownPhrases, searchOutcome, type
 import { WEEKDAYS } from "@/lib/studio/targeting";
 import { DEFAULT_FINE, readFine } from "@/lib/studio/searchFine";
 import type { OwnPrice, TradeId } from "@/lib/studio/clickPrice";
+import { dropKeywords, type Fix } from "@/lib/studio/adCheck";
+import type { FilledForm } from "@/lib/studio/searchForm";
+import type { AdCheck } from "@/server/studio/adCheck";
+import { AdFindings } from "./AdFindings";
 import { PlacesFound } from "./PlacesFound";
 import { ClickPrice } from "./ClickPrice";
 import { MoneyInput } from "./MoneyInput";
@@ -20,7 +24,8 @@ import { SearchFineFields, SearchName, type FineForm } from "./SearchFineFields"
 
 // The same form for Google and Bing (then inside <AboutBing>).
 // Two steps on one page: what, where and how much → the assistant's words and texts, all editable →
-// "Create, switched off". The server reads and checks everything again.
+// "Create, switched off". An ad that exists opens the same form filled in: to change it or to copy it.
+// Before anything is saved the words, places and page are checked against each other. The server reads and checks everything again.
 
 const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
 const primary = "inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-5 py-2 text-[15px] font-semibold text-white hover:bg-brand-700 disabled:opacity-50";
@@ -31,6 +36,8 @@ const MARK = { info: "•", good: "✓", warn: "!" } as const;
 /** One group while it is edited: every list is a text box, one item per line. */
 interface GroupText {
   id: number;
+  /** The group in Google, when an ad is changed. */
+  ref?: string | null;
   name: string;
   about: string;
   keywords: string;
@@ -75,6 +82,7 @@ export function SearchAdBuilder({
   ai,
   today,
   start,
+  filled,
 }: {
   accounts: { id: string; name: string; externalId: string; currency: string | null }[];
   company: string;
@@ -82,27 +90,31 @@ export function SearchAdBuilder({
   ai: { id: string; label: string }[];
   today: string;
   start: { goal: SearchGoal; trade: TradeId; area: string; places: string; radius: string };
+  /** An ad that exists. edit: saved into the same ad; copy: a new one. */
+  filled?: { mode: "edit" | "copy"; campaign: string; stamp: string; form: FilledForm };
 }) {
   const t = useT();
   const bing = useAboutBing();
+  const was = filled?.form;
+  const editing = filled?.mode === "edit";
   const [account, setAccount] = useState(accounts[0]!.id);
-  const [link, setLink] = useState(website);
+  const [link, setLink] = useState(was?.link ?? website);
   const [what, setWhat] = useState("");
   const [own, setOwnText] = useState("");
   const [left, setLeft] = useState<string[]>([]);
-  const [goal, setGoal] = useState<SearchGoal>(start.goal);
-  const [phone, setPhone] = useState("");
+  const [goal, setGoal] = useState<SearchGoal>(was?.goal ?? start.goal);
+  const [phone, setPhone] = useState(was?.phone ?? "");
   const [language, setLanguage] = useState<SearchLanguage>("en");
   const [provider, setProvider] = useState(ai[0]?.id ?? "");
-  const [where, setWhere] = useState<WhereForm>({ area: start.area, places: start.places, radius: start.radius, hours: false, days: [1, 2, 3, 4, 5], fromHour: 8, toHour: 18 });
-  const [budget, setBudget] = useState("");
-  const [maxClick, setMaxClick] = useState("");
-  const [end, setEnd] = useState("");
-  const [groups, setGroups] = useState<GroupText[] | null>(null);
-  const [match, setMatch] = useState<MatchType>("PHRASE");
-  const [negatives, setNegatives] = useState("");
-  const [callouts, setCallouts] = useState("");
-  const [fine, setFine] = useState<FineForm>({ ...DEFAULT_FINE, exclude: "", resultPrice: "" });
+  const [where, setWhere] = useState<WhereForm>(was?.where ?? { area: start.area, places: start.places, radius: start.radius, hours: false, days: [1, 2, 3, 4, 5], fromHour: 8, toHour: 18 });
+  const [budget, setBudget] = useState(was?.budget ?? "");
+  const [maxClick, setMaxClick] = useState(was?.maxClick ?? "");
+  const [end, setEnd] = useState(was?.end ?? "");
+  const [groups, setGroups] = useState<GroupText[] | null>(was ? was.groups.map((g, id) => ({ ...g, id, about: "" })) : null);
+  const [match, setMatch] = useState<MatchType>(was?.match ?? "PHRASE");
+  const [negatives, setNegatives] = useState(was?.negatives ?? "");
+  const [callouts, setCallouts] = useState(was?.callouts ?? "");
+  const [fine, setFine] = useState<FineForm>(was ? { ...was.fine, exclude: was.fine.exclude.join("\n"), resultPrice: was.fine.resultPrice ? String(was.fine.resultPrice) : "" } : { ...DEFAULT_FINE, exclude: "", resultPrice: "" });
   const [trade, setTrade] = useState<TradeId>(start.trade);
   const [tradePicked, setTradePicked] = useState(false);
   const [ownPrice, setOwnPrice] = useState<{ account: string; price: OwnPrice | null } | null>(null);
@@ -110,6 +122,8 @@ export function SearchAdBuilder({
   const [problem, setProblem] = useState<(Problem & { at: "draft" | "create" }) | null>(null);
   const [drafting, startDraft] = useTransition();
   const [creating, startCreate] = useTransition();
+  const [check, setCheck] = useState<{ result: AdCheck; fixed: number[] } | null>(null);
+  const [checking, startCheck] = useTransition();
 
   useEffect(() => {
     // The price calculator stands on Google's prices.
@@ -139,6 +153,7 @@ export function SearchAdBuilder({
       try {
         const r = await draftSearchAdAction({ link, what, own, goal, language, provider, where });
         if (!r.ok) return broken("draft", r.problem);
+        setCheck(null);
         setGroups(r.draft.groups.map((g, id) => ({ id, name: g.name, about: g.about, keywords: g.keywords.join("\n"), headlines: g.headlines.join("\n"), descriptions: g.descriptions.join("\n") })));
         setNegatives(r.draft.negatives.join("\n"));
         setCallouts(r.draft.callouts.join("\n"));
@@ -151,19 +166,54 @@ export function SearchAdBuilder({
       }
     });
 
-  const create = () =>
-    startCreate(async () => {
-      setProblem(null);
-      // On success the action opens this page again with the new ad on top.
-      const r = await createSearchAdAction({ account, link, goal, phone, budget, end, where, plan: { groups, match, negatives, callouts, maxClick, fine } });
-      if (r && !r.ok) broken("create", r.problem);
-    });
+  const request = () => ({ account, link, goal, phone, budget, end, where, plan: { groups, match, negatives, callouts, maxClick, fine } });
+  /** What the check looks at: while it is as it was in the ad, saving a new budget needs no check. */
+  const meaning = (x: { link: string; where: WhereForm; groups: GroupText[] | FilledForm["groups"] | null }) => JSON.stringify([x.link, x.where.area, x.where.places, x.groups?.map((g) => [g.keywords, g.headlines, g.descriptions])]);
+  const unchanged = editing && was ? meaning(was) === meaning({ link, where, groups }) : false;
+
+  const save = async () => {
+    // On success the action opens the page with the ads.
+    const r = editing ? await changeSearchAdAction({ ...request(), campaign: filled!.campaign, stamp: filled!.stamp }) : await createSearchAdAction(request());
+    if (r && !r.ok) broken("create", r.problem);
+  };
+  /** The check; true: nothing to say, the ad can be saved at once. */
+  const look = async (): Promise<boolean> => {
+    setCheck(null);
+    try {
+      const r = await checkSearchAdAction({ ...request(), provider });
+      if (!r.ok) {
+        broken("create", r.problem);
+        return false;
+      }
+      setCheck({ result: r.check, fixed: [] });
+      return r.check.findings.length === 0 && r.check.ai !== "failed";
+    } catch {
+      broken("create");
+      return false;
+    }
+  };
+  const onlyCheck = () => startCheck(async () => { setProblem(null); await look(); });
+  const create = () => {
+    setProblem(null);
+    if (check || unchanged) startCreate(save);
+    else startCheck(async () => { if (await look()) startCreate(save); });
+  };
+  const repair = (fix: Fix, finding: number) => {
+    if (fix.kind === "drop_keywords") setGroups((g) => g && dropKeywords(g, fix.items));
+    // A second repair works on what the first one left: places already removed do not come back.
+    if (fix.kind === "places") {
+      const now = where.area === "custom" ? fix.items.filter((p) => rows(where.places).includes(p)) : [];
+      set({ area: "custom", places: (now.length ? now : fix.items).join("\n") });
+    }
+    if (fix.kind === "link") setLink(fix.url);
+    setCheck((c) => c && { ...c, fixed: [...c.fixed, finding] });
+  };
 
   const error = (at: "draft" | "create") => problem?.at === at && <Notice tone="red">{t(problem.text, problem.vars)}</Notice>;
 
   return (
     <div className="space-y-5" data-testid="search-builder">
-      <Card title={t("1. What, where and how much")}>
+      <Card title={t(editing ? "1. Where and how much" : "1. What, where and how much")}>
         <div className="space-y-5">
           <PaymentCheck account={acc.id} platform={bing ? "microsoft_ads" : "google_ads"} externalId={acc.externalId} name={acc.name} />
           {accounts.length > 1 && (
@@ -179,7 +229,7 @@ export function SearchAdBuilder({
               <SearchName help="site" htmlFor="s-link">{t("Page the ad opens")}</SearchName>
               <input id="s-link" value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" maxLength={400} placeholder="your-site.com" className={input} />
             </div>
-            <div>
+            {!editing && <div>
               <SearchName help="what" htmlFor="s-what" note={ai.length ? t("(optional)") : undefined}>{t("What to advertise")}</SearchName>
               <textarea id="s-what" rows={2} value={what} onChange={(e) => setWhat(e.target.value)} maxLength={1000} placeholder={start.goal === "calls" ? "AC repair, heating installation" : "contractor license exam prep"} className={input} />
               {ai.length > 0 && <span className="mt-1 block text-xs text-gray-500">{t("Empty: the assistant decides from your page.")}</span>}
@@ -188,10 +238,10 @@ export function SearchAdBuilder({
                   {t("This looks like a list of searches. Move it to the field below")}
                 </button>
               )}
-            </div>
+            </div>}
           </div>
 
-          <div data-testid="search-own">
+          {!editing && <div data-testid="search-own">
             <SearchName help="own" htmlFor="s-own" note={t("(optional)")}>{t("Your own searches: what people type in Google")}</SearchName>
             <textarea id="s-own" rows={7} value={own} onChange={(e) => setOwnText(e.target.value)} maxLength={10000} placeholder={start.goal === "calls" ? "ac repair near me\nheating installation cost" : "cslb practice test\ncontractor license exam prep"} className={input} />
             <span className="mt-1 block text-xs text-gray-500">{t("One per line or with commas, in any language. All of them go into the ad.")}</span>
@@ -201,7 +251,7 @@ export function SearchAdBuilder({
               </p>
             )}
             {typed.long.length > 0 && <p className="mt-1 text-sm text-red-700">{t("Too long for Google (up to 10 words and 80 characters), will not be used: {list}", { list: typed.long.join("; ") })}</p>}
-          </div>
+          </div>}
 
           <fieldset>
             <legend className="text-sm font-medium text-gray-800">{t("What should the ad bring?")}</legend>
@@ -290,7 +340,7 @@ export function SearchAdBuilder({
           </fieldset>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            {ai.length > 0 && (
+            {ai.length > 0 && !editing && (
               <div>
                 <SearchName help="language" htmlFor="s-lang">{t("Language of the ad")}</SearchName>
                 <select id="s-lang" value={language} onChange={(e) => setLanguage(e.target.value as SearchLanguage)} className={input}>
@@ -340,20 +390,20 @@ export function SearchAdBuilder({
             </ul>
           </div>
 
-          {ai.length === 0 && (
+          {ai.length === 0 && !editing && (
             <Notice tone="blue">
               <Rich text={t("With an AI connected, the assistant reads your page and writes everything itself: [connect it once](/app/assistant), Gemini lets you begin for free. Without AI you get a simple draft in English from what you typed above.")} />
             </Notice>
           )}
           {error("draft")}
-          <div className="flex flex-wrap items-center gap-3">
+          {!editing && <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={draft} disabled={drafting || creating} aria-busy={drafting} className={primary} data-testid="search-draft">
               {drafting ? t("Reading your page and writing…") : groups ? t("Suggest again") : t("Suggest words and texts")}
             </button>
             <span className="text-sm text-gray-600">
               {groups ? t("This replaces the words and texts below, your changes too.") : ai.length > 0 ? t("Takes up to a minute. Your AI account pays for it, usually a few cents. Nothing goes to Google yet.") : t("Nothing goes to Google yet.")}
             </span>
-          </div>
+          </div>}
         </div>
       </Card>
 
@@ -414,13 +464,20 @@ export function SearchAdBuilder({
                 <LineCheck value={callouts} max={LIMITS.callouts} chars={LIMITS.calloutChars} />
               </div>
             </div>
+            {check && <AdFindings check={check.result} fixed={check.fixed} onFix={repair} />}
             {error("create")}
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" onClick={create} disabled={creating || drafting} aria-busy={creating} className={primary} data-testid="search-create">
-                {creating ? t("Saving…") : t("Create the ad, switched off")}
+              <button type="button" onClick={create} disabled={creating || drafting || checking} aria-busy={creating || checking} className={primary} data-testid="search-create">
+                {creating ? t("Saving…") : checking ? t("Checking words, places and the page…") : editing ? t("Save the changes") : t("Create the ad, switched off")}
               </button>
-              <span className="text-sm text-gray-600">{t("Nothing is spent until you press Switch on. Google takes the money from the card in your ad account.")}</span>
+              {(editing || check) && (
+                <button type="button" onClick={onlyCheck} disabled={creating || drafting || checking} className="min-h-11 rounded-xl px-4 py-2 text-[15px] font-semibold text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50 disabled:opacity-50" data-testid="search-check">
+                  {check ? t("Check again") : t("Only check")}
+                </button>
+              )}
+              <span className="text-sm text-gray-600">{editing ? t("The changes go to Google at once. New texts are checked by Google again.") : t("Nothing is spent until you press Switch on. Google takes the money from the card in your ad account.")}</span>
             </div>
+            {!check && !unchanged && <p className="text-sm text-gray-600">{ai.length > 0 ? t("First the assistant checks that the words, the places and the page fit together: up to a minute, a few cents from your AI account.") : t("First it is checked that the words, the places and the page fit together.")}</p>}
           </div>
         </Card>
       )}

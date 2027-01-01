@@ -1,9 +1,9 @@
 import type { OwnPrice } from "../../lib/studio/clickPrice";
-import type { SearchPlan } from "../../lib/studio/searchAds";
+import type { SearchGroup, SearchPlan } from "../../lib/studio/searchAds";
 import { excludedPeople, fineOf } from "../../lib/studio/searchFine";
 import { AREAS } from "../../lib/studio/platforms";
 import { googleSchedule } from "../../lib/studio/targeting";
-import { adsHeaders, adsIds, adsSearch, checkAdsAccount, googlePlaceIds, googlePlaces, googleStudioError, googleTargetIds, micros, type GoogleAdsCfg, type GoogleDates, type GoogleTargetIds } from "./google";
+import { adsHeaders, adsIds, adsSearch, checkAdsAccount, googlePlaceIds, googlePlaces, googleStudioError, googleTargetIds, micros, type GoogleAdsCfg, type GoogleCircle, type GoogleDates, type GoogleTargetIds } from "./google";
 import { requestJson, StudioError, type FetchLike } from "./http";
 import type { CampaignJob, StepResult } from "./types";
 
@@ -18,7 +18,7 @@ export const WORD_SUFFIX = "utm_term={keyword}";
 /** The person's own utm_term in the address stays as it is. */
 export const countsWords = (link: string | null) => Boolean(link) && !/[?&]utm_term=/i.test(link!);
 
-const SCREENS_OFF = { all: [], mobile: ["DESKTOP"], desktop: ["MOBILE", "TABLET"] } as const;
+export const SCREENS_OFF = { all: [], mobile: ["DESKTOP"], desktop: ["MOBILE", "TABLET"] } as const;
 
 /** The two-letter country and the number as Google wants them. */
 export function callNumber(phone: string): { countryCode: string; phoneNumber: string } {
@@ -26,6 +26,25 @@ export function callNumber(phone: string): { countryCode: string; phoneNumber: s
   if (/^\+1\d{10}$/.test(phone)) return { countryCode: "US", phoneNumber: phone.slice(2) };
   throw new StudioError("invalid", "google ads: the call button works with US phone numbers for now, e.g. +1 213 555 0100");
 }
+
+/** Interests narrow the ad to those people; without them everybody in the place sees it. */
+export const onlyThese = (interests: unknown[]) => ({ targetRestrictions: [{ targetingDimension: "AUDIENCE", bidOnly: interests.length === 0 }] });
+
+export const searchAdTexts = (g: Pick<SearchGroup, "headlines" | "descriptions">) => ({ headlines: g.headlines.map((text) => ({ text })), descriptions: g.descriptions.map((text) => ({ text })) });
+
+/** One new group: who sees it, its words and its ad. */
+export function groupOperations(cid: string, campaign: string, adGroup: string, g: SearchGroup, plan: SearchPlan, link: string): unknown[] {
+  const fine = fineOf(plan);
+  return [
+    { adGroupOperation: { create: { resourceName: adGroup, name: g.name, campaign, status: "ENABLED", type: "SEARCH_STANDARD", ...(fine.interests.length ? { targetingSetting: onlyThese(fine.interests) } : {}) } } },
+    ...excludedPeople(fine).map((who) => ({ adGroupCriterionOperation: { create: { adGroup, negative: true, ...who } } })),
+    ...fine.interests.map((i) => ({ adGroupCriterionOperation: { create: { adGroup, status: "ENABLED", userInterest: { userInterestCategory: `customers/${cid}/userInterests/${i.id}` } } } })),
+    ...g.keywords.map((text) => ({ adGroupCriterionOperation: { create: { adGroup, status: "ENABLED", keyword: { text, matchType: plan.match } } } })),
+    { adGroupAdOperation: { create: { adGroup, status: "ENABLED", ad: { finalUrls: [link], responsiveSearchAd: searchAdTexts(g) } } } },
+  ];
+}
+
+export const circlePoint = (p: GoogleCircle) => ({ geoPoint: { latitudeInMicroDegrees: Math.round(p.lat * 1_000_000), longitudeInMicroDegrees: Math.round(p.lng * 1_000_000) }, radius: p.miles, radiusUnits: "MILES" });
 
 export function searchOperations(job: CampaignJob, plan: SearchPlan, ids: GoogleTargetIds & { exclude?: string[] }, dates: GoogleDates): unknown[] {
   const { cid } = adsIds(job.account.external_id);
@@ -36,7 +55,6 @@ export function searchOperations(job: CampaignJob, plan: SearchPlan, ids: Google
   const budget = rn("campaignBudgets", 1);
   const campaign = rn("campaigns", 2);
   const fine = fineOf(plan);
-  const people = excludedPeople(fine);
   const short = c.id.slice(0, 8);
   const circles = ids.circles ?? [];
   const places = ids.places.length ? ids.places : circles.length === 0 && c.targeting.area !== "custom" ? [`geoTargetConstants/${AREAS[c.targeting.area].google}`] : [];
@@ -73,7 +91,7 @@ export function searchOperations(job: CampaignJob, plan: SearchPlan, ids: Google
     },
     ...places.map((g) => onCampaign({ location: { geoTargetConstant: g } })),
     ...circles.map((p) =>
-      onCampaign({ proximity: { geoPoint: { latitudeInMicroDegrees: Math.round(p.lat * 1_000_000), longitudeInMicroDegrees: Math.round(p.lng * 1_000_000) }, radius: p.miles, radiusUnits: "MILES" } }),
+      onCampaign({ proximity: circlePoint(p) }),
     ),
     ...(ids.exclude ?? []).filter((g) => !places.includes(g)).map((g) => onCampaign({ negative: true, location: { geoTargetConstant: g } })),
     // A bid of 0 switches a kind of device off.
@@ -82,24 +100,7 @@ export function searchOperations(job: CampaignJob, plan: SearchPlan, ids: Google
     ...plan.negatives.map((text) => onCampaign({ negative: true, keyword: { text, matchType: "PHRASE" } })),
     ...(c.phone ? asset("CALL", { callAsset: callNumber(c.phone) }) : []),
     ...plan.callouts.flatMap((calloutText) => asset("CALLOUT", { calloutAsset: { calloutText } })),
-    ...plan.groups.flatMap((g) => {
-      const adGroup = rn("adGroups", ++last);
-      return [
-        { adGroupOperation: { create: { resourceName: adGroup, name: g.name, campaign, status: "ENABLED", type: "SEARCH_STANDARD", ...(fine.interests.length ? { targetingSetting: { targetRestrictions: [{ targetingDimension: "AUDIENCE", bidOnly: false }] } } : {}) } } },
-        ...people.map((who) => ({ adGroupCriterionOperation: { create: { adGroup, negative: true, ...who } } })),
-        ...fine.interests.map((i) => ({ adGroupCriterionOperation: { create: { adGroup, status: "ENABLED", userInterest: { userInterestCategory: `customers/${cid}/userInterests/${i.id}` } } } })),
-        ...g.keywords.map((text) => ({ adGroupCriterionOperation: { create: { adGroup, status: "ENABLED", keyword: { text, matchType: plan.match } } } })),
-        {
-          adGroupAdOperation: {
-            create: {
-              adGroup,
-              status: "ENABLED",
-              ad: { finalUrls: [c.linkUrl], responsiveSearchAd: { headlines: g.headlines.map((text) => ({ text })), descriptions: g.descriptions.map((text) => ({ text })) } },
-            },
-          },
-        },
-      ];
-    }),
+    ...plan.groups.flatMap((g) => groupOperations(cid, campaign, rn("adGroups", ++last), g, plan, c.linkUrl!)),
   ];
 }
 

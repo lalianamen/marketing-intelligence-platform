@@ -1,6 +1,7 @@
 import { gunzipSync } from "node:zlib";
 import Papa from "papaparse";
-import { usCityPoint, usStateName } from "../geo/places";
+import { usStateName } from "../../lib/studio/usStates";
+import { usCityPoint } from "../geo/places";
 import type { PlacesCheck } from "./googleSearch";
 import { StudioError, type FetchLike } from "./http";
 import { msCall, type MicrosoftAdsCfg } from "./microsoftApi";

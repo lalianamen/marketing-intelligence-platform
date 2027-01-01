@@ -1,6 +1,7 @@
 import "server-only";
 import data from "./places.json";
 import iso3 from "./iso3.json";
+import { usStateName } from "../../lib/studio/usStates";
 
 // Map coordinates for the place names analytics sources report (GA4: "United States" /
 // "California" / "Los Angeles"; Meta: "US"). Built by scripts/build-places.mjs from GeoNames
@@ -91,17 +92,6 @@ export function placeOf(country: string, region = "", city = ""): Placed | null 
 export function countryName(code: string): string {
   return P.countries[code.toUpperCase()]?.[0] ?? code;
 }
-
-const US_STATES: Record<string, string> = {
-  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia",
-  HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan",
-  MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina",
-  ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah",
-  VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
-};
-
-/** "CA" or "california" → "California"; null when it is not a US state. */
-export const usStateName = (s: string): string | null => US_STATES[s.trim().toUpperCase()] ?? Object.values(US_STATES).find((n) => n.toLowerCase() === s.trim().toLowerCase()) ?? null;
 
 /** The centre of a US city typed as "Glendale, CA" or "Glendale, California"; null for anything else. */
 export function usCityPoint(typed: string): { lat: number; lng: number } | null {
