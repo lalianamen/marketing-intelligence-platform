@@ -1,8 +1,8 @@
-import { getCompanyContext } from "@/server/appContext";
+import { getAppContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { companyAllowsConnectors, getAiSettings, listConnectors } from "@/server/assistant/settings";
 import { MAX_CONNECTORS, MAX_INSTRUCTIONS_CHARS } from "@/lib/assistant/settings";
-import { Badge, Button, Card, Field, LinkButton, Notice } from "@/components/ui";
+import { Badge, Button, Card, Field, Notice } from "@/components/ui";
 import { addConnectorAction, deleteConnectorAction, saveAiSettingsAction, setCompanyConnectorsAction, toggleConnectorAction } from "./actions";
 import { getT } from "@/server/i18n";
 import { PageHelp } from "@/components/ServiceInfo";
@@ -13,15 +13,17 @@ export const dynamic = "force-dynamic";
 export default async function AiSettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; added?: string; removed?: string; c_name?: string; c_url?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getCompanyContext("assistant");
+  const ctx = await getAppContext();
   const db = getPool();
-  const [settings, connectors, allowed] = await Promise.all([getAiSettings(db, ctx.userId), listConnectors(db, ctx.userId), companyAllowsConnectors(db, ctx.company.id)]);
-  const canManage = ctx.access === "manage";
+  // Personal settings; the company, if one is open, only decides about connectors.
+  const company = ctx.company;
+  const [settings, connectors, allowed] = await Promise.all([getAiSettings(db, ctx.userId), listConnectors(db, ctx.userId), company ? companyAllowsConnectors(db, company.id) : false]);
+  const canManage = company !== null && ctx.access === "manage";
 
   return (
     <div className="max-w-3xl space-y-6">
       <div>
-        <a href="/app/assistant" className="text-sm text-brand-700 hover:underline">{t("← Back to Assistant")}</a>
+        <a href="/app/ai" className="text-sm text-brand-700 hover:underline">{t("← Your AI")}</a>
         <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("AI settings")}</h1>
         <p className="text-sm text-gray-600">
           {t("Your own settings, kept on this platform and used with whichever AI you connect. Nothing is uploaded to your AI account. Other people in your company have their own.")}
@@ -61,21 +63,17 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
         <Button>{t("Save settings")}</Button>
       </form>
 
-      <Card title={t("My skills")} actions={<LinkButton href="/app/assistant/skills" variant="secondary">{t("Open skills")}</LinkButton>}>
-        <p className="text-sm text-gray-700">{t("Know-how for particular tasks: write your own, or bring them from a repository.")}</p>
-      </Card>
-
       <div id="connectors" className="scroll-mt-20" />
       <Card title={t("My connectors")}>
         <div className="space-y-4 text-sm">
           <p className="text-gray-700">
             {t("Connect your own tools to the AI: a CRM, Google Drive, a calendar, anything that offers a remote MCP server. Paste its address and, if it needs one, its access token.")}
           </p>
-          {allowed ? (
-            <Notice tone="green">{t("{name} allows people's own connectors. The AI can send this company's numbers to a connector when you ask it to.", { name: ctx.company.name })}</Notice>
+          {!company ? null : allowed ? (
+            <Notice tone="green">{t("{name} allows people's own connectors. The AI can send this company's numbers to a connector when you ask it to.", { name: company.name })}</Notice>
           ) : (
             <Notice tone="amber">
-              {t("{name} does not allow people's own connectors yet, so the AI will not use them here.", { name: ctx.company.name })}
+              {t("{name} does not allow people's own connectors yet, so the AI will not use them here.", { name: company.name })}
               {canManage ? ` ${t("You can allow them below.")}` : ` ${t("Ask someone who manages the company to allow them.")}`}
             </Notice>
           )}
@@ -114,10 +112,10 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
         </div>
       </Card>
 
-      {canManage && (
-        <Card title={t("Company rule: {name}", { name: ctx.company.name })}>
+      {company && canManage && (
+        <Card title={t("Company rule: {name}", { name: company.name })}>
           <form action={setCompanyConnectorsAction} className="space-y-3 text-sm" data-testid="company-connectors-form">
-            <input type="hidden" name="company_id" value={ctx.company.id} />
+            <input type="hidden" name="company_id" value={company.id} />
             <input type="hidden" name="allowed" value={allowed ? "0" : "1"} />
             <p className="text-gray-700">
               {allowed

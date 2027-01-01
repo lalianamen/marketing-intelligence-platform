@@ -11,7 +11,7 @@ import { tk } from "@/lib/i18n";
 
 // The person's own skills. Anyone who can sign in manages only their own.
 
-const PAGE = "/app/assistant/skills";
+const PAGE = "/app/ai/skills";
 const back = (q: Record<string, string> = {}) => (Object.keys(q).length ? `${PAGE}?${new URLSearchParams(q).toString()}` : PAGE);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

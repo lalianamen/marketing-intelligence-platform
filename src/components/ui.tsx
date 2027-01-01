@@ -41,6 +41,7 @@ export function Button({
   name,
   value,
   disabled,
+  onClick,
 }: {
   children: ReactNode;
   variant?: "primary" | "secondary" | "danger";
@@ -48,6 +49,8 @@ export function Button({
   name?: string;
   value?: string;
   disabled?: boolean;
+  /** Client components only. */
+  onClick?: () => void;
 }) {
   const styles = {
     primary: "bg-brand-600 text-white hover:bg-brand-700",
@@ -55,7 +58,7 @@ export function Button({
     danger: "bg-white text-red-700 ring-1 ring-red-300 hover:bg-red-50",
   }[variant];
   return (
-    <button type={type} name={name} value={value} disabled={disabled} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-[15px] font-semibold shadow-sm transition disabled:opacity-50 ${styles}`}>
+    <button type={type} name={name} value={value} disabled={disabled} onClick={onClick} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-[15px] font-semibold shadow-sm transition disabled:opacity-50 ${styles}`}>
       {children}
     </button>
   );
