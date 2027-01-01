@@ -11,6 +11,7 @@ import { usCityPoint } from "../geo/places";
 import { askAi, listingAiProviders, seesPictures } from "../listingAi";
 import { normalizeSiteUrl } from "../net/publicUrl";
 import { listStudioAccounts, type StudioAccountRow } from "./accounts";
+import { loadStart } from "../start/start";
 import { findInterests, loadKit } from "./audienceKit";
 import { listCampaigns, listMedia, type CampaignItem, type MediaItem } from "./data";
 import { interestSearch } from "./metaForm";
@@ -30,19 +31,19 @@ export const magicAccounts = (all: StudioAccountRow[]) => all.filter((a) => AD.i
 
 const placesOf = (t: Targeting): string[] => (t.area === "custom" ? t.places.map((p) => p.q) : [{ la_radius: "Los Angeles, CA", los_angeles: "Los Angeles, CA", california: "California", united_states: "United States" }[t.area] ?? AREAS[t.area].label]);
 
-/** What this business already told the platform: earlier ads first, then "Who do you want to reach?", then saved settings. */
-function history(campaigns: CampaignItem[], kit: Awaited<ReturnType<typeof loadKit>>, accounts: StudioAccountRow[]) {
+/** What this business already told the platform: earlier ads first, then "Who do you want to reach?", the launch of the business, and saved settings. */
+function history(campaigns: CampaignItem[], kit: Awaited<ReturnType<typeof loadKit>>, started: Awaited<ReturnType<typeof loadStart>>, accounts: StudioAccountRow[]) {
   const mine = campaigns.filter((c) => c.status !== "failed").slice(0, 10);
   const last = mine[0] ? targetingFromStored(mine[0].area, mine[0].targeting && Object.keys(mine[0].targeting).length ? (mine[0].targeting as Partial<Targeting>) : null) : null;
   const saved = accounts.map((a) => a.defaults?.ad).find(Boolean);
   const usual = saved ? adDefaultsFrom(saved).targeting : null;
   const kitPlaces = kit?.form.places.split("\n").map((s) => s.trim()).filter(Boolean) ?? [];
-  const places = last ? placesOf(last) : kitPlaces.length ? kitPlaces : usual ? placesOf(usual) : [];
+  const places = last ? placesOf(last) : kitPlaces.length ? kitPlaces : started?.facts.places.length ? started.facts.places : usual ? placesOf(usual) : [];
   return {
     places: [...new Set(places)].slice(0, MAGIC.places),
-    radius: last?.radiusMiles ?? (kitPlaces.length ? Number(kit!.form.radius) || null : (usual?.radiusMiles ?? null)),
+    radius: last?.radiusMiles ?? (Number(kitPlaces.length ? kit!.form.radius : started?.facts.radius) || (usual?.radiusMiles ?? null)),
     links: mine.map((c) => c.link_url).filter((l): l is string => Boolean(l)),
-    phone: mine.find((c) => c.phone)?.phone ?? kit?.form.phone ?? "",
+    phone: mine.find((c) => c.phone)?.phone ?? (kit?.form.phone || started?.facts.phone || ""),
   };
 }
 
@@ -87,7 +88,7 @@ export async function prepareMagic(
 ): Promise<{ ok: true; plan: MagicPlan } | { ok: false; error: string }> {
   const no = (error: string) => ({ ok: false as const, error });
   const company = who.company.id;
-  const [media, all, campaigns, kit, ai] = await Promise.all([listMedia(db, company), listStudioAccounts(db, company), listCampaigns(db, company), loadKit(db, company), listingAiProviders(db, who.userId)]);
+  const [media, all, campaigns, kit, started, ai] = await Promise.all([listMedia(db, company), listStudioAccounts(db, company), listCampaigns(db, company), loadKit(db, company), loadStart(db, company), listingAiProviders(db, who.userId)]);
   const file = media.find((m) => m.id === x.media);
   if (!file) return no("A chosen file is no longer in the library.");
   const accounts = magicAccounts(all);
@@ -95,7 +96,7 @@ export async function prepareMagic(
   const provider = (x.jpeg ? ai.find((p) => seesPictures(p.id)) : undefined) ?? ai[0];
   if (!provider) return no("Connect your AI first: it chooses the settings and writes the texts.");
 
-  const past = history(campaigns, kit, accounts);
+  const past = history(campaigns, kit, started, accounts);
   const site = normalizeSiteUrl(who.company.website ?? "");
   const page = site ? await readSitePage(site) : null;
   const links = [...new Set([...(site ? [site] : []), ...past.links, ...(page?.links ?? []).map((l) => l.url)])].slice(0, 25);

@@ -2,7 +2,7 @@ import { getCompanyContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { companyAllowsConnectors, getAiSettings, listConnectors } from "@/server/assistant/settings";
 import { MAX_CONNECTORS, MAX_INSTRUCTIONS_CHARS } from "@/lib/assistant/settings";
-import { Badge, Button, Card, Field, Notice } from "@/components/ui";
+import { Badge, Button, Card, Field, LinkButton, Notice } from "@/components/ui";
 import { addConnectorAction, deleteConnectorAction, saveAiSettingsAction, setCompanyConnectorsAction, toggleConnectorAction } from "./actions";
 import { getT } from "@/server/i18n";
 import { PageHelp } from "@/components/ServiceInfo";
@@ -10,7 +10,7 @@ import { PageHelp } from "@/components/ServiceInfo";
 export const dynamic = "force-dynamic";
 
 // AI settings: kept on the platform, per person, the same whichever AI they connect.
-export default async function AiSettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; added?: string; removed?: string }> }) {
+export default async function AiSettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; added?: string; removed?: string; c_name?: string; c_url?: string }> }) {
   const sp = await searchParams;
   const t = await getT();
   const ctx = await getCompanyContext("assistant");
@@ -61,6 +61,11 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
         <Button>{t("Save settings")}</Button>
       </form>
 
+      <Card title={t("My skills")} actions={<LinkButton href="/app/assistant/skills" variant="secondary">{t("Open skills")}</LinkButton>}>
+        <p className="text-sm text-gray-700">{t("Know-how for particular tasks: write your own, or bring them from a repository.")}</p>
+      </Card>
+
+      <div id="connectors" className="scroll-mt-20" />
       <Card title={t("My connectors")}>
         <div className="space-y-4 text-sm">
           <p className="text-gray-700">
@@ -99,8 +104,8 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
           )}
           {connectors.length < MAX_CONNECTORS && (
             <form action={addConnectorAction} className="space-y-3 border-t border-gray-100 pt-4" autoComplete="off" data-testid="connector-form">
-              <Field label={t("Name")} name="name" required placeholder="my-crm" hint={t("Short name the AI sees: letters, digits, dashes.")} />
-              <Field label={t("Address")} name="url" required placeholder="https://example.com/mcp" />
+              <Field label={t("Name")} name="name" required defaultValue={sp.c_name?.slice(0, 40)} placeholder="my-crm" hint={t("Short name the AI sees: letters, digits, dashes.")} />
+              <Field label={t("Address")} name="url" required defaultValue={sp.c_url?.slice(0, 500)} placeholder="https://example.com/mcp" />
               <Field label={t("Access token")} name="token" type="password" hint={t("Stored encrypted, only for you, never shown again.")} autoComplete="off" />
               <Button variant="secondary">{t("Add connector")}</Button>
             </form>

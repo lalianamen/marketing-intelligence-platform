@@ -14,13 +14,12 @@ import { audienceSize, interestSearch, loadMetaChoices, paymentInfo, type Audien
 import { optionsFromForm, optName, variantIndexes, vName, type AdDefaults } from "@/lib/studio/placeForm";
 import { checkCampaign, checkGoogleVideo, checkPost, insertCampaign, insertPost, PlaceError, uuids, type CampaignPlan, type PlaceContext, type PostPlan } from "@/server/studio/place";
 import { objectInfo, removeObjects, signedUploadUrl } from "@/server/studio/storage";
-import { listStudioAccounts, markAccountExpired, saveAccountDefaults, usableAccount } from "@/server/studio/accounts";
+import { listStudioAccounts, saveAccountDefaults } from "@/server/studio/accounts";
 import { mediaKind, mediaShape } from "@/lib/studio/mediaFilter";
 import { AD_PLATFORMS, PLATFORMS } from "@/lib/studio/platforms";
 import { cleanOptions } from "@/lib/studio/postOptions";
 import { kickStudio } from "@/server/studio/data";
-import { switchCampaign } from "@/server/studio/platformCalls";
-import { loadConfigWithKeys } from "@/server/platformKeys";
+import { switchAd } from "@/server/studio/switchAd";
 import { StudioError } from "@/server/studio/http";
 import { checkYouTubeWait, type YouTubeWaitResult } from "@/server/studio/youtubeWait";
 
@@ -110,7 +109,7 @@ export async function deleteMediaAction(form: FormData): Promise<void> {
 /** Where to come back after an action: the library, one file's Place page, the search ads or "Who do you want to reach?". */
 function backTo(form: FormData): string {
   const b = String(form.get("back") ?? "");
-  if (b === "/app/audience" || b === "/app/search-ads" || b === "/app/search-ads?on=bing") return b;
+  if (b === "/app/audience" || b === "/app/start" || b === "/app/search-ads" || b === "/app/search-ads?on=bing") return b;
   return /^\/app\/studio\/place\?media=[0-9a-f-]{36}$/i.test(b) ? b : "/app/studio";
 }
 const goBack = (back: string, q: Record<string, string>) => redirect(`${back}${back.includes("?") ? "&" : "?"}${new URLSearchParams(q)}`);
@@ -213,32 +212,9 @@ export async function retryTargetAction(form: FormData): Promise<void> {
 
 export async function switchCampaignAction(form: FormData): Promise<void> {
   const ctx = await getManageContext("studio");
-  const db = getPool();
-  const back = backTo(form);
-  const id = String(form.get("campaign") ?? "");
   const on = String(form.get("on") ?? "") === "1";
-  const c = (await db.query<{ id: string; account_id: string; state: Record<string, unknown>; status: string }>(
-    `select id, account_id, state, status from public.studio_campaigns where id = $1 and company_id = $2`,
-    [UUID.test(id) ? id : null, ctx.company.id],
-  )).rows[0];
-  if (!c || !["paused", "active"].includes(c.status)) goBack(back, { error: "This campaign cannot be switched right now." });
-  const cfg = await loadConfigWithKeys(); // the app keys saved on the Platform setup page
-  try {
-    const account = await usableAccount(db, cfg, ctx.company.id, c!.account_id);
-    await switchCampaign(cfg, { account, state: c!.state, on });
-  } catch (err) {
-    const msg = err instanceof StudioError ? err.message : "The platform did not answer. Please try again.";
-    if (err instanceof StudioError && err.kind === "auth") await markAccountExpired(db, c!.account_id, msg);
-    if (!(err instanceof StudioError)) console.error(JSON.stringify({ level: "error", msg: "studio.switch_failed", error: redact(String((err as Error).message)) }));
-    goBack(back, { error: msg });
-  }
-  await db.query(`update public.studio_campaigns set status = $3, error = null, updated_at = now() where id = $1 and company_id = $2`, [c!.id, ctx.company.id, on ? "active" : "paused"]);
-  await db.query(
-    `insert into public.audit_logs (workspace_id, company_id, actor_user_id, action, target_type, target_id, metadata)
-     values ($1, $2, $3, $4, 'studio_campaign', $5, '{}')`,
-    [ctx.company.workspace_id, ctx.company.id, ctx.userId, on ? "studio.campaign_on" : "studio.campaign_off", c!.id],
-  );
-  goBack(back, { switched: on ? "on" : "off" });
+  const r = await switchAd(getPool(), ctx, String(form.get("campaign") ?? ""), on);
+  goBack(backTo(form), r.ok ? { switched: on ? "on" : "off" } : { error: r.error });
 }
 
 export async function retryCampaignAction(form: FormData): Promise<void> {

@@ -6,11 +6,12 @@ import type { ServerConfig } from "./config";
 import { redact } from "./crypto";
 import type { Queryable } from "./db";
 import { listLeads, type Lead } from "./leads";
+import { openStarts } from "./start/start";
 import { paymentInfo } from "./studio/metaForm";
 import type { WarehouseProvider, Warehouse } from "./warehouse/types";
 import { brokenSources, loadWeek } from "./weekly/facts";
 import { hasPaymentCheck, type PaymentInfo } from "../lib/studio/payment";
-import { connectTask, failedAdTask, leadTasks, paymentTask, setupTask, sourceTask, type TodayTask, weekTask } from "../lib/today";
+import { connectTask, failedAdTask, leadTasks, paymentTask, setupTask, sourceTask, startTask, type TodayTask, weekTask } from "../lib/today";
 import type { WeekFacts } from "../lib/weekly";
 import type { TabKey } from "../lib/tabs";
 
@@ -27,7 +28,7 @@ interface Company {
 
 export async function quickTasks(db: Queryable, company: Company, tabs: TabKey[]): Promise<TodayTask[]> {
   const sees = (tab: TabKey) => tabs.includes(tab);
-  const [leads, broken, sources, failed] = await Promise.all([
+  const [leads, broken, sources, failed, starts] = await Promise.all([
     sees("leads") ? listLeads(db, company.id, "new") : ([] as Lead[]),
     sees("connections") ? brokenSources(db, company.id) : [],
     sees("connections")
@@ -40,10 +41,13 @@ export async function quickTasks(db: Queryable, company: Company, tabs: TabKey[]
           [company.id],
         ).then((r) => r.rows)
       : [],
+    sees("studio") ? openStarts(db, [company.id]) : null,
   ]);
+  const start = starts?.get(company.id);
   const out = [
     ...leadTasks(leads, new Date()),
     ...broken.slice(0, MAX_PER_KIND).map(sourceTask),
+    ...(start ? [startTask(start)] : []),
     ...failed.map(failedAdTask),
     ...(sources ?? []).filter((c) => c.mode !== "manual" && !c.activated_at).slice(0, MAX_PER_KIND).map((c) => setupTask({ id: c.id, name: PROVIDER_LABEL[c.provider_id] ?? c.provider_id })),
   ];

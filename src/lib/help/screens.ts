@@ -42,10 +42,11 @@ export const SCREENS = {
     cost: tk("The list, the request page and the e-mails are free. Ads are paid to Facebook or Google, CallRail is a separate paid service, and you can do without it."),
   },
   assistant: {
-    what: tk("A chat where AI reads your numbers and answers in plain words, for example “which ads bring the cheapest customers?”."),
+    what: tk("A chat where AI reads your numbers, answers in plain words and prepares ads. For example: “which ads bring the cheapest customers?” or “I want more calls from Glendale, $20 a day”."),
     how: [
       tk("Connect any AI below with a key from its site. One is enough to start; Gemini and OpenRouter let you begin for free."),
       tk("Ask a question as you would ask a person."),
+      tk("For an ad, say what you offer, where and the budget. Check the card that appears and press “Create”, then “Switch on”. Until then nothing is spent."),
     ],
     cost: tk("The platform charges nothing. You pay the AI company for each question, usually from under a cent to about 20 cents."),
   },
@@ -53,6 +54,15 @@ export const SCREENS = {
     what: tk("Extra abilities and rules for your AI: search the internet, make charts, remember how you like answers."),
     how: [tk("Tick what you need. Everything can be switched off later."), tk("Write your goals once in “My instructions” and the AI keeps them in mind.")],
     cost: tk("Internet search with Claude: $10 for 1,000 searches, about 1 cent each. The rest costs only the usual price of a question."),
+  },
+  ai_skills: {
+    what: tk("Know-how for your assistant: how to answer reviews, how to write an estimate, how to check an ad. The assistant picks the right skill by itself."),
+    how: [
+      tk("Add a ready set with one button, paste a link to a repository, or write your own in plain words."),
+      tk("Tick the skills you need."),
+      tk("Ask the assistant as usual. The answer shows which skill it used."),
+    ],
+    cost: tk("Skills are free. Each one that is on makes a question slightly longer, so keep on only what you use."),
   },
   studio: {
     what: tk("A place for your photos and videos. From here you post them to social networks and turn them into ads."),
@@ -123,6 +133,15 @@ export const SCREENS = {
     what: tk("The company's name and type, handing it over to another owner, and clearing or deleting its data."),
     how: [tk("The business type only changes what the platform suggests first: your data stays."), tk("Clearing and deleting cannot be undone, so the platform asks you to confirm.")],
     cost: FREE,
+  },
+  start: {
+    what: tk("The shortest way from your website to your first ad in Google: the platform reads the site, writes the ad and leads you through the rest."),
+    how: [
+      tk("Type the address of the site and check what the platform understood: services, cities, phone."),
+      tk("Connect your Google Ads and say how much you can spend a day. The ad is made switched off."),
+      tk("Look at it once more and press Switch on. You can stop at any step and come back later."),
+    ],
+    cost: tk("The platform charges nothing. Google takes money for clicks, and only after you switch the ad on."),
   },
   company_new: {
     what: tk("A company is one business. Each has its own numbers, connectors and people with access."),

@@ -123,7 +123,7 @@ export async function lastChecks(ctx: Who, account: StudioAccountRow, x: { plan:
   if (x.plan.maxClick && x.plan.maxClick > budget) return no("The price limit is higher than the budget for one day. Raise the budget or lower the limit.");
   const typed = x.targeting.area === "custom" ? x.targeting.places.map((p) => p.q) : [];
   const unknown = await unknownPlaces(getPool(), ctx.company.id, account.id, typed, fineOf(x.plan).exclude);
-  if (unknown.length) return { ok: false, problem: { text: "Google does not know these places: {list}. Correct or remove them.", vars: { list: unknown.join("; ") } } };
+  if (unknown.length) return { ok: false, problem: { text: "Google does not know these places: {list}. Correct or remove them.", vars: { list: unknown.join("; ") }, unknown } };
   return { ok: true, budget };
 }
 

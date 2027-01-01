@@ -16,7 +16,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!data) return NextResponse.redirect(new URL("/app/companies?error=" + encodeURIComponent("Not found, or you do not have access."), base));
   // ?to=connections: straight to "what to connect" for this kind of business (after adding a company).
   // ?to=weekly: from the weekly notification or e-mail.
-  const to = { connections: "/app/connections", weekly: "/app/weekly" }[req.nextUrl.searchParams.get("to") ?? ""] ?? "/app";
+  const to = { connections: "/app/connections", weekly: "/app/weekly", start: "/app/start" }[req.nextUrl.searchParams.get("to") ?? ""] ?? "/app";
   const res = NextResponse.redirect(new URL(to, base));
   res.cookies.set(COMPANY_COOKIE, data.id, { httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production" });
   return res;

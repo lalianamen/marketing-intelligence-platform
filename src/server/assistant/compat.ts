@@ -185,6 +185,7 @@ export function makeCompatChat(provider: CompatProvider, apiKey: string, fetchIm
       return { appended, more: false };
     }
     let system = o.instructions.trim() ? `${ASSISTANT_SYSTEM_PROMPT}\n\nThe person's own instructions:\n${o.instructions.trim()}` : ASSISTANT_SYSTEM_PROMPT;
+    if (o.skills) system += `\n\n${o.skills}`;
     if (o.discussion) system += `\n\n${o.discussion}`;
     const extra: Json = {};
     const effort = EFFORT[provider][depth];
@@ -318,6 +319,7 @@ export function makeOpenAIResponsesChat(apiKey: string, fetchImpl: typeof fetch 
       if (!last || !(last.role === "user" || last.type === "function_call_output")) return { appended, more: false };
     }
     let instructions = o.instructions.trim() ? `${ASSISTANT_SYSTEM_PROMPT}\n\nThe person's own instructions:\n${o.instructions.trim()}` : ASSISTANT_SYSTEM_PROMPT;
+    if (o.skills) instructions += `\n\n${o.skills}`;
     if (o.discussion) instructions += `\n\n${o.discussion}`;
     const toolDefs = tools.map((t) => ({ type: "function", name: t.name, description: t.description, parameters: t.input_schema, strict: false }));
     // Dropped one by one if a model refuses them.

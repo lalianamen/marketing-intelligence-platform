@@ -10,13 +10,13 @@ const MAX_BYTES = 1_500_000;
 const TEXT_CHARS = 6000;
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", mdash: "—", ndash: "–", rsquo: "'", lsquo: "'", copy: "©" };
-const decode = (s: string) =>
+export const decode = (s: string) =>
   s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e: string) => {
     if (e[0] !== "#") return ENTITIES[e.toLowerCase()] ?? " ";
     const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
     return n > 31 && n < 0x110000 ? String.fromCodePoint(n) : " ";
   });
-const plain = (html: string) => decode(html.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+export const plain = (html: string) => decode(html.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
 
 const MAX_LINKS = 60;
 
@@ -82,8 +82,13 @@ async function readLimited(res: Response): Promise<string> {
   return new TextDecoder().decode(Buffer.concat(parts));
 }
 
-/** null: the page did not open or has nothing to read. */
-export async function readSitePage(address: string, opts: { fetch?: FetchLike; check?: (url: string) => Promise<void> } = {}): Promise<SitePage | null> {
+export interface ReadOptions {
+  fetch?: FetchLike;
+  check?: (url: string) => Promise<void>;
+}
+
+/** The page's HTML and the address it really opened at; null: it did not open. */
+export async function openPage(address: string, opts: ReadOptions = {}): Promise<{ html: string; url: string } | null> {
   const f = opts.fetch ?? fetch;
   const check = opts.check ?? ((u: string) => assertPublicHost(u));
   const signal = AbortSignal.timeout(10_000);
@@ -99,11 +104,17 @@ export async function readSitePage(address: string, opts: { fetch?: FetchLike; c
         continue;
       }
       if (!res.ok || !/html/i.test(res.headers.get("content-type") ?? "")) return null;
-      const page = parsePage(await readLimited(res), url);
-      return page.title || page.text ? page : null;
+      return { html: await readLimited(res), url };
     }
   } catch {
     // Not reachable, too slow or not public: the draft goes on without the page.
   }
   return null;
+}
+
+/** null: the page did not open or has nothing to read. */
+export async function readSitePage(address: string, opts: ReadOptions = {}): Promise<SitePage | null> {
+  const got = await openPage(address, opts);
+  const page = got && parsePage(got.html, got.url);
+  return page && (page.title || page.text) ? page : null;
 }
