@@ -11,6 +11,7 @@ import { sellsOnline } from "@/lib/tabs";
 import { arrange, taskText, type TodayTask } from "@/lib/today";
 import type { Pair } from "@/lib/weekly";
 import { getCompanyContext } from "@/server/appContext";
+import { listAiKeys } from "@/server/assistant/credentials";
 import { getPool } from "@/server/db";
 import { getLocale, getT } from "@/server/i18n";
 import { loadConfigWithKeys } from "@/server/platformKeys";
@@ -40,7 +41,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const db = getPool();
   const { company } = ctx;
   const look: Look = { t, locale, tz: company.timezone };
-  const quick = await quickTasks(db, company, ctx.tabs);
+  const [quick, aiKeys] = await Promise.all([quickTasks(db, company, ctx.tabs), ctx.tabs.includes("assistant") ? listAiKeys(db, ctx.userId) : []]);
   const slow = (async () => {
     const cfg = await loadConfigWithKeys();
     const wh = await cachedWarehouseFor(db, company.id, (p) => getWarehouse(p, cfg));
@@ -57,9 +58,23 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       </div>
       {password && <Notice tone="green">{t("Your password was updated.")}</Notice>}
       {main ? <Main task={main} {...look} /> : <Suspense fallback={<Wait className="h-56" label={t("Looking for what matters most…")} />}><SlowMain slow={slow} {...look} /></Suspense>}
+      {aiKeys.length > 0 && <Ask ads={ctx.tabs.includes("studio")} t={t} />}
       {connected && <Suspense fallback={<Wait className="h-36" label={t("Collecting the numbers…")} />}><Numbers slow={slow} online={sellsOnline(company.business_type)} {...look} /></Suspense>}
       <Suspense fallback={quick.length > 1 ? <Rest tasks={quick.slice(1)} t={t} /> : null}><SlowRest quick={quick} slow={slow} t={t} /></Suspense>
     </div>
+  );
+}
+
+/** Opens the assistant with these words in its box: nothing is sent or spent until the person presses Send there. Shown once an AI is connected. */
+function Ask({ ads, t }: { ads: boolean; t: TFunction }) {
+  return (
+    <form action="/app/assistant" method="get" data-testid="today-ask" className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
+      <label htmlFor="today-ask" className="block text-xl font-bold text-gray-900">{t("What should be done?")}</label>
+      <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+        <input id="today-ask" name="ask" required maxLength={500} autoComplete="off" placeholder={ads ? t("For example: an ad for AC repair in Glendale, $20 a day") : t("For example: where did the clients come from this week?")} className="min-h-12 w-full min-w-0 flex-1 rounded-xl border border-gray-300 bg-white px-4 text-base" />
+        <button className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl bg-brand-600 px-6 text-base font-semibold text-white hover:bg-brand-700">{t("Ask the assistant")}</button>
+      </div>
+    </form>
   );
 }
 
