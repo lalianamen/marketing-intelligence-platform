@@ -57,7 +57,7 @@ export function PasskeySignIn() {
 
   return (
     <div>
-      <button type="button" onClick={click} disabled={busy} className="flex w-full items-center justify-center gap-3 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-800 shadow-sm hover:bg-gray-50 disabled:opacity-60" data-testid="passkey-signin">
+      <button type="button" onClick={click} disabled={busy} className="min-h-11 flex w-full items-center justify-center gap-3 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-[15px] font-medium text-gray-800 shadow-sm hover:bg-gray-50 disabled:opacity-60" data-testid="passkey-signin">
         <KeyIcon />
         {busy ? t("Waiting for your device…") : t("Sign in with a passkey")}
       </button>

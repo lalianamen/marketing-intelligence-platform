@@ -25,31 +25,38 @@ export interface WeekResults {
   action: WeekAction | null;
 }
 
+/** Sources that stopped sending numbers and will not recover by themselves. */
+export async function brokenSources(db: Queryable, companyId: string): Promise<{ id: string; name: string }[]> {
+  const r = await db.query<{ id: string; provider_id: string }>(
+    `select c.id, c.provider_id from public.company_connections c left join public.connection_checks k on k.connection_id = c.id
+      where c.company_id = $1 and c.mode = 'live' and c.activated_at is not null
+        and (c.status in ('expired', 'error') or (c.status = 'connected' and k.status = 'problem' and k.escalated))
+      order by c.created_at`,
+    [companyId],
+  );
+  return r.rows.map((c) => ({ id: c.id, name: PROVIDER_LABEL[c.provider_id] ?? c.provider_id }));
+}
+
+/** range: other days than the last full week. knownBroken: the caller already tells about broken sources. */
 export async function loadWeek(
   db: Queryable,
   getWarehouse: (p: WarehouseProvider) => Promise<Warehouse>,
   userId: string,
   companyId: string,
-  opts: { now: Date; cfg: ServerConfig; cache?: PaymentsCache },
+  opts: { now: Date; cfg: ServerConfig; cache?: PaymentsCache; range?: { from: string; to: string }; knownBroken?: boolean },
 ): Promise<WeekResults> {
   const [access, tabs] = await Promise.all([getCompanyAccess(db, userId, companyId), getCompanyTabs(db, userId, companyId)]);
   if (!access || !tabs.includes("dashboard")) throw new AccessDeniedError();
   const company = (await db.query<{ timezone: string; business_type: string }>(`select timezone, business_type from public.companies where id = $1`, [companyId])).rows[0];
   if (!company) throw new AccessDeniedError();
-  const range = lastWeek(localDate(opts.now, company.timezone));
+  const range = opts.range ?? lastWeek(localDate(opts.now, company.timezone));
 
   const keys = Object.keys(METRICS) as MetricKey[];
   const blocks = keys.map((k): Block => ({ id: k, type: "metric", title: k, series: [{ expr: METRICS[k] }], chart: "number", grain: "day", compare: true, width: "quarter" }));
   const [board, journey, broken, advice] = await Promise.all([
     loadBoardData(db, getWarehouse, userId, companyId, range, blocks),
     loadJourney(db, getWarehouse, userId, companyId, range, { encryptionKey: opts.cfg.tokenEncryptionKey, cache: opts.cache }),
-    db.query<{ id: string; provider_id: string }>(
-      `select c.id, c.provider_id from public.company_connections c left join public.connection_checks k on k.connection_id = c.id
-        where c.company_id = $1 and c.mode = 'live' and c.activated_at is not null
-          and (c.status in ('expired', 'error') or (c.status = 'connected' and k.status = 'problem' and k.escalated))
-        order by c.created_at`,
-      [companyId],
-    ),
+    brokenSources(db, companyId),
     // The same advice as on the ads' own page. Silent ad platforms never hold back the week's numbers.
     access === "manage" && tabs.includes("studio")
       ? loadAdAdvice(db, opts.cfg, companyId).then((a) => a.advice[0] ?? null).catch((err) => {
@@ -83,10 +90,10 @@ export async function loadWeek(
     visits: pair("visits"),
     ads,
     bestFree: best && best.visits > 0 ? { channel: best.channel, visits: best.visits } : null,
-    broken: broken.rows.map((c) => ({ id: c.id, name: PROVIDER_LABEL[c.provider_id] ?? c.provider_id })),
+    broken,
     paymentsFailed: journey.payments?.status === "failed",
     sample: keys.some((k) => series(k)?.notes.includes("Sample data.")),
   };
-  const action = chooseAction(facts, advice);
+  const action = chooseAction(opts.knownBroken ? { ...facts, broken: [] } : facts, advice);
   return { facts, action: access === "manage" && tabs.includes(action.tab) ? action : null };
 }

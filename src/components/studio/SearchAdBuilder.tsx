@@ -27,7 +27,7 @@ import { SearchFineFields, SearchName, type FineForm } from "./SearchFineFields"
 // "Create, switched off". An ad that exists opens the same form filled in: to change it or to copy it.
 // Before anything is saved the words, places and page are checked against each other. The server reads and checks everything again.
 
-const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+const input = "mt-1 block w-full rounded-xl border border-gray-300 min-h-11 px-3 py-2 text-[15px]";
 const primary = "inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-5 py-2 text-[15px] font-semibold text-white hover:bg-brand-700 disabled:opacity-50";
 const HOURS = Array.from({ length: 25 }, (_, h) => h);
 const TONE = { info: "text-gray-700", good: "text-green-800", warn: "text-amber-800" } as const;
@@ -471,7 +471,7 @@ export function SearchAdBuilder({
                 {creating ? t("Saving…") : checking ? t("Checking words, places and the page…") : editing ? t("Save the changes") : t("Create the ad, switched off")}
               </button>
               {(editing || check) && (
-                <button type="button" onClick={onlyCheck} disabled={creating || drafting || checking} className="min-h-11 rounded-xl px-4 py-2 text-[15px] font-semibold text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50 disabled:opacity-50" data-testid="search-check">
+                <button type="button" onClick={onlyCheck} disabled={creating || drafting || checking} className="inline-flex items-center justify-center min-h-11 rounded-xl px-4 py-2 text-[15px] font-semibold text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50 disabled:opacity-50" data-testid="search-check">
                   {check ? t("Check again") : t("Only check")}
                 </button>
               )}

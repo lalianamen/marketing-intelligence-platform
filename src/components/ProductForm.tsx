@@ -7,7 +7,7 @@ import { saveProductAction } from "@/app/app/products/catalog/actions";
 // One product: the common fields every marketplace uses. Each marketplace's own fields
 // (category, item specifics…) are set when publishing there.
 
-const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+const input = "mt-1 block w-full rounded-xl border border-gray-300 min-h-11 px-3 py-2 text-[15px]";
 
 function F({ label, name, value, hint, required, type = "text", inputMode, wide }: { label: string; name: string; value?: string | number | null; hint?: string; required?: boolean; type?: string; inputMode?: "decimal" | "numeric"; wide?: boolean }) {
   return (

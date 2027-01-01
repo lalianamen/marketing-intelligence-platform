@@ -19,7 +19,7 @@ export function CsvUploader({ companyId, companyName }: { companyId: string; com
           <input name="file" type="file" accept=".csv,text/csv" required className="mt-2 block w-full text-sm" />
           <span className="mt-1 block text-xs text-gray-500">{t("Up to 5 MB and 50,000 rows. Dates are read as days in the company's time zone.")}</span>
         </label>
-        <button disabled={pending} className="rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white disabled:opacity-50">
+        <button disabled={pending} className="inline-flex items-center justify-center min-h-11 rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white disabled:opacity-50">
           {pending ? t("Checking…") : t("Check file")}
         </button>
       </form>

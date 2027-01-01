@@ -73,7 +73,7 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
 
   return (
     <div className="space-y-5">
-      <StudioHeader section="content" title={`${t("Media library")} — ${ctx.company.name}`} subtitle={t("Upload pictures and videos. Under each file press Place: tick where to publish and where to advertise, set the budget, done.")} />
+      <StudioHeader section="content" title={t("Media library")} subtitle={t("Upload pictures and videos. Under each file press Place: tick where to publish and where to advertise, set the budget, done.")} />
       <PageHelp id="studio" t={t} />
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {where && <Notice tone="blue">{t("Ad for {place}: pick a picture or video and press Place. The place is already filled in.", { place: where })}</Notice>}
@@ -130,7 +130,7 @@ export default async function StudioLibraryPage({ searchParams }: { searchParams
           );
           const buttons = (
             <>
-              <a href={`/app/studio/place?media=${m.id}${where ? `&where=${encodeURIComponent(where)}` : ""}`} className="mt-1 block rounded-xl bg-brand-600 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-brand-700 min-h-10" data-testid="place-btn">
+              <a href={`/app/studio/place?media=${m.id}${where ? `&where=${encodeURIComponent(where)}` : ""}`} className="mt-1 block rounded-xl bg-brand-600 px-4 py-2 text-center text-[15px] font-semibold text-white hover:bg-brand-700 min-h-11" data-testid="place-btn">
                 {manage ? t("Place") : t("Where it is placed")}
               </a>
               {manage && (

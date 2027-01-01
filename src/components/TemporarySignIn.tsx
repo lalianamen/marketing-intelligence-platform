@@ -27,7 +27,7 @@ export function TemporarySignIn({ until, reconnect, tz, provider, now = new Date
             : t("Google gave only a temporary sign-in: it stops on {date}. The platform administrator sets the Google app to “In production”; after that press Reconnect once.", { date })}
       </p>
       {reconnect && (
-        <a href={reconnect} className="relative z-10 inline-flex items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 min-h-10">
+        <a href={reconnect} className="relative z-10 inline-flex items-center rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700 min-h-11">
           {t("Reconnect")}
         </a>
       )}
