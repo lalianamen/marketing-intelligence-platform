@@ -8,7 +8,7 @@ import { parseMissing } from "@/lib/studio/guides";
 
 export const dynamic = "force-dynamic";
 
-const btn = "inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-medium";
+const btn = "inline-flex items-center min-h-11 rounded-xl px-4 py-2 text-[15px] font-semibold";
 
 // Facebook + Instagram from zero: personal Facebook account, business portfolio, Page, Instagram
 // professional account linked to the Page, ad account (optional), then one Connect. After a sign-in
@@ -116,7 +116,7 @@ export default async function MetaSetupPage({ searchParams }: { searchParams: Pr
       <a href="/app/studio/channels" className="text-sm text-brand-700 hover:underline">← {t("Connectors")}</a>
       <div className="max-w-3xl space-y-5">
         <div>
-          <h1 className="text-xl font-semibold">{t("Facebook and Instagram: step by step")}</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Facebook and Instagram: step by step")}</h1>
           <p className="mt-1 text-sm text-gray-600">{t("About 20 minutes, once. Each button opens Facebook or Instagram in a new window; keep this page open and come back after each step.")}</p>
         </div>
 

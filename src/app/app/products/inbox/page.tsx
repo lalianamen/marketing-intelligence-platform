@@ -17,7 +17,7 @@ export const maxDuration = 60;
 // Reviews and questions: buyer messages, feedback and reviews from every connected store in one list,
 // the ones waiting for an answer first. Loaded by itself every 3 hours.
 
-const input = "rounded-lg border border-gray-300 px-3 py-2 text-sm";
+const input = "rounded-xl border border-gray-300 min-h-11 px-3 py-2 text-[15px]";
 const KIND = { review: "Review", feedback: "Feedback", message: "Message" } as const;
 const CHANNEL: Record<string, string> = { ebay: "eBay", etsy: "Etsy", woocommerce: "WooCommerce" };
 
@@ -105,7 +105,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
             </select>
           </label>
         )}
-        <button className="min-h-10 rounded-lg bg-gray-900 px-4 text-sm font-medium text-white">{t("Show")}</button>
+        <button className="inline-flex items-center justify-center min-h-11 rounded-xl bg-gray-900 px-4 text-[15px] font-semibold text-white">{t("Show")}</button>
       </form>
 
       {rows.length === 0 ? (

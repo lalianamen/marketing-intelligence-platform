@@ -144,18 +144,18 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
                 {ready[c.key] ? (
                   <>
                     <div className="flex flex-wrap gap-2">
-                    <a href={`/api/studio/oauth/${c.provider}/start?company=${ctx.company.id}`} className="inline-flex items-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700" data-testid={`connect-${c.provider}`}>
+                    <a href={`/api/studio/oauth/${c.provider}/start?company=${ctx.company.id}`} className="min-h-11 inline-flex items-center rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700" data-testid={`connect-${c.provider}`}>
                       {connectedOf(c.provider).length
                         ? t(ANOTHER[c.provider] ?? "Connect")
                         : c.provider === "google" ? t("I have a channel: Connect") : c.have ? t(c.have) : t("Connect {name}", { name: t(c.title) })}
                     </a>
                     {c.create && (
-                      <a href={c.create.href} className="inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50" data-testid={`create-${c.provider}`}>
+                      <a href={c.create.href} className="min-h-11 inline-flex items-center rounded-xl bg-white px-4 py-2 text-[15px] font-medium text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50" data-testid={`create-${c.provider}`}>
                         {t(c.create.label)}
                       </a>
                     )}
                     {c.provider === "google" && (
-                      <a href="/app/studio/channels/youtube" className="inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50" data-testid="yt-create-new">
+                      <a href="/app/studio/channels/youtube" className="min-h-11 inline-flex items-center rounded-xl bg-white px-4 py-2 text-[15px] font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50" data-testid="yt-create-new">
                         {t("Create a new channel")}
                       </a>
                     )}
@@ -172,7 +172,7 @@ export async function StudioChannels({ sp }: { sp: ChannelNotices }) {
                 ) : admin ? (
                   <div className="space-y-2" data-testid={`not-ready-${c.provider}`}>
                     <p className="text-xs text-amber-800">{t("Not switched on yet. As the platform owner you do this once (about 15 minutes), then everyone just presses Connect.")}</p>
-                    <a href={`/app/platform#${c.anchor}`} className="inline-flex items-center rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50">
+                    <a href={`/app/platform#${c.anchor}`} className="min-h-11 inline-flex items-center rounded-xl bg-white px-4 py-2 text-[15px] font-medium text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50">
                       {t("Set up {name} →", { name: t(c.title) })}
                     </a>
                     {c.create && (

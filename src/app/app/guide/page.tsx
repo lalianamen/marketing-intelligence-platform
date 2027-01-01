@@ -31,7 +31,7 @@ export default async function GuidePage() {
         {t("You pay each service directly; the platform adds nothing on top. Prices are for the US, without taxes, read on the services' own sites on {date}. They change, so check the link before you pay.", { date: PRICES_CHECKED })}
       </p>
       <nav aria-label={t("Contents")} className="flex flex-wrap gap-2 text-sm">
-        {anchors.map((a) => <a key={a.id} href={`#${a.id}`} className="flex min-h-10 items-center rounded-xl bg-white px-3 font-medium text-brand-700 ring-1 ring-gray-200 hover:bg-brand-50">{a.title}</a>)}
+        {anchors.map((a) => <a key={a.id} href={`#${a.id}`} className="flex min-h-11 items-center rounded-xl bg-white px-4 font-medium text-brand-700 ring-1 ring-gray-200 hover:bg-brand-50 text-[15px]">{a.title}</a>)}
       </nav>
 
       <section id="sections" className="scroll-mt-4 space-y-3">

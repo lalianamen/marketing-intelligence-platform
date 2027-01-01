@@ -18,7 +18,7 @@ export const maxDuration = 60;
 // Competitors: for chosen search words on eBay and Amazon, where the seller's own listing stands
 // and what the others charge. Checked every day by itself.
 
-const input = "rounded-lg border border-gray-300 px-3 py-2 text-sm";
+const input = "rounded-xl border border-gray-300 min-h-11 px-3 py-2 text-[15px]";
 const VERDICT = {
   cheapest: { tone: "green", text: "You are the cheapest" },
   below_median: { tone: "green", text: "Below the usual price" },

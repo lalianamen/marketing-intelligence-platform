@@ -35,13 +35,13 @@ export default async function RankSettingsPage({ searchParams }: { searchParams:
   const zips = (tracker?.places ?? []).filter((p) => p.key.startsWith("zip:")).map((p) => p.key.slice(4)).join(", ");
   const site = tracker?.domain || (ctx.company.website ?? "").replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0] || "";
   const cost = tracker ? monthlyCost(tracker.keywords.length, tracker.places.length, tracker.depth, tracker.everyDays) : 0;
-  const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+  const input = "mt-1 block w-full rounded-xl border border-gray-300 min-h-11 px-3 py-2 text-[15px]";
   const band = (pos: number | null) => (pos === null ? "bg-red-100 text-red-800" : pos <= 3 ? "bg-green-100 text-green-800" : pos <= 10 ? "bg-amber-100 text-amber-900" : "bg-red-100 text-red-800");
 
   return (
     <div className="space-y-5">
       <div>
-        <a href="/app#map" className="text-sm text-brand-700 hover:underline">← {t("Dashboard")}</a>
+        <a href="/app/results#map" className="text-sm text-brand-700 hover:underline">← {t("Results")}</a>
         <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Google positions by city")}</h1>
         <p className="text-sm text-gray-600">{t("Where the site stands in Google for chosen searches, asked as if from each city or ZIP code. Results appear on the dashboard map under Data → Google positions.")}</p>
       </div>

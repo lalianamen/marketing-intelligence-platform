@@ -61,13 +61,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const catalog = data?.catalog ?? [];
   const bySource = new Map<string, MetricDef[]>();
   for (const m of catalog) bySource.set(m.source, [...(bySource.get(m.source) ?? []), m]);
-  const btn = "rounded-lg bg-white px-2.5 py-1 text-xs ring-1 ring-gray-300 hover:bg-gray-50";
+  const btn = "inline-flex items-center justify-center min-h-11 rounded-xl bg-white px-4 py-2 text-[15px] ring-1 ring-gray-300 hover:bg-gray-50";
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Analytics")} — {ctx.company.name}</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Analytics")}</h1>
           <p className="text-sm text-gray-600">{range.from} → {range.to} ({ctx.company.timezone}), {t("compared with the previous period of the same length.")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -78,9 +78,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             {board && <input type="hidden" name="board" value={board.id} />}
             <input aria-label={t("From")} type="date" name="from" defaultValue={range.from} className="rounded-lg border border-gray-300 px-3 py-2" />
             <input aria-label={t("To")} type="date" name="to" defaultValue={range.to} className="rounded-lg border border-gray-300 px-3 py-2" />
-            <button className="rounded-lg bg-white px-3 py-1.5 ring-1 ring-gray-300">{t("Apply")}</button>
+            <button className="inline-flex items-center justify-center min-h-11 rounded-xl bg-white px-4 py-2 ring-1 ring-gray-300 text-[15px]">{t("Apply")}</button>
           </form>
-          {data?.status === "ready" && <a href={exportHref} className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white min-h-10">{t("Export CSV")}</a>}
+          {data?.status === "ready" && <a href={exportHref} className="inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white min-h-11">{t("Export CSV")}</a>}
         </div>
       </div>
       <PageHelp id="analytics" t={t} />
@@ -93,7 +93,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <a key={b.id} href={href({ board: b.id })} className={`rounded-lg px-3 py-1.5 text-sm ${b.id === board?.id ? "bg-brand-50 font-medium text-brand-700" : "text-gray-700 hover:bg-gray-100"}`}>{t(b.name)}</a>
         ))}
         {canEdit && (
-          <a href={href({ edit: edit ? undefined : "1" })} className="ml-auto rounded-lg bg-white px-3 py-1.5 text-sm ring-1 ring-gray-300" data-testid="edit-toggle">
+          <a href={href({ edit: edit ? undefined : "1" })} className="inline-flex items-center justify-center min-h-11 ml-auto rounded-xl bg-white px-4 py-2 text-[15px] ring-1 ring-gray-300" data-testid="edit-toggle">
             {edit ? t("Done") : t("Edit boards")}
           </a>
         )}
@@ -234,7 +234,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 </select>
               </label>
               <label className="flex items-center gap-1.5 pb-1"><input type="checkbox" name="compare" defaultChecked /> {t("Compare with the previous period")}</label>
-              <button className="rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700" data-testid="add-block-submit">{t("Add block")}</button>
+              <button className="inline-flex items-center justify-center min-h-11 rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700" data-testid="add-block-submit">{t("Add block")}</button>
             </div>
             <p className="text-xs text-gray-500">
               {t("Rates in formulas are computed from the period's totals (e.g. clicks ÷ impressions of the whole period), never by averaging daily rates. A formula with a source that has no data in the period shows “—”.")}

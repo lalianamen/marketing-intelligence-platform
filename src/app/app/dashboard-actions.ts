@@ -22,7 +22,7 @@ function back(form: FormData, extra: Record<string, string> = {}): string {
   if (/^(this_month|last_month|\d{1,3})$/.test(p)) q.set("p", p);
   q.set("edit", "1");
   for (const [k, v] of Object.entries(extra)) q.set(k, v);
-  return `/app?${q.toString()}`;
+  return `/app/results?${q.toString()}`;
 }
 
 /**
@@ -41,7 +41,7 @@ export async function arrangeDashboardAction(companyId: string, layout: { id: st
     if (err instanceof AccessDeniedError) return { ok: false, error: "Only the owner, admins and editors can change the dashboard." };
     throw err;
   }
-  revalidatePath("/app");
+  revalidatePath("/app/results");
   return { ok: true };
 }
 
@@ -113,7 +113,7 @@ export async function dashboardAction(form: FormData): Promise<void> {
     else if (err instanceof AccessDeniedError) target = back(form, { error: "Only the owner, admins and editors can change the dashboard." });
     else throw err;
   }
-  revalidatePath("/app");
+  revalidatePath("/app/results");
   redirect(target);
 }
 
@@ -177,7 +177,7 @@ export async function saveResultsAction(form: FormData): Promise<void> {
     else if (err instanceof AccessDeniedError) target = back(form, { error: "Only the owner, admins and editors can enter results." });
     else throw err;
   }
-  revalidatePath("/app");
+  revalidatePath("/app/results");
   redirect(target + "#results");
 }
 
@@ -192,7 +192,7 @@ export async function enableMapDataAction(form: FormData): Promise<void> {
   const companyId = String(form.get("company_id") ?? "");
   const connectionId = String(form.get("connection_id") ?? "");
   const p = String(form.get("p") ?? "");
-  const to = (q: Record<string, string>) => `/app?${new URLSearchParams({ ...(/^(this_month|last_month|\d{1,3})$/.test(p) ? { p } : {}), ...q }).toString()}#map`;
+  const to = (q: Record<string, string>) => `/app/results?${new URLSearchParams({ ...(/^(this_month|last_month|\d{1,3})$/.test(p) ? { p } : {}), ...q }).toString()}#map`;
   let target = to({ notice: "Map data switched on. The last 90 days are loading; the map fills in within a few minutes." });
   try {
     await requireCompanyAccess(db, user!.id, companyId, "manage");
@@ -214,7 +214,7 @@ export async function enableMapDataAction(form: FormData): Promise<void> {
     if (err instanceof AccessDeniedError) target = to({ error: "Only the owner, admins and editors can switch on map data." });
     else throw err;
   }
-  revalidatePath("/app");
+  revalidatePath("/app/results");
   redirect(target);
 }
 
@@ -229,7 +229,7 @@ export async function enableJourneyDataAction(form: FormData): Promise<void> {
   const companyId = String(form.get("company_id") ?? "");
   const connectionId = String(form.get("connection_id") ?? "");
   const p = String(form.get("p") ?? "");
-  const to = (q: Record<string, string>) => `/app?${new URLSearchParams({ ...(/^(this_month|last_month|\d{1,3})$/.test(p) ? { p } : {}), ...q }).toString()}#journey`;
+  const to = (q: Record<string, string>) => `/app/results?${new URLSearchParams({ ...(/^(this_month|last_month|\d{1,3})$/.test(p) ? { p } : {}), ...q }).toString()}#journey`;
   let target = to({ notice: "Buyer journey data switched on. The last 90 days are loading; the block fills in within a few minutes." });
   try {
     await requireCompanyAccess(db, user!.id, companyId, "manage");
@@ -251,6 +251,6 @@ export async function enableJourneyDataAction(form: FormData): Promise<void> {
     if (err instanceof AccessDeniedError) target = to({ error: "Only the owner, admins and editors can switch on buyer journey data." });
     else throw err;
   }
-  revalidatePath("/app");
+  revalidatePath("/app/results");
   redirect(target);
 }

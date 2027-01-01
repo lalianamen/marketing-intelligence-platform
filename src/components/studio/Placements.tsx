@@ -17,7 +17,7 @@ import { ConfirmButton } from "@/components/ConfirmButton";
 import { Badge } from "@/components/ui";
 import { cancelPostAction, deleteCampaignAction, retryCampaignAction, retryTargetAction, switchCampaignAction } from "@/app/app/studio/actions";
 
-const SMALL = "inline-flex min-h-9 items-center rounded-lg px-3 py-1.5 text-sm font-medium text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50";
+const SMALL = "inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-[15px] font-medium text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50";
 const searchAdLink = (c: CampaignItem, what: "edit" | "copy") => `/app/search-ads?${c.platform === "microsoft_ads" ? "on=bing&" : ""}${what}=${c.id}`;
 
 /** "Los Angeles, 90028 · 25–44 · Women · en, es" for one campaign (older ones: the preset area). */

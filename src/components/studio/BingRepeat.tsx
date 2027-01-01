@@ -20,7 +20,7 @@ export interface RepeatSource {
   dropped: boolean;
 }
 
-const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+const input = "mt-1 block w-full rounded-xl border border-gray-300 min-h-11 px-3 py-2 text-[15px]";
 
 /** A ready Google Search ad → the same ad on Bing: only the budget is asked. */
 export function BingRepeat({ accounts, sources, today }: { accounts: { id: string; name: string; externalId: string; currency: string | null }[]; sources: RepeatSource[]; today: string }) {
