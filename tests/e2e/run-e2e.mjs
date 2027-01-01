@@ -80,12 +80,12 @@ try {
     return href?.replace(/&amp;/g, "&");
   }, "confirmation email");
   await page.goto(link);
-  await page.waitForURL(/\/app\/companies$/);
-  await page.getByText("No companies yet").waitFor();
-  step("email confirmation link signs in and opens the Companies list");
+  await page.waitForURL(/\/app\/start$/);
+  await page.locator('[data-testid="start-address"]').waitFor();
+  step("email confirmation link signs in and opens the launch of the first business");
   await page.screenshot({ path: `${OUT}/01-onboarding.png`, fullPage: true });
 
-  await page.click('a:has-text("+ Add company")');
+  await page.click('a:has-text("Add a company by hand")');
   await page.waitForURL(/\/app\/companies\/new$/);
   await page.fill('input[name="name"]', "Sunrise Heating & Air (demo)");
   await page.check('input[name="business_type"][value="local_service"]');

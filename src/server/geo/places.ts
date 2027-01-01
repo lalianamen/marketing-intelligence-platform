@@ -108,3 +108,12 @@ export function usCityPoint(typed: string): { lat: number; lng: number } | null 
   }
   return null;
 }
+
+const byState = new Map<string, Map<string, [number, number]>>();
+/** Cities of a US state by their usual spelling. */
+export function usCities(state: string): Map<string, [number, number]> {
+  const name = usStateName(state) ?? "";
+  let m = byState.get(name);
+  if (!m) byState.set(name, (m = new Map(Object.entries(P.places.US?.[name] ?? {}))));
+  return m;
+}

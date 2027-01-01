@@ -17,7 +17,7 @@ import { discoverXAccount, exchangeXCode } from "@/server/studio/x";
 import { ADS_SCOPE, discoverYouTubeChannels } from "@/server/studio/google";
 import { discoverBusinessLocations, GBP_NOT_OPEN } from "@/server/studio/googleBusiness";
 import { GBP_SCOPE } from "@/server/connectors/businessProfile";
-import { BACK_COOKIE, UUID } from "@/lib/studio/guides";
+import { BACK_COOKIE, BACK_TO_START, UUID } from "@/lib/studio/guides";
 import type { DiscoveredStudioAccount } from "@/server/studio/types";
 
 // Ad Studio sign-in callback: single-use state for the same person, company access checked again,
@@ -29,8 +29,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   // Started from a file's Place page: back to that file, also when something went wrong.
   const media = request.cookies.get(BACK_COOKIE)?.value ?? "";
   const back = (q: Record<string, string>) => {
-    if (UUID.test(media)) {
-      const res = NextResponse.redirect(new URL(`/app/studio/place?${new URLSearchParams({ media, ...(q.error ? { error: q.error } : { connected: "1" }) })}`, cfg.appUrl));
+    if (media === BACK_TO_START || UUID.test(media)) {
+      const result: Record<string, string> = q.error ? { error: q.error } : { connected: "1" };
+      const to = media === BACK_TO_START ? `/app/start?${new URLSearchParams(result)}` : `/app/studio/place?${new URLSearchParams({ media, ...result })}`;
+      const res = NextResponse.redirect(new URL(to, cfg.appUrl));
       res.cookies.delete({ name: BACK_COOKIE, path: "/api/studio/oauth" });
       return res;
     }

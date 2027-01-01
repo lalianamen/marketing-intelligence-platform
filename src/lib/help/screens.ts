@@ -125,6 +125,15 @@ export const SCREENS = {
     how: [tk("The business type only changes what the platform suggests first: your data stays."), tk("Clearing and deleting cannot be undone, so the platform asks you to confirm.")],
     cost: FREE,
   },
+  start: {
+    what: tk("The shortest way from your website to your first ad in Google: the platform reads the site, writes the ad and leads you through the rest."),
+    how: [
+      tk("Type the address of the site and check what the platform understood: services, cities, phone."),
+      tk("Connect your Google Ads and say how much you can spend a day. The ad is made switched off."),
+      tk("Look at it once more and press Switch on. You can stop at any step and come back later."),
+    ],
+    cost: tk("The platform charges nothing. Google takes money for clicks, and only after you switch the ad on."),
+  },
   company_new: {
     what: tk("A company is one business. Each has its own numbers, connectors and people with access."),
     how: [tk("Only the name and the kind of business are needed. The rest can wait."), tk("Several businesses? Add each as a separate company.")],

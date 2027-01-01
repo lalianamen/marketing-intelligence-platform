@@ -1,5 +1,6 @@
 import { type TFunction, tk, type Vars } from "./i18n";
 import { showPhone } from "./leads";
+import type { StartStep } from "./start/facts";
 import { PAYMENT_TEXT, PAYMENT_WHO, type PaymentInfo, type PaymentPlatform, paymentUrl } from "./studio/payment";
 import type { WeekAction } from "./weekly";
 
@@ -80,6 +81,13 @@ export const setupTask = (c: { id: string; name: string }): TodayTask => ({
 export const connectTask = (): TodayTask => ({
   key: "connect", icon: "connections", title: tk("Connect your ads and your website"), why: tk("There is nothing to count yet. Once they are connected, the results come by themselves."),
   vars: {}, button: tk("Connect"), href: "/app/connections",
+});
+
+/** The launch of the first ad was left half way (/app/start). */
+export const startTask = (step: StartStep): TodayTask => ({
+  key: "start", icon: "ads", title: tk("Finish launching your first ad"),
+  why: step === "connect" ? tk("The ad is ready. What is left is to sign in to Google Ads and switch it on.") : step === "check" ? tk("The ad is created and switched off. Check it and switch it on.") : tk("Everything you entered is saved. A few steps are left."),
+  vars: {}, button: tk("Continue"), href: "/app/start",
 });
 
 export const failedAdTask = (c: { name: string; platform: string; search: boolean; media_ids: string[] }): TodayTask => ({
