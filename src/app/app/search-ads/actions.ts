@@ -6,30 +6,21 @@ import { getPool } from "@/server/db";
 import { getLocale } from "@/server/i18n";
 import { loadConfig } from "@/server/config";
 import { listingAiProviders } from "@/server/listingAi";
-import { listStudioAccounts, type StudioAccountRow } from "@/server/studio/accounts";
+import { listStudioAccounts } from "@/server/studio/accounts";
 import { kickStudio, listCampaigns } from "@/server/studio/data";
-import { adLink, adPhone, PlaceError } from "@/server/studio/place";
+import { createSearchAd, EXPIRED, no, readLink, readWhere, saveSearchAd, type Created, type CreateRequest, type Failed, type WhereForm } from "@/server/studio/createSearchAd";
 import { StudioError } from "@/server/studio/http";
 import type { OwnPrice } from "@/lib/studio/clickPrice";
-import { accountClickPrice, checkTypedPlaces, draftSearchAd, insertSearchCampaign } from "@/server/studio/searchAds";
+import { accountClickPrice, checkTypedPlaces, draftSearchAd } from "@/server/studio/searchAds";
 import type { PlacesCheck } from "@/server/studio/googleSearch";
-import { forBing, isSearchGoal, isSearchLanguage, isSearchPlatform, LIMITS, ownPhrases, readPlan, type Problem, type SearchDraft, type SearchGoal, type SearchPlan } from "@/lib/studio/searchAds";
-import { fineOf } from "@/lib/studio/searchFine";
-import { parseTargeting, targetingFromStored, type Targeting } from "@/lib/studio/targeting";
+import { forBing, isSearchGoal, isSearchLanguage, isSearchPlatform, LIMITS, ownPhrases, type SearchDraft } from "@/lib/studio/searchAds";
+import { targetingFromStored } from "@/lib/studio/targeting";
 
 // Search ads on Google and Bing: the assistant's draft, saving the checked ad (built switched off) and
 // repeating a Google ad in Bing.
 // Only people who manage the company; every value from the browser is read again here.
 
-export interface WhereForm {
-  area: string;
-  places: string;
-  radius: string;
-  hours: boolean;
-  days: number[];
-  fromHour: number;
-  toHour: number;
-}
+export type { WhereForm };
 
 export interface DraftRequest {
   link: string;
@@ -39,38 +30,6 @@ export interface DraftRequest {
   language: string;
   provider: string;
   where: WhereForm;
-}
-
-export interface CreateRequest {
-  account: string;
-  link: string;
-  goal: string;
-  phone: string;
-  budget: string;
-  end: string;
-  where: WhereForm;
-  plan: unknown;
-}
-
-const EXPIRED = "The Google Ads sign-in expired. Connect it again in Connectors.";
-type Failed = { ok: false; problem: Problem };
-const no = (text: string): Failed => ({ ok: false, problem: { text } });
-
-function readWhere(w: WhereForm): { ok: true; value: Targeting } | { ok: false; error: string } {
-  return parseTargeting({
-    area: String(w?.area ?? ""), places: String(w?.places ?? "").slice(0, 4000), radius: String(w?.radius ?? ""), ageMin: "", ageMax: "", gender: "", languages: [], devices: "", placementMode: "auto", placements: [],
-    scheduleMode: w?.hours ? "hours" : "", days: Array.isArray(w?.days) ? w.days.map(String) : [], fromHour: String(w?.fromHour ?? ""), toHour: String(w?.toHour ?? ""),
-  });
-}
-
-function readLink(typed: unknown): { link: string } | Failed {
-  try {
-    const link = adLink(String(typed ?? "").slice(0, 400));
-    return link ? { link } : no("Add the website address the ad opens.");
-  } catch (err) {
-    if (err instanceof PlaceError) return no(err.message);
-    throw err;
-  }
 }
 
 export async function draftSearchAdAction(x: DraftRequest): Promise<{ ok: true; draft: SearchDraft; pageRead: boolean; phone: string | null } | Failed> {
@@ -131,38 +90,16 @@ export async function checkPlacesAction(accountId: string, w: WhereForm): Promis
   }
 }
 
-/** Typed places Google does not know. Google not answering is no reason to stop: the build looks them up again. */
-async function unknownPlaces(db: ReturnType<typeof getPool>, companyId: string, accountId: string, where: string[], exclude: string[]): Promise<string[]> {
-  try {
-    const [a, b] = await Promise.all([where.length ? checkTypedPlaces(db, companyId, accountId, where) : null, exclude.length ? checkTypedPlaces(db, companyId, accountId, exclude, false) : null]);
-    return [...(a?.missing ?? []), ...(b?.missing ?? [])];
-  } catch (err) {
-    if (err instanceof StudioError) return [];
-    throw err;
-  }
-}
-
 export async function createSearchAdAction(x: CreateRequest): Promise<Failed> {
   const ctx = await getManageContext("studio");
-  const db = getPool();
-  const account = (await listStudioAccounts(db, ctx.company.id)).find((a) => a.id === x.account && isSearchPlatform(a.platform));
-  if (!account) return no("Choose the ad account.");
-  if (account.status === "expired") return no(EXPIRED);
-  if (!isSearchGoal(x.goal)) return no("Choose what the ad should bring.");
-  const link = readLink(x.link);
-  if (!("link" in link)) return link;
-  const phone = adPhone(String(x.phone ?? ""));
-  // The call button takes US numbers (see callNumber); anything else would fail later on Google.
-  if (phone && !/^\+1\d{10}$/.test(phone)) return no("The phone does not look right. Example: +1 213 555 0100.");
-  if (x.goal === "calls" && !phone) return no("Add the phone number people should call, e.g. +1 213 555 0100.");
-  const where = readWhere(x.where);
-  if (!where.ok) return no(where.error);
-  const plan = readPlan(x.plan);
-  if (!plan.ok) return plan;
-  if (plan.value.maxClick && x.goal === "conversions") plan.value.maxClick = null;
-  if (plan.value.fine && x.goal !== "conversions") plan.value.fine.resultPrice = null;
-  const ad = account.platform === "microsoft_ads" ? forBing(x.goal, plan.value) : { goal: x.goal, plan: plan.value };
-  return save({ company: ctx.company, userId: ctx.userId }, account, { ...ad, link: link.link, phone, budget: x.budget, end: x.end, targeting: where.value });
+  return open(await createSearchAd({ company: ctx.company, userId: ctx.userId }, x));
+}
+
+/** A saved ad: starts building it and opens the page with it on top. */
+function open(r: Created | Failed): Failed {
+  if (!r.ok) return r;
+  kickStudio();
+  redirect(`/app/search-ads?${r.platform === "microsoft_ads" ? "on=bing&" : ""}created=1`);
 }
 
 export interface RepeatRequest {
@@ -184,28 +121,5 @@ export async function repeatInBingAction(x: RepeatRequest): Promise<Failed> {
   const c = (await listCampaigns(db, ctx.company.id)).find((a) => a.id === x.campaign && a.search && a.platform === "google_ads");
   if (!c?.search || !c.link_url || !isSearchGoal(c.goal)) return no("Choose the ad to repeat.");
   const { goal, plan } = forBing(c.goal, c.search);
-  return save({ company: ctx.company, userId: ctx.userId }, account, { goal, plan, link: c.link_url, phone: c.phone, budget: x.budget, end: x.end, targeting: targetingFromStored(c.area, c.targeting) });
-}
-
-/** The last checks, the same for a new and a repeated ad. On success opens the page with the new ad on top. */
-async function save(
-  ctx: { company: Awaited<ReturnType<typeof getManageContext>>["company"]; userId: string },
-  account: StudioAccountRow,
-  x: { goal: SearchGoal; plan: SearchPlan; link: string; phone: string | null; budget: string; end: string; targeting: Targeting },
-): Promise<Failed> {
-  const db = getPool();
-  const budget = Math.round(Number(String(x.budget ?? "").replace(",", ".")) * 100) / 100;
-  if (!(budget >= 1 && budget <= 100000)) return no("Set a daily budget (at least 1).");
-  if (x.plan.maxClick && x.plan.maxClick > budget) return no("The price limit is higher than the budget for one day. Raise the budget or lower the limit.");
-  const typed = x.targeting.area === "custom" ? x.targeting.places.map((p) => p.q) : [];
-  const unknown = await unknownPlaces(db, ctx.company.id, account.id, typed, fineOf(x.plan).exclude);
-  if (unknown.length) return { ok: false, problem: { text: "Google does not know these places: {list}. Correct or remove them.", vars: { list: unknown.join("; ") } } };
-  try {
-    await insertSearchCampaign(db, ctx, { ...x, account, budget, end: String(x.end ?? "") });
-  } catch (err) {
-    if (err instanceof PlaceError) return no(err.message);
-    throw err;
-  }
-  kickStudio();
-  redirect(`/app/search-ads?${account.platform === "microsoft_ads" ? "on=bing&" : ""}created=1`);
+  return open(await saveSearchAd({ company: ctx.company, userId: ctx.userId }, account, { goal, plan, link: c.link_url, phone: c.phone, budget: x.budget, end: x.end, targeting: targetingFromStored(c.area, c.targeting) }));
 }
