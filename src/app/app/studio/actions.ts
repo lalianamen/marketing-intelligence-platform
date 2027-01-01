@@ -109,7 +109,7 @@ export async function deleteMediaAction(form: FormData): Promise<void> {
 /** Where to come back after an action: the library, one file's Place page, the search ads or "Who do you want to reach?". */
 function backTo(form: FormData): string {
   const b = String(form.get("back") ?? "");
-  if (b === "/app/audience" || b === "/app/search-ads" || b === "/app/search-ads?on=bing") return b;
+  if (b === "/app/audience" || b === "/app/start" || b === "/app/search-ads" || b === "/app/search-ads?on=bing") return b;
   return /^\/app\/studio\/place\?media=[0-9a-f-]{36}$/i.test(b) ? b : "/app/studio";
 }
 const goBack = (back: string, q: Record<string, string>) => redirect(`${back}${back.includes("?") ? "&" : "?"}${new URLSearchParams(q)}`);

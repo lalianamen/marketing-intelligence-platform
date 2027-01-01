@@ -58,6 +58,8 @@ export interface DraftInput {
   /** The ad is for these customers only. */
   audience?: string;
   targeting: Targeting;
+  /** A local business: with many cities the words say "near me", not "online". */
+  near?: boolean;
   goal: SearchGoal;
   language: SearchLanguage;
   locale: Locale;
@@ -81,6 +83,7 @@ export async function draftSearchAd(db: Queryable, encKey: string, who: { userId
     // A typed "Glendale, CA" is a city; a state, ZIP code or country is not a word people add to a search.
     // With many cities the words would name only the first ones, so they name none.
     local: t.area === "la_radius" || t.area === "los_angeles" || (t.area === "custom" && t.places.length <= 3 && t.places.some((p) => /^[^,\d]+,/.test(p.q))),
+    near: x.near,
     goal: x.goal,
     language: x.language,
     explainIn: x.locale === "ru" ? "Russian" : (LOCALES.find((l) => l.code === x.locale)?.label ?? "English"),

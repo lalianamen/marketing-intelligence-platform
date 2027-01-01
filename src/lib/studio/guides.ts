@@ -2,6 +2,8 @@
 
 /** The library file a sign-in was started from (its id), so the person returns to it. */
 export const BACK_COOKIE = "mip_studio_back";
+/** In the same cookie: the sign-in was started from the launch of a new business (/app/start). */
+export const BACK_TO_START = "start";
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type MetaMissing = "page" | "instagram" | null;

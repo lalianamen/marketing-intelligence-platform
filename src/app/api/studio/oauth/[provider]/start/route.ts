@@ -14,7 +14,7 @@ import { microsoftAdsCfg } from "@/server/studio/platformCalls";
 import { tiktokAdsDialogUrl } from "@/server/studio/tiktokAds";
 import { ADS_SCOPE, YOUTUBE_SCOPES } from "@/server/studio/google";
 import { GBP_SCOPE } from "@/server/connectors/businessProfile";
-import { BACK_COOKIE, UUID } from "@/lib/studio/guides";
+import { BACK_COOKIE, BACK_TO_START, UUID } from "@/lib/studio/guides";
 
 // Ad Studio sign-in: the platform's own screen (state bound to this person and company, 10 minutes).
 // Nobody types a password or key into the platform.
@@ -26,7 +26,9 @@ type Provider = (typeof PROVIDERS)[number];
 export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
   const { provider: raw } = await params;
   const cfg = await loadConfigWithKeys();
-  const back = (msg: string) => NextResponse.redirect(new URL(`${raw === "microsoft_ads" ? "/app/search-ads?on=bing&error" : "/app/studio/channels?channel_error"}=${encodeURIComponent(msg)}`, cfg.appUrl));
+  const q = new URL(request.url).searchParams;
+  const fromStart = q.get("back") === BACK_TO_START;
+  const back = (msg: string) => NextResponse.redirect(new URL(`${fromStart ? "/app/start?error" : raw === "microsoft_ads" ? "/app/search-ads?on=bing&error" : "/app/studio/channels?channel_error"}=${encodeURIComponent(msg)}`, cfg.appUrl));
   if (!PROVIDERS.includes(raw as Provider)) return back("Unknown platform.");
   const provider = raw as Provider;
   const ready = studioProviders(cfg);
@@ -34,7 +36,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!on) return back("This platform is not set up on the server yet.");
   const { user } = await getUser();
   if (!user) return NextResponse.redirect(new URL("/login", cfg.appUrl));
-  const q = new URL(request.url).searchParams;
   const companyId = q.get("company") ?? "";
   const db = getPool();
   let workspaceId: string;
@@ -85,8 +86,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
   const res = NextResponse.redirect(target);
   // Came from placing a file: after the sign-in the person returns to that file.
-  const media = q.get("media") ?? "";
-  if (UUID.test(media)) res.cookies.set(BACK_COOKIE, media, { httpOnly: true, secure: cfg.appUrl.startsWith("https:"), sameSite: "lax", maxAge: 600, path: "/api/studio/oauth" });
+  const media = fromStart ? BACK_TO_START : (q.get("media") ?? "");
+  if (fromStart || UUID.test(media)) res.cookies.set(BACK_COOKIE, media, { httpOnly: true, secure: cfg.appUrl.startsWith("https:"), sameSite: "lax", maxAge: 600, path: "/api/studio/oauth" });
   else res.cookies.delete({ name: BACK_COOKIE, path: "/api/studio/oauth" });
   return res;
 }
