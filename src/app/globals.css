@@ -48,6 +48,12 @@ body {
   color: #141a33;
 }
 
+/* Inside the platform small print is a step larger than Tailwind's: people read it on a phone, on the go. */
+.app-shell {
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+}
+
 /* A long label next to a checkbox or radio must not squash it (phones). */
 @layer base {
   input[type="checkbox"],

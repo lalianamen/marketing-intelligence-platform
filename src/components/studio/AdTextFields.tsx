@@ -10,7 +10,7 @@ import { FieldName } from "./AdHelp";
 // The ad's own words: address, headline, text, phone. Each says what it changes, the examples fit
 // the company's kind of business, and short notes appear while typing. Nothing here blocks sending.
 
-const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+const input = "mt-1 block w-full rounded-xl border border-gray-300 min-h-11 px-3 py-2 text-[15px]";
 const TONE = { good: "text-green-800", warn: "text-amber-800", info: "text-gray-600" } as const;
 
 function Notes({ length, notes }: { length: number; notes: TextNote[] }) {

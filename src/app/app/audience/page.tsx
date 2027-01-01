@@ -44,7 +44,7 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
     <div className="space-y-5">
       <AutoRefresh active={made.some((c) => c.status === "creating")} everyMs={8000} />
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">{t("Who do you want to reach?")}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Who do you want to reach?")}</h1>
         <p className="text-sm text-gray-600">{t("Choose the customers and the city. The platform prepares the words, texts and settings for your channels. You check them and switch the ads on.")}</p>
       </div>
       <PageHelp id="audience" t={t} />

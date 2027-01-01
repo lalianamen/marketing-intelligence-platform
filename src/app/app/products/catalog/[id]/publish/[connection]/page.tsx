@@ -23,7 +23,7 @@ export const dynamic = "force-dynamic";
 // Writing texts with AI can take up to a minute.
 export const maxDuration = 60;
 
-const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+const input = "mt-1 block w-full rounded-xl border border-gray-300 min-h-11 px-3 py-2 text-[15px]";
 
 /** One marketplace field: a list, a list with own text allowed, or text. */
 function FieldInput({ f, value, prefix, t }: { f: ListingField; value: string; prefix: string; t: TFunction }) {
@@ -240,8 +240,8 @@ export default async function PublishPage({ params, searchParams }: { params: Pr
                 <a href="/app/products/catalog/rules" className="mt-2 inline-block text-brand-700 hover:underline">{t("All marketplaces' rules")}</a>
               </details>
               <div className="flex flex-wrap gap-3">
-                <button name="intent" value="save" className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50">{t("Save")}</button>
-                <button name="intent" value="publish" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{listing?.status === "published" ? t("Update on {where}", { where: label }) : t("Publish on {where}", { where: label })}</button>
+                <button name="intent" value="save" className="inline-flex items-center justify-center min-h-11 rounded-xl border border-gray-300 bg-white px-4 py-2 text-[15px] font-medium text-gray-800 hover:bg-gray-50">{t("Save")}</button>
+                <button name="intent" value="publish" className="inline-flex items-center justify-center min-h-11 rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700">{listing?.status === "published" ? t("Update on {where}", { where: label }) : t("Publish on {where}", { where: label })}</button>
               </div>
             </form>
           )}

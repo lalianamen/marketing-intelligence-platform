@@ -86,10 +86,10 @@ export function ProductTable(props: {
       <div className="flex flex-wrap items-center gap-2">
         {props.canEdit && (
           <>
-            <button type="button" onClick={onSave} disabled={pending || dirty.size === 0} className="min-h-10 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
+            <button type="button" onClick={onSave} disabled={pending || dirty.size === 0} className="inline-flex items-center justify-center min-h-11 rounded-xl bg-brand-600 px-4 text-[15px] font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
               {pending ? t("Saving…") : dirty.size ? t("Save changes ({n})", { n: dirty.size }) : t("No changes")}
             </button>
-            <button type="button" onClick={addRow} className="min-h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-800 hover:bg-gray-50">{t("+ Product")}</button>
+            <button type="button" onClick={addRow} className="inline-flex items-center justify-center min-h-11 rounded-xl border border-gray-300 bg-white px-4 text-[15px] font-medium text-gray-800 hover:bg-gray-50">{t("+ Product")}</button>
             <form
               className="flex gap-1"
               onSubmit={(e) => {
@@ -98,11 +98,11 @@ export function ProductTable(props: {
               }}
             >
               <input value={newCol} onChange={(e) => setNewCol(e.target.value)} placeholder={t("New column, e.g. Color")} maxLength={100} className="min-h-10 w-48 rounded-lg border border-gray-300 px-3 text-sm" />
-              <button className="min-h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 hover:bg-gray-50">{t("+ Column")}</button>
+              <button className="inline-flex items-center justify-center min-h-11 rounded-xl border border-gray-300 bg-white px-4 text-[15px] font-medium text-gray-800 hover:bg-gray-50">{t("+ Column")}</button>
             </form>
           </>
         )}
-        <button type="button" onClick={download} className="min-h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-800 hover:bg-gray-50">{t("Download CSV")}</button>
+        <button type="button" onClick={download} className="inline-flex items-center justify-center min-h-11 rounded-xl border border-gray-300 bg-white px-4 text-[15px] font-medium text-gray-800 hover:bg-gray-50">{t("Download CSV")}</button>
       </div>
       {message && <p className={`rounded-lg px-3 py-2 text-sm ${message.tone === "green" ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`}>{message.text}</p>}
       {props.suggested.filter((s) => !attrs.some((a) => a.toLowerCase() === s.toLowerCase())).length > 0 && props.canEdit && (

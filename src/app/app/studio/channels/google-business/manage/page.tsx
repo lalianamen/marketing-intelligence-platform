@@ -17,7 +17,7 @@ import { replyReviewAction, saveDetailsAction, saveHoursAction } from "./actions
 export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const input = "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+const input = "mt-1 block w-full rounded-xl border border-gray-300 min-h-11 px-3 py-2 text-[15px]";
 const GOOGLE = "https://business.google.com/locations";
 const FIX = {
   details: { href: "#details", label: "Fix below" },

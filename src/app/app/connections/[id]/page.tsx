@@ -221,7 +221,7 @@ export default async function ConnectionPage({ params, searchParams }: { params:
                   </p>
                 </div>
                 {canManage && (!c.export || c.export.status === "failed") && (
-                  <a href={`/api/oauth/google/start?provider=ga4&purpose=ga4_export&company=${c.company_id}&connection=${c.id}`} className="rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700" data-testid="turn-on-full-data">
+                  <a href={`/api/oauth/google/start?provider=ga4&purpose=ga4_export&company=${c.company_id}&connection=${c.id}`} className="inline-flex items-center justify-center min-h-11 rounded-xl bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700" data-testid="turn-on-full-data">
                     {c.export?.status === "failed" ? t("Try again") : t("Turn on full data")}
                   </a>
                 )}
@@ -453,11 +453,11 @@ export default async function ConnectionPage({ params, searchParams }: { params:
             />
           ))}
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button className="rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white min-h-10">{t("Apply")}</button>
-            <a href={`/app/connections/${c.id}?${new URLSearchParams(baseQ).toString()}#raw`} className="rounded-md px-3 py-1.5 text-gray-700 ring-1 ring-gray-300">{t("Reset")}</a>
+            <button className="inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white min-h-11 text-[15px]">{t("Apply")}</button>
+            <a href={`/app/connections/${c.id}?${new URLSearchParams(baseQ).toString()}#raw`} className="inline-flex items-center justify-center min-h-11 rounded-xl px-4 py-2 text-gray-700 ring-1 ring-gray-300 text-[15px]">{t("Reset")}</a>
             <span className="ml-auto flex flex-wrap gap-2">
-              <a href={exportHref(false)} className="rounded-md bg-white px-3 py-1.5 font-medium text-gray-800 ring-1 ring-gray-300" data-testid="export-view">{t("Export this view (CSV)")}</a>
-              <a href={exportHref(true)} className="rounded-md bg-white px-3 py-1.5 font-medium text-gray-800 ring-1 ring-gray-300" data-testid="export-all">{t("Export full period (CSV)")}</a>
+              <a href={exportHref(false)} className="inline-flex items-center justify-center min-h-11 rounded-xl bg-white px-4 py-2 font-medium text-gray-800 ring-1 ring-gray-300 text-[15px]" data-testid="export-view">{t("Export this view (CSV)")}</a>
+              <a href={exportHref(true)} className="inline-flex items-center justify-center min-h-11 rounded-xl bg-white px-4 py-2 font-medium text-gray-800 ring-1 ring-gray-300 text-[15px]" data-testid="export-all">{t("Export full period (CSV)")}</a>
             </span>
           </div>
         </form>
@@ -488,8 +488,8 @@ export default async function ConnectionPage({ params, searchParams }: { params:
             </ScrollX>
             {pages > 1 && (
               <div className="mt-2 flex items-center gap-2 text-xs">
-                {tp.page > 1 && <a href={href({ page: tp.page - 1 })} className="rounded-md px-2 py-1 ring-1 ring-gray-300">{t("← Previous")}</a>}
-                {tp.page < pages && <a href={href({ page: tp.page + 1 })} className="rounded-md px-2 py-1 ring-1 ring-gray-300">{t("Next →")}</a>}
+                {tp.page > 1 && <a href={href({ page: tp.page - 1 })} className="inline-flex items-center justify-center min-h-11 rounded-xl px-4 py-2 ring-1 ring-gray-300 text-[15px]">{t("← Previous")}</a>}
+                {tp.page < pages && <a href={href({ page: tp.page + 1 })} className="inline-flex items-center justify-center min-h-11 rounded-xl px-4 py-2 ring-1 ring-gray-300 text-[15px]">{t("Next →")}</a>}
               </div>
             )}
           </>

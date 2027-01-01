@@ -7,7 +7,7 @@ import { Card } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
-const btn = "inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-medium";
+const btn = "inline-flex items-center min-h-11 rounded-xl px-4 py-2 text-[15px] font-semibold";
 
 // TikTok from zero: account, switch to Business, connect for posting; then (optional) TikTok Ads
 // Manager with a payment method and the TikTok account as the ad identity, connect for ads.
@@ -82,7 +82,7 @@ export default async function TikTokSetupPage() {
       <a href="/app/studio/channels" className="text-sm text-brand-700 hover:underline">← {t("Connectors")}</a>
       <div className="max-w-3xl space-y-5">
         <div>
-          <h1 className="text-xl font-semibold">{t("TikTok: step by step")}</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("TikTok: step by step")}</h1>
           <p className="mt-1 text-sm text-gray-600">{t("About 10 minutes for posting, 10 more for ads. Each button opens TikTok in a new window; keep this page open.")}</p>
         </div>
 

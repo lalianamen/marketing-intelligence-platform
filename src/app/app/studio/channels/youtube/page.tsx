@@ -6,7 +6,7 @@ import { Card } from "@/components/ui";
 export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const btn = "inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-medium";
+const btn = "inline-flex items-center min-h-11 rounded-xl px-4 py-2 text-[15px] font-semibold";
 
 // Create a YouTube channel in another window, then connect it. After a Google sign-in that found no
 // channel (?wait=…), the page connects a new personal channel by itself.
@@ -22,7 +22,7 @@ export default async function YouTubeCreatePage({ searchParams }: { searchParams
       <a href="/app/studio/channels" className="text-sm text-brand-700 hover:underline">← {t("Connectors")}</a>
       <div className="max-w-3xl space-y-5">
         <div>
-          <h1 className="text-xl font-semibold">{wait ? t("This Google account has no YouTube channel yet") : t("Create a YouTube channel")}</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{wait ? t("This Google account has no YouTube channel yet") : t("Create a YouTube channel")}</h1>
           <p className="mt-1 text-sm text-gray-600">
             {wait
               ? t("Creating a channel takes about two minutes. YouTube opens in a new window; keep this page open and it connects the new channel by itself.")
