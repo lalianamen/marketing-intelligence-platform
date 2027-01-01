@@ -44,9 +44,18 @@ export const SCREENS = {
   assistant: {
     what: tk("A chat where AI reads your numbers, answers in plain words and prepares ads. For example: “which ads bring the cheapest customers?” or “I want more calls from Glendale, $20 a day”."),
     how: [
-      tk("Connect any AI below with a key from its site. One is enough to start; Gemini and OpenRouter let you begin for free."),
+      tk("Each AI you connect is one assistant. Choose who answers, and add more with “+ Add an AI”."),
       tk("Ask a question as you would ask a person."),
       tk("For an ad, say what you offer, where and the budget. Check the card that appears and press “Create”, then “Switch on”. Until then nothing is spent."),
+    ],
+    cost: tk("The platform charges nothing. You pay the AI company for each question, usually from under a cent to about 20 cents."),
+  },
+  ai: {
+    what: tk("Here you connect AI to the platform: Claude, ChatGPT, Gemini and others, with your own account."),
+    how: [
+      tk("Choose an AI. One is enough to start; Gemini and OpenRouter let you begin for free."),
+      tk("Open its site by the link, create a key, copy it and paste it here."),
+      tk("Done: it works in the Assistant, in ads and in product texts. Add others any time."),
     ],
     cost: tk("The platform charges nothing. You pay the AI company for each question, usually from under a cent to about 20 cents."),
   },

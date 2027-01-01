@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ModelOption, ProviderId } from "@/lib/assistant/providers";
 import { PREPARE_ADS, readPrepared } from "@/lib/assistant/adRequest";
 import { AdDraftCard } from "./assistant/AdDraftCard";
+import { AppLink } from "./AppLink";
 import { VoiceInput } from "./VoiceInput";
 import { tk } from "@/lib/i18n";
 import { useT } from "./I18nProvider";
@@ -367,11 +368,11 @@ export function AssistantChat({ companyId, companyName, providers, examples, ads
   const lastDraft = messages.map(preparedIn).filter((x) => x !== null).at(-1)?.draft;
   const info = providerInfo(primary.provider);
   const current = lists[primary.provider]?.models.find((m) => m.id === primary.model);
-  const SlotPicker = ({ slot, onChange, testid }: { slot: Slot; onChange: (s: Slot) => void; testid: string }) => {
+  const SlotPicker = ({ slot, onChange, testid, modelOnly = false }: { slot: Slot; onChange: (s: Slot) => void; testid: string; modelOnly?: boolean }) => {
     const models = lists[slot.provider]?.models ?? [];
     return (
       <span className="inline-flex flex-wrap items-center gap-1.5">
-        <select
+        {!modelOnly && <select
           value={slot.provider}
           onChange={(e) => {
             const p = e.target.value as ProviderId;
@@ -384,8 +385,8 @@ export function AssistantChat({ companyId, companyName, providers, examples, ads
           {providers.map((p) => (
             <option key={p.id} value={p.id}>{p.label}</option>
           ))}
-        </select>
-        <select value={slot.model} onChange={(e) => onChange({ ...slot, model: e.target.value })} disabled={busy} className="max-w-[14rem] rounded-lg border border-gray-300 px-3 py-2 text-sm" data-testid={`${testid}-model`}>
+        </select>}
+        <select aria-label={t("Model")} value={slot.model} onChange={(e) => onChange({ ...slot, model: e.target.value })} disabled={busy} className="max-w-[14rem] rounded-lg border border-gray-300 px-3 py-2 text-sm" data-testid={`${testid}-model`}>
           {!models.some((m) => m.id === slot.model) && slot.model && <option value={slot.model}>{slot.model}</option>}
           {models.map((m) => (
             <option key={m.id} value={m.id}>{m.label}</option>
@@ -397,14 +398,33 @@ export function AssistantChat({ companyId, companyName, providers, examples, ads
 
   return (
     <div className="flex min-h-[60vh] flex-col rounded-xl border border-gray-200 bg-white" data-testid="assistant-chat">
+      <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-4 py-3" data-testid="assistants">
+        <p className="mr-1 text-[15px] font-semibold text-gray-900">{t("Your assistants: {n}", { n: providers.length })}</p>
+        {providers.map((p) => {
+          const on = mode === "single" ? primary.provider === p.id : [primary, ...partners].some((s) => s.provider === p.id);
+          return (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={on}
+              disabled={busy || mode === "discussion"}
+              onClick={() => pickPrimary({ provider: p.id, model: window.localStorage.getItem(`${MODEL_STORE}:${p.id}`) ?? defaultFor(p.id) })}
+              className={`min-h-11 rounded-xl px-3.5 py-2 text-[15px] font-medium ${on ? "bg-brand-50 text-brand-700 ring-2 ring-brand-500" : "text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50"}`}
+              data-testid={`assistant-${p.id}`}
+            >
+              {p.label}
+            </button>
+          );
+        })}
+        <AppLink href="/app/ai" className="inline-flex min-h-11 items-center rounded-xl px-3 text-[15px] font-medium text-brand-700 hover:bg-gray-50" data-testid="add-ai">{t("+ Add an AI")}</AppLink>
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="inline-flex overflow-hidden rounded-lg ring-1 ring-gray-300" role="group">
             <button type="button" onClick={() => setMode("single")} disabled={busy} className={`px-2.5 py-1 text-xs ${mode === "single" ? "bg-brand-600 text-white" : "text-gray-700 hover:bg-gray-50"}`} data-testid="mode-single">{t("One AI")}</button>
             <button type="button" onClick={startDiscussionMode} disabled={busy} className={`px-2.5 py-1 text-xs ${mode === "discussion" ? "bg-brand-600 text-white" : "text-gray-700 hover:bg-gray-50"}`} data-testid="mode-discussion">{t("Discussion")}</button>
           </span>
-          <span className="text-gray-600">AI</span>
-          <SlotPicker slot={primary} onChange={pickPrimary} testid="assistant" />
+          <SlotPicker slot={primary} onChange={pickPrimary} testid="assistant" modelOnly={mode === "single"} />
           {current?.note && mode === "single" && <span className="hidden text-xs text-gray-500 xl:inline">{t(current.note)}</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -419,7 +439,7 @@ export function AssistantChat({ companyId, companyName, providers, examples, ads
           {busy && (
             <button type="button" onClick={stop} className="rounded-lg px-2.5 py-1 text-xs text-red-700 ring-1 ring-red-300 hover:bg-red-50" data-testid="assistant-stop">{t("Stop")}</button>
           )}
-          <a href="/app/assistant/settings" className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50" data-testid="assistant-settings-link">{t("AI settings")}</a>
+          <AppLink href="/app/ai/settings" className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50" data-testid="assistant-settings-link">{t("AI settings")}</AppLink>
           {messages.length > 0 && (
             <button type="button" onClick={newChat} className="rounded-lg px-2.5 py-1 text-xs text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50">{t("New conversation")}</button>
           )}

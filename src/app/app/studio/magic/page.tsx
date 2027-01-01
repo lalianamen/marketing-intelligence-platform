@@ -11,6 +11,7 @@ import { listMedia } from "@/server/studio/data";
 import { magicAccounts } from "@/server/studio/magic";
 import { signedDownloadUrls } from "@/server/studio/storage";
 import { packFor } from "@/lib/packs";
+import { ConnectAiNotice } from "@/components/ConnectAi";
 import { MagicAd } from "@/components/studio/MagicAd";
 import { StudioHeader } from "@/components/studio/StudioTabs";
 import { PageHelp } from "@/components/ServiceInfo";
@@ -58,13 +59,10 @@ export default async function MagicPage({ searchParams }: { searchParams: Promis
         </Notice>
       )}
       {ready && ai.length === 0 && (
-        <Notice tone="amber">
-          <div className="space-y-3" data-testid="magic-no-ai">
-            <p>{t("One thing is missing: your AI. It looks at the file and prepares the ad. You connect it once, and pay the AI company only for what you use: a few cents per ad.")}</p>
-            <p><a href="/app/assistant" className={main}>{t("Connect my AI")}</a></p>
-            <p><Rich text={t("Without AI you can [set up the ad yourself]({href}).", { href: back })} /></p>
-          </div>
-        </Notice>
+        <div className="space-y-3" data-testid="magic-no-ai">
+          <ConnectAiNotice text={t("One thing is missing: your AI. It looks at the file and prepares the ad. You connect it once, and pay the AI company only for what you use: a few cents per ad.")} />
+          <p><Rich text={t("Without AI you can [set up the ad yourself]({href}).", { href: back })} /></p>
+        </div>
       )}
       <MagicAd
         file={{ id: file!.id, name: file!.file_name, kind: file!.kind, url }}

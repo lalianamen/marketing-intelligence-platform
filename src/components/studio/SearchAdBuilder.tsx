@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { changeSearchAdAction, checkSearchAdAction, createSearchAdAction, draftSearchAdAction, ownClickPriceAction, type WhereForm } from "@/app/app/search-ads/actions";
 import { useAboutBing, useT } from "@/components/I18nProvider";
-import { Rich } from "@/components/Rich";
+import { ConnectAiNotice } from "@/components/ConnectAi";
 import { Card, Notice } from "@/components/ui";
 import { fmtMoney } from "@/lib/format";
 import { SEARCH_GOAL } from "@/lib/help/searchAds";
@@ -391,9 +391,7 @@ export function SearchAdBuilder({
           </div>
 
           {ai.length === 0 && !editing && (
-            <Notice tone="blue">
-              <Rich text={t("With an AI connected, the assistant reads your page and writes everything itself: [connect it once](/app/assistant), Gemini lets you begin for free. Without AI you get a simple draft in English from what you typed above.")} />
-            </Notice>
+            <ConnectAiNotice text={t("With an AI connected, the assistant reads your page and writes everything itself. Without AI you get a simple draft in English from what you typed above.")} />
           )}
           {error("draft")}
           {!editing && <div className="flex flex-wrap items-center gap-3">

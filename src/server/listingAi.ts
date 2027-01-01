@@ -38,7 +38,7 @@ export function pictureQuestion(provider: ProviderId, prompt: string, jpeg: stri
 export async function askAi(db: Queryable, encKey: string, userId: string, provider: ProviderId, prompt: string, jpeg?: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
   const key = await getAiKey(db, encKey, userId, provider);
   const model = modelFor(provider);
-  if (!key || !model) return { ok: false, message: "Connect your AI key in the Assistant first (Assistant → Connect)." };
+  if (!key || !model) return { ok: false, message: "Connect your AI first: menu → Your AI." };
   const chat = provider === "anthropic" ? anthropicChatForKey(key) : provider === "openai" ? makeOpenAIResponsesChat(key) : makeCompatChat(provider, key);
   let text = "";
   let failed = "";

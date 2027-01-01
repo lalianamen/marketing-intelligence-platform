@@ -58,7 +58,7 @@ describe("menu", () => {
   it("five main items, everything else one tap away", () => {
     const [main, rest] = hrefs(all);
     expect(main).toEqual(["/app", "/app/ads", "/app/leads", "/app/results", "/app/assistant"]);
-    expect(rest).toEqual(["/app/audience", "/app/studio", "/app/search-ads", "/app/telegram", "/app/weekly", "/app/analytics", "/app/funnel", "/app/connections", "/app/access", "/app/settings"]);
+    expect(rest).toEqual(["/app/audience", "/app/studio", "/app/search-ads", "/app/telegram", "/app/weekly", "/app/analytics", "/app/funnel", "/app/connections", "/app/ai", "/app/access", "/app/settings"]);
   });
   it("a client sees only the allowed pages and never Today", () => {
     expect(hrefs({ ...all, manage: false, tabs: allowedTabs(null, ["dashboard"]) })).toEqual([["/app/results"], ["/app/weekly"]]);

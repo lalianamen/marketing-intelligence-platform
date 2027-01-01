@@ -8,12 +8,13 @@ import { tk } from "@/lib/i18n";
 import { useT } from "./I18nProvider";
 
 // Simple outline icons (24×24, stroke), one per tab.
-type Icon = TabKey | "products" | "search" | "telegram" | "audience" | "weekly" | "today" | "ads" | "results" | "more";
+type Icon = TabKey | "products" | "search" | "telegram" | "audience" | "weekly" | "today" | "ads" | "results" | "ai" | "more";
 
 const ICON: Record<Icon, string> = {
   today: "M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6",
   ads: "M3 10v4h3l9 5V5L6 10zM18.5 9a4 4 0 0 1 0 6M7 14v5h3v-3.5",
   results: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  ai: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
   more: "M4 7h16M4 12h16M4 17h16",
   audience: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01",
   weekly: "M5 5h14v15H5zM5 9.5h14M9 3v4M15 3v4M9 14.5l2 2 4-4",
@@ -63,6 +64,8 @@ export function menuItems(o: { tabs: TabKey[]; manage: boolean; products: boolea
     ...(has("dashboard") ? [{ ...tab("dashboard")[0]!, icon: "results" as const, covers: ["/app/weekly", "/app/analytics", "/app/funnel", "/app/rank"] }] : []),
     ...tab("assistant"),
   ];
+  // Personal, not a tab: for everyone whose pages here use AI.
+  const ai: Item[] = has("assistant") || has("studio") ? [{ icon: "ai", href: "/app/ai", label: tk("Your AI"), hint: tk("Connect Claude, ChatGPT, Gemini and others once for the whole platform") }] : [];
   const sections = [
     {
       label: tk("Ads in detail"),
@@ -83,7 +86,7 @@ export function menuItems(o: { tabs: TabKey[]; manage: boolean; products: boolea
         ...tab("funnel"),
       ],
     },
-    { label: tk("Setup"), items: [...tab("connections"), ...tab("access"), ...tab("settings")] },
+    { label: tk("Setup"), items: [...tab("connections"), ...ai, ...tab("access"), ...tab("settings")] },
   ].filter((s) => s.items.length > 0);
   return { main, sections };
 }

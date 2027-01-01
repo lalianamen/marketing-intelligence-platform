@@ -1,3 +1,4 @@
+import { ConnectAiNotice } from "@/components/ConnectAi";
 import type { ReactNode } from "react";
 import { getAppContext } from "@/server/appContext";
 import { studioProviders } from "@/server/config";
@@ -99,7 +100,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
             {!made && <p className="text-gray-600">{t("You can change any word after the ad is created, before you switch it on.")}</p>}
           </div>
         </details>
-        {!hasAi && !made && <p className="text-sm text-gray-600"><Rich text={t("The texts are simple. With an AI connected they come out livelier: [connect it](/app/assistant), Gemini lets you begin for free, then press “Correct” above and prepare the ad again.")} /></p>}
+        {!hasAi && !made && <ConnectAiNotice text={t("The texts are simple. With an AI connected they come out livelier: connect it, then press “Correct” above and prepare the ad again.")} />}
       </div>
     </Card>
   );

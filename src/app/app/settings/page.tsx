@@ -1,5 +1,5 @@
 import { getCompanyContext } from "@/server/appContext";
-import { Button, Card, Field, Notice } from "@/components/ui";
+import { Button, Card, Field, LinkButton, Notice } from "@/components/ui";
 import { updateCompanyAction } from "../actions";
 import { DeleteCompanyButton } from "@/components/DeleteCompanyButton";
 import { BUSINESS_PROFILES } from "@/lib/businessTypes";
@@ -7,6 +7,8 @@ import { PACKS } from "@/lib/packs";
 import { getT } from "@/server/i18n";
 import { getUser } from "@/server/supabase/server";
 import { cancelTransferAction, offerTransferAction } from "../transfer-actions";
+import { getPool } from "@/server/db";
+import { listAiKeys } from "@/server/assistant/credentials";
 import { PageHelp } from "@/components/ServiceInfo";
 
 export default async function CompanySettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; cleared?: string; transfer_sent?: string; transfer_error?: string; transfer_cancelled?: string }> }) {
@@ -15,6 +17,7 @@ export default async function CompanySettingsPage({ searchParams }: { searchPara
   const ctx = await getCompanyContext("settings");
   // Deleting or clearing a company: owner/admin of the company's own workspace only (not invited editors).
   const isAdmin = ctx.company.workspace_id === ctx.workspace.id && ["owner", "admin"].includes(ctx.workspace.role);
+  const ais = (await listAiKeys(getPool(), ctx.userId)).length;
   const canEdit = ctx.access === "manage";
   // The open handover of this company, if any (only owner/admin may see or start one).
   const offer = isAdmin
@@ -29,6 +32,9 @@ export default async function CompanySettingsPage({ searchParams }: { searchPara
       {sp.saved && <Notice tone="green">{t("Saved.")}</Notice>}
       {sp.error && <Notice tone="red">{t(sp.error)}</Notice>}
       {sp.cleared && <Notice tone="green">{t("All data of this company was cleared. You can connect sources and upload files again.")}</Notice>}
+      <Card title={t("Your AI")} actions={<LinkButton href="/app/ai" variant="secondary">{ais ? t("Open") : t("Connect AI")}</LinkButton>}>
+        <p className="text-sm text-gray-700">{ais ? t("Connected: {n}", { n: ais }) : t("Not connected yet. It answers questions and writes ads for you.")}</p>
+      </Card>
       <Card title={t("Company details")}>
           {!canEdit ? (
             <p className="text-sm text-gray-700">{ctx.company.name} · {t("You have view-only access to this company.")}</p>
