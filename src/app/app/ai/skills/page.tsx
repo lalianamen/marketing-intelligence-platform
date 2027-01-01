@@ -1,4 +1,4 @@
-import { getCompanyContext } from "@/server/appContext";
+import { getAppContext } from "@/server/appContext";
 import { getPool } from "@/server/db";
 import { listSkillRepos, listSkills, type SkillRow } from "@/server/assistant/skills";
 import { MAX_ENABLED_SKILLS, READY_SETS, parseRepoAddress, repoUrl } from "@/lib/assistant/skills";
@@ -19,7 +19,7 @@ type Query = Partial<Record<"error" | "n" | "done" | "repo" | "total" | "on" | "
 export default async function SkillsPage({ searchParams }: { searchParams: Promise<Query> }) {
   const sp = await searchParams;
   const t = await getT();
-  const ctx = await getCompanyContext("assistant");
+  const ctx = await getAppContext();
   const db = getPool();
   const [skills, repos] = await Promise.all([listSkills(db, ctx.userId), listSkillRepos(db, ctx.userId)]);
   const own = skills.filter((s) => s.repoId === null);
@@ -33,7 +33,7 @@ export default async function SkillsPage({ searchParams }: { searchParams: Promi
   return (
     <div className="max-w-3xl space-y-6">
       <div>
-        <a href="/app/assistant" className="text-sm text-brand-700 hover:underline">{t("← Back to Assistant")}</a>
+        <a href="/app/ai" className="text-sm text-brand-700 hover:underline">{t("← Your AI")}</a>
         <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">{t("Skills")}</h1>
         <p className="text-sm text-gray-600">
           {t("Teach your assistant particular tasks. These are only your settings: other people have their own, and they work with any AI you connect.")}
@@ -64,7 +64,7 @@ export default async function SkillsPage({ searchParams }: { searchParams: Promi
             {own.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0 flex-1 basis-60">
-                  <a href={`/app/assistant/skills/${s.id}`} className="font-medium text-gray-900 hover:underline">{s.name}</a> {s.enabled ? <Badge tone="green">{t("on")}</Badge> : <Badge>{t("off")}</Badge>}
+                  <a href={`/app/ai/skills/${s.id}`} className="font-medium text-gray-900 hover:underline">{s.name}</a> {s.enabled ? <Badge tone="green">{t("on")}</Badge> : <Badge>{t("off")}</Badge>}
                   <p className="text-xs text-gray-500">{s.description}</p>
                 </div>
                 <div className="flex gap-2">
@@ -114,7 +114,7 @@ export default async function SkillsPage({ searchParams }: { searchParams: Promi
                   <ul className="mt-2 flex flex-wrap gap-2">
                     {r.connectors.map((c) => (
                       <li key={c.url}>
-                        <a className="inline-block rounded-full bg-brand-50 px-3 py-1.5 text-brand-700 hover:bg-brand-100" href={`/app/assistant/settings?${new URLSearchParams({ c_name: c.name, c_url: c.url }).toString()}#connectors`}>{c.name}</a>
+                        <a className="inline-block rounded-full bg-brand-50 px-3 py-1.5 text-brand-700 hover:bg-brand-100" href={`/app/ai/settings?${new URLSearchParams({ c_name: c.name, c_url: c.url }).toString()}#connectors`}>{c.name}</a>
                       </li>
                     ))}
                   </ul>
@@ -192,7 +192,7 @@ function Choice({ s, programs, read }: { s: SkillRow; programs: string; read: st
         <span className="line-clamp-2 text-xs text-gray-500">{s.description}</span>
         {s.hasPrograms && <span className="block text-xs text-amber-800">{programs}</span>}
       </label>
-      <a href={`/app/assistant/skills/${s.id}`} className="shrink-0 text-xs text-brand-700 hover:underline">{read}</a>
+      <a href={`/app/ai/skills/${s.id}`} className="shrink-0 text-xs text-brand-700 hover:underline">{read}</a>
     </li>
   );
 }

@@ -61,7 +61,7 @@ export async function draftReplyAction(form: FormData): Promise<void> {
   const cfg = await loadConfigWithKeys(db);
   if (!cfg.tokenEncryptionKey) back(form, { error: "The server cannot read stored keys." }, `#m-${id}`);
   const providers = await listingAiProviders(db, ctx.userId);
-  if (!providers[0]) back(form, { error: "Connect your AI key in the Assistant first (Assistant → Connect)." }, `#m-${id}`);
+  if (!providers[0]) back(form, { error: "Connect your AI first: menu → Your AI." }, `#m-${id}`);
   const rl = await db.query<{ ok: boolean }>("select private.rate_limit_hit($1, 60, 3600) as ok", [`listing-ai:${ctx.userId}`]);
   if (!rl.rows[0]?.ok) back(form, { error: "Too many AI requests in an hour. Please wait a little." }, `#m-${id}`);
   const x = (await db.query<{ channel: string; kind: InboxKind; body: string; rating: string | null; product_title: string | null; author: string | null }>(

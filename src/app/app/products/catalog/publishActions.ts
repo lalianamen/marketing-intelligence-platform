@@ -174,7 +174,7 @@ export async function aiListingAction(form: FormData): Promise<void> {
   if (!cfg.tokenEncryptionKey) go({ error: "The server cannot read stored keys." });
   const providers = await listingAiProviders(db, ctx.userId);
   const provider = providers.find((p) => p.id === form.get("ai"))?.id ?? providers[0]?.id;
-  if (!provider) go({ error: "Connect your AI key in the Assistant first (Assistant → Connect)." });
+  if (!provider) go({ error: "Connect your AI first: menu → Your AI." });
   const lang = (LISTING_LANGUAGES.find((l) => l.id === form.get("lang"))?.id ?? "en") as ListingLanguage;
   const rl = await db.query<{ ok: boolean }>("select private.rate_limit_hit($1, 60, 3600) as ok", [`listing-ai:${ctx.userId}`]);
   if (!rl.rows[0]?.ok) go({ error: "Too many AI requests in an hour. Please wait a little." });

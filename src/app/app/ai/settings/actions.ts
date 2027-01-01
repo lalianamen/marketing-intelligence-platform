@@ -18,7 +18,7 @@ import { connectorName, connectorUrl, MAX_CONNECTOR_TOKEN_CHARS, MAX_INSTRUCTION
 // The person's own AI settings. Anyone with access to a company, viewers included, can set
 // their own; only the company's managers decide whether its data may go to connectors.
 
-const back = (q: Record<string, string>) => `/app/assistant/settings?${new URLSearchParams(q).toString()}`;
+const back = (q: Record<string, string>) => `/app/ai/settings?${new URLSearchParams(q).toString()}`;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function userId(): Promise<string> {
